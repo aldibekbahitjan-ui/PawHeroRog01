@@ -2758,7 +2758,7 @@ private fun LoopBoard(
                 label = "board-hero-y",
             )
             Image(
-                painter = painterResource(R.drawable.spiritpaw_pet_fox_idle_01),
+                painter = painterResource(if (isMoving) R.drawable.paw_fox_step else R.drawable.paw_fox_ready),
                 contentDescription = "Позиция героя",
                 modifier = Modifier
                     .zIndex(animatedHeroY + 0.20f)
