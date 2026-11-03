@@ -101,6 +101,7 @@ class PawHeroRogActivity : ComponentActivity() {
             .withVillagePotion(villagePotionId)
             .withDamageMultiplier(intent.getFloatExtra(EXTRA_DAMAGE_MULTIPLIER, 1.0f))
         val mapLabel = intent.getStringExtra(EXTRA_MAP_LABEL).orEmpty().ifBlank { "Древний замок" }
+        val region = ForestRegion(this, mapLabel)
         val repository = PhoneRepository.get(this)
         setContent {
             MaterialTheme(
@@ -110,14 +111,16 @@ class PawHeroRogActivity : ComponentActivity() {
                     surface = Color(0xFF171D2C),
                 )
             ) {
+                ForestGate(region, mapLabel, { finish() }) {
                 PawHeroRogGame(
                     boosts = boosts,
                     mapLabel = mapLabel,
                     onBack = { finish() },
-                    onStageLoot = { rare -> repository.grantRogStageMaterials(mapLabel, rare) },
+                    onStageLoot = { rare -> repository.grantRogStageMaterials(mapLabel, rare || region.breach); region.trained() },
                     onSeedDrop = { rare -> repository.grantRogSeedDrop(mapLabel, rare) },
                     onRunCompleted = { heroLevel -> repository.completeRogBoardRun(mapLabel, heroLevel) },
                 )
+                }
             }
         }
     }
