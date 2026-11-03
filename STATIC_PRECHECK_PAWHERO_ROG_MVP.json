@@ -1,0 +1,26 @@
+{
+  "status": "source_ready_not_compiled_in_sandbox",
+  "reason": "The uploaded archive does not contain gradlew or gradle-wrapper.jar, and network access is unavailable for downloading Gradle 8.7.",
+  "changes": {
+    "applicationId": "com.pawhero.rog",
+    "appLabel": "PawHero Rog",
+    "launcherActivity": ".PawHeroRogActivity",
+    "survivorModeVisible": false,
+    "serverUsedByMvp": false,
+    "internetPermissionRemoved": true,
+    "timerSeconds": 90,
+    "skillCatalogExtensible": true
+  },
+  "mvpFeatures": [
+    "12-tile roguelite board",
+    "dice movement",
+    "simple combat",
+    "XP and level-up",
+    "exercise wheel",
+    "90-second exercise challenge",
+    "3/6/10/15 reward thresholds",
+    "three skill choices",
+    "upgradeable skills"
+  ],
+  "knownLimitation": "Exercise repetitions use a clearly marked manual test button in this first offline MVP. CameraX/ML Kit integration is the next step."
+}

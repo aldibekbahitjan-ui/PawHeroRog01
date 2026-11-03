@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PawAvatar Studio Dev</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; background:#f6f1e8; color:#292634; }
+    main { max-width: 860px; margin: 32px auto; padding: 0 18px 48px; }
+    .card { background:#fff; border:1px solid #e7dfd1; border-radius:22px; padding:18px; margin:12px 0; box-shadow:0 8px 30px #503a2510; }
+    h1 { margin:0 0 4px; } p { color:#6e6878; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    label { display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:700; color:#6e6878; }
+    input, select, button { min-height:42px; border-radius:12px; border:1px solid #ded6ca; padding:0 12px; font:inherit; background:white; }
+    button { cursor:pointer; font-weight:800; background:#a98de0; color:white; border:0; }
+    button.secondary { background:#ede7f8; color:#5b477f; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; }
+    pre { white-space:pre-wrap; background:#282531; color:#f9f6ff; border-radius:16px; padding:14px; min-height:80px; overflow:auto; }
+    .preview { height:160px; border-radius:18px; display:grid; place-items:center; background:linear-gradient(#fff,#efe7ff); font-size:72px; }
+    @media(max-width:640px){ .grid{grid-template-columns:1fr;} }
+  </style>
+</head>
+<body>
+<main>
+  <h1>PawAvatar Studio <small style="font-size:14px;color:#8b8294">DEV</small></h1>
+  <p>Cloud-config editor for testing website → PawHero sync. Use the PawID and AvatarID shown in the Android Avatar Forge.</p>
+
+  <section class="card grid">
+    <label>PawID<input id="pawId" placeholder="paw_xxxxxxxxxxxx"></label>
+    <label>AvatarID<input id="avatarId" placeholder="avatar_xxxxxxxxxxxx"></label>
+  </section>
+
+  <section class="card">
+    <div class="preview" id="preview">🧍</div>
+    <div class="grid" style="margin-top:14px">
+      <label>Body<select id="bodyType"><option>PETITE</option><option selected>BALANCED</option><option>STRONG</option></select></label>
+      <label>Skin<select id="skinTone"><option>FAIR</option><option selected>WARM</option><option>TAN</option><option>DEEP</option></select></label>
+      <label>Hair<select id="hairStyle"><option selected>BOB</option><option>SHORT</option><option>WAVY</option><option>PONYTAIL</option></select></label>
+      <label>Hair color<select id="hairColor"><option>BLACK</option><option selected>BROWN</option><option>BLONDE</option><option>RED</option></select></label>
+      <label>Eyes<select id="eyeStyle"><option>ROUND</option><option selected>SOFT</option><option>SHARP</option></select></label>
+      <label>Outfit<select id="outfitStyle"><option selected>SPORT</option><option>CASUAL</option><option>FARMER</option><option>MAGE</option></select></label>
+      <label>Palette<select id="palette"><option>MINT</option><option>ROSE</option><option>SKY</option><option>AMBER</option><option selected>LILAC</option></select></label>
+      <label>Accessory<select id="accessory"><option>NONE</option><option selected>BANDANA</option><option>GLASSES</option><option>PENDANT</option><option>SATCHEL</option></select></label>
+    </div>
+  </section>
+
+  <section class="card actions">
+    <button class="secondary" onclick="loadAvatar()">Load cloud avatar</button>
+    <button onclick="saveAvatar()">Save new version</button>
+    <button class="secondary" onclick="requestRender()">Queue render</button>
+    <button class="secondary" onclick="loadManifest()">Load manifest</button>
+  </section>
+
+  <section class="card"><strong>API output</strong><pre id="out">Ready.</pre></section>
+</main>
+<script>
+const ids=['bodyType','skinTone','hairStyle','hairColor','eyeStyle','outfitStyle','palette','accessory'];
+const out=(x)=>document.getElementById('out').textContent=typeof x==='string'?x:JSON.stringify(x,null,2);
+const val=(id)=>document.getElementById(id).value.trim();
+const config=()=>Object.fromEntries(ids.map(id=>[id,val(id)]));
+function fill(a){ ids.forEach(id=>{ if(a?.[id]) document.getElementById(id).value=a[id]; }); updatePreview(); }
+function updatePreview(){
+  const outfit=val('outfitStyle');
+  document.getElementById('preview').textContent=outfit==='MAGE'?'🧙':outfit==='FARMER'?'🧑‍🌾':outfit==='SPORT'?'🏃':'🧍';
+}
+ids.forEach(id=>document.getElementById(id).addEventListener('change',updatePreview));
+async function request(path, options={}){
+  const r=await fetch(path,{headers:{'Content-Type':'application/json'},...options});
+  const body=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(`${r.status} ${JSON.stringify(body)}`);
+  return body;
+}
+async function loadAvatar(){
+  try { const a=await request(`/v1/avatars/${encodeURIComponent(val('avatarId'))}`); document.getElementById('pawId').value=a.pawId; fill(a.avatar); out(a); }
+  catch(e){out(String(e));}
+}
+async function saveAvatar(){
+  try {
+    const avatarId=val('avatarId'), pawId=val('pawId');
+    if(!avatarId||!pawId) throw new Error('PawID and AvatarID are required');
+    let version=1;
+    try { const current=await request(`/v1/avatars/${encodeURIComponent(avatarId)}`); version=current.version+1; } catch(e) { if(!String(e).includes('404')) throw e; }
+    const body={pawId,avatarId,version,avatar:config()};
+    const saved=await request(`/v1/avatars/${encodeURIComponent(avatarId)}`,{method:'PUT',body:JSON.stringify(body)});
+    out(saved);
+  } catch(e){out(String(e));}
+}
+async function requestRender(){
+  try { out(await request(`/v1/avatars/${encodeURIComponent(val('avatarId'))}/render`,{method:'POST',body:'{}'})); }
+  catch(e){out(String(e));}
+}
+async function loadManifest(){
+  try { out(await request(`/v1/avatars/${encodeURIComponent(val('avatarId'))}/manifest`)); }
+  catch(e){out(String(e));}
+}
+updatePreview();
+</script>
+</body>
+</html>

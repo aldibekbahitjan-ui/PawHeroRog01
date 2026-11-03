@@ -1,0 +1,13 @@
+{
+  "main_braces_balanced": true,
+  "arcane_braces_balanced": true,
+  "missing_drawables": [],
+  "home_toggle_button": true,
+  "home_screen_accepts_theme": true,
+  "profile_has_appearance_switch": true,
+  "ai_accepts_theme": true,
+  "calendar_accepts_theme": true,
+  "pet_accepts_theme": true,
+  "tribe_accepts_theme": true,
+  "spiritpaw_screen_accepts_theme": true
+}

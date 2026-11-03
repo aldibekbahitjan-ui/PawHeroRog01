@@ -1,0 +1,148 @@
+{
+  "generated_at": "2026-07-11",
+  "checks": {
+    "base_zip": "activitypet_step_225_profile_rift_training_friendly_ui.zip",
+    "main_exists": true,
+    "kotlin_file_count": 20,
+    "all_raw_braces_balanced": true,
+    "settings_uses_friendly_background": true,
+    "settings_uses_friendly_cards": true,
+    "settings_old_spirit_panels_removed": true,
+    "archive_uses_friendly_background": true,
+    "archive_uses_friendly_metrics": true,
+    "archive_old_spirit_panels_removed": true,
+    "modal_sheet_light_canvas": true,
+    "new_helper_definitions_unique": true,
+    "kotlinc_parser_syntax_errors": [],
+    "gradle_wrapper_present": false,
+    "system_gradle_available": false,
+    "github_updated": false,
+    "modified_files": [
+      "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt",
+      "STEP_225_HOTFIX_SETTINGS_DAY_ARCHIVE_FRIENDLY_UI.md",
+      "STEP_225_HOTFIX_STATIC_PRECHECK_REPORT.json"
+    ]
+  },
+  "brace_details": [
+    {
+      "file": "wear/src/main/java/com/example/activitypet/watch/MainActivity.kt",
+      "brace_open": 80,
+      "brace_close": 80,
+      "balanced": true
+    },
+    {
+      "file": "wear/src/main/java/com/example/activitypet/watch/WatchRepository.kt",
+      "brace_open": 13,
+      "brace_close": 13,
+      "balanced": true
+    },
+    {
+      "file": "wear/src/main/java/com/example/activitypet/watch/sync/WatchWearListenerService.kt",
+      "brace_open": 5,
+      "brace_close": 5,
+      "balanced": true
+    },
+    {
+      "file": "wear/src/main/java/com/example/activitypet/watch/sync/WatchWearSyncRepository.kt",
+      "brace_open": 7,
+      "brace_close": 7,
+      "balanced": true
+    },
+    {
+      "file": "shared/src/main/java/com/example/activitypet/engine/PetGameEngine.kt",
+      "brace_open": 19,
+      "brace_close": 19,
+      "balanced": true
+    },
+    {
+      "file": "shared/src/main/java/com/example/activitypet/sync/PetSyncModels.kt",
+      "brace_open": 2,
+      "brace_close": 2,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/DungeonRaidScreen.kt",
+      "brace_open": 226,
+      "brace_close": 226,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/FoodAiService.kt",
+      "brace_open": 74,
+      "brace_close": 74,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/PhoneRepository.kt",
+      "brace_open": 159,
+      "brace_close": 159,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/SpiritSurvivorScreen.kt",
+      "brace_open": 981,
+      "brace_close": 981,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/ArcaneUi.kt",
+      "brace_open": 118,
+      "brace_close": 118,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/WaterReminderScheduler.kt",
+      "brace_open": 16,
+      "brace_close": 16,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/WaterReminderWorker.kt",
+      "brace_open": 3,
+      "brace_close": 3,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/WaterReminderReceiver.kt",
+      "brace_open": 3,
+      "brace_close": 3,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/ConquestSyncModels.kt",
+      "brace_open": 8,
+      "brace_close": 8,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/HealthConnectRationaleActivity.kt",
+      "brace_open": 6,
+      "brace_close": 6,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/FriendlyReferenceUi.kt",
+      "brace_open": 33,
+      "brace_close": 33,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt",
+      "brace_open": 2820,
+      "brace_close": 2820,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/sync/PhoneWearListenerService.kt",
+      "brace_open": 9,
+      "brace_close": 9,
+      "balanced": true
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/sync/PhoneWearSyncRepository.kt",
+      "brace_open": 4,
+      "brace_close": 4,
+      "balanced": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "version": "0.5.33.1-crisp-rep-counter",
+  "checks": {
+    "kotlin_brace_balance": "pass",
+    "rep_event_serial_removed": true,
+    "direct_rep_callback": true,
+    "state_machine": "START_ACTIVE_START",
+    "tracking_grace_ms": 3200,
+    "rep_cooldown_ms": 320,
+    "squat_angle_hysteresis": {"active_max_deg": 138, "start_min_deg": 150},
+    "pushup_thresholds_deg": {
+      "full": {"active_max": 112, "start_min": 154},
+      "knees": {"active_max": 122, "start_min": 150},
+      "close": {"active_max": 118, "start_min": 150}
+    },
+    "floor_validation": {
+      "squat": "advisory",
+      "push_up": "advisory",
+      "crunch": "advisory",
+      "plank": "strict"
+    },
+    "gradle_wrapper_jar": "missing"
+  }
+}

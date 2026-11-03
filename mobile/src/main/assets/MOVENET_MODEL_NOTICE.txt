@@ -1,0 +1,14 @@
+MoveNet SinglePose Thunder model notice
+=======================================
+
+Model file: movenet_singlepose_thunder.tflite
+Model family: MoveNet SinglePose Thunder by Google
+Source: https://www.kaggle.com/models/google/movenet/tfLite/singlepose-thunder
+Version used: 1
+Model SHA-256: 8014d8fe22285265f52aa1cea84056b7704f75adf12341a7712d4cb28bd1d9b6
+
+MoveNet is provided under the Apache License 2.0. A copy of that license is
+available at https://www.apache.org/licenses/LICENSE-2.0
+
+The model runs locally through LiteRT. Camera frames are not sent to a pose
+recognition API by this Yoga Mode implementation.

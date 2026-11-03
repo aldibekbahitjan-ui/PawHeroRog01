@@ -1,0 +1,29 @@
+{
+  "step": "226 Hotfix 4",
+  "name": "adaptive_pose_floor_support",
+  "base_archive": "activitypet_step_226_hotfix_3_calendar_daily_stats_fix.zip",
+  "changed_files": [
+    "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt"
+  ],
+  "checks": {
+    "adaptive_live_skeleton": true,
+    "adaptive_reference_guide": true,
+    "front_camera_mirroring": true,
+    "pose_smoothing": true,
+    "camera_analysis_aspect_ratio_aligned": true,
+    "floor_support_exercises": [
+      "SQUAT",
+      "PUSH_UP",
+      "ABS"
+    ],
+    "floor_blocks_invalid_reps": true,
+    "calendar_date_fix_preserved": true,
+    "rpg_splash_assets_preserved": 5,
+    "kotlin_lexical_balance": "passed",
+    "gradle_build_run": false,
+    "github_updated": false
+  },
+  "sha256": {
+    "MainActivity.kt": "cd8170d0babc1d49e227bfaa50491e78a319c74af71a4c1bd94c3d638cdbb6a4"
+  }
+}

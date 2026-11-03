@@ -1,0 +1,37 @@
+{
+  "version": "0.5.14-exact-board-coordinates",
+  "base_canvas": {
+    "width": 941,
+    "height": 1672
+  },
+  "route_point_count": 57,
+  "fixed_camps": [
+    1,
+    28
+  ],
+  "max_coordinate_error_px": 0.000831999999945765,
+  "checks": {
+    "board_cells_57": true,
+    "route_points_57": true,
+    "coordinates_match_source": true,
+    "fixed_camp_cell_1": true,
+    "fixed_camp_cell_28": true,
+    "eight_training_cells": true,
+    "four_battle_guard": true,
+    "layout_migration_v14": true,
+    "version_code_14": true,
+    "version_name": true,
+    "background_exists": true,
+    "all_cell_assets_exist": true,
+    "preview_exists": true,
+    "pet_boosts_retained": true,
+    "generator_simulation_5000_runs": true
+  },
+  "all_checks_passed": true,
+  "android_build": {
+    "performed": false,
+    "reason": "Android SDK and executable Gradle wrapper are not available in this environment.",
+    "kotlin_parser_scan": "No parse-like errors (expecting/unexpected tokens) were reported; unresolved Android/Compose references are expected without Android dependencies."
+  },
+  "coordinate_mismatches": []
+}

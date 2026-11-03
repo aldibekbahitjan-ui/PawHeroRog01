@@ -1,0 +1,31 @@
+{
+  "masterId": "PawAvatar_Master_Meshy_v1",
+  "source": {
+    "path": "assets/master/PawAvatar_Master_Meshy_v1_source.glb",
+    "triangles": 268376,
+    "vertices": 134188,
+    "byteSize": 6441948,
+    "sha256": "dd2ddc60538fb1b0a3b8d9875b60b9daf643a00055bce56e097bf625701ee9c7",
+    "rigged": false,
+    "animations": []
+  },
+  "mobile": {
+    "path": "assets/mobile/PawAvatar_Master_Meshy_v1_mobile.glb",
+    "triangles": 39377,
+    "vertices": 19588,
+    "byteSize": 708624,
+    "sha256": "aa7b804dd1c8e8b5da6cf069f855d7561944cee96bff949860c789d796b65db5"
+  },
+  "watch": {
+    "path": "assets/watch/PawAvatar_Master_Meshy_v1_watch.glb",
+    "triangles": 10496,
+    "vertices": 5215,
+    "byteSize": 189572,
+    "sha256": "10206d27ddddf9483c7463807144bd57ff35f2736b3960e550c86dd94606e1c8"
+  },
+  "coordinateStandard": {
+    "up": "+Y",
+    "heightMeters": 1.0,
+    "feetY": 0.0
+  }
+}

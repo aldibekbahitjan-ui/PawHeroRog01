@@ -1,0 +1,21 @@
+{
+  "version": "0.5.35-yoga-exit-fix",
+  "versionCode": 39,
+  "build": {
+    "task": ":mobile:assembleDebug",
+    "status": "passed"
+  },
+  "yogaExitLifecycle": {
+    "newFramesBlockedBeforeCleanup": true,
+    "cameraAnalyzerClearedBeforeUnbind": true,
+    "cameraUnboundBeforeInterpreterClose": true,
+    "interpreterCloseSerializedAfterInference": true,
+    "lateCameraCallbacksIgnored": true,
+    "latePoseCallbacksIgnored": true
+  },
+  "apk": {
+    "package": "com.pawhero.rog",
+    "minSdk": 26,
+    "targetSdk": 35
+  }
+}

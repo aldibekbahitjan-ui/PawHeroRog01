@@ -1,0 +1,12 @@
+{
+  "version": "0.5.21-remove-crunches-from-game",
+  "status": "PASS",
+  "checks": {
+    "crunches_excluded_from_game_pool": true,
+    "repeat_protection_preserved": true,
+    "only_one_game_pool_selection": true,
+    "version_code_22": true,
+    "version_name_0521": true
+  },
+  "note": "Static source validation only; Android compilation unavailable because this project archive does not contain an executable Gradle wrapper."
+}

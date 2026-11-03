@@ -1,0 +1,7 @@
+# Project exclude paths
+/.gradle/
+/mobile/build/
+/mobile/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/
+/mobile/build/intermediates/javac/debugAndroidTest/compileDebugAndroidTestJavaWithJavac/classes/
+/shared/build/
+/wear/build/

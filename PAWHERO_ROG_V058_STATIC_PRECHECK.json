@@ -1,0 +1,25 @@
+{
+  "version": "0.5.8",
+  "change": "enemy death disappearance",
+  "changed_files": [
+    "mobile/src/main/java/com/example/activitypet/phone/PawHeroRogBattleUi.kt"
+  ],
+  "checks": {
+    "death_event_fade_state": true,
+    "death_event_removed_state": true,
+    "dead_units_filtered_from_arena": true,
+    "whole_enemy_block_fades": true,
+    "death_frames_fit_event": true,
+    "duel_layout_after_group_kill": true,
+    "balanced_braces": true,
+    "skill_distribution": {
+      "BASIC": 14,
+      "RARE": 19,
+      "EPIC": 19,
+      "MYTHIC": 9
+    },
+    "skill_total": 61,
+    "skill_catalog_preserved": true
+  },
+  "notes": "Static source verification only; full Android Gradle build was not executed in this environment."
+}

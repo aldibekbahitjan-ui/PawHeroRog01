@@ -1,0 +1,36 @@
+{
+  "step": 190,
+  "base": "Step 189",
+  "checks": [
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt",
+      "balanced_braces": true,
+      "open_braces": 1534,
+      "close_braces": 1534,
+      "size_bytes": 420490
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/ArcaneUi.kt",
+      "balanced_braces": true,
+      "open_braces": 111,
+      "close_braces": 111,
+      "size_bytes": 37394
+    },
+    {
+      "file": "mobile/src/main/java/com/example/activitypet/phone/SpiritSurvivorScreen.kt",
+      "balanced_braces": true,
+      "open_braces": 937,
+      "close_braces": 937,
+      "size_bytes": 272646
+    }
+  ],
+  "drawable_references_total": 177,
+  "drawable_resources_total": 233,
+  "missing_drawables": [],
+  "known_fixed_risks": {
+    "TribeBuildingCost": 0,
+    "wrong_PetAppearance_color_field": 0,
+    "nextLevelXp_field_risk": 0,
+    "double_copy_cardwarm": 0
+  }
+}

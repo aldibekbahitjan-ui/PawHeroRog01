@@ -1,0 +1,12 @@
+{
+  "version": "0.5.15-board-depth-sorting",
+  "status": "PASS",
+  "checks": {
+    "zIndex_import_present": true,
+    "y_depth_sort_present": true,
+    "exact_coordinates_count_57": true,
+    "version_code_15": true,
+    "version_name_0515": true
+  },
+  "note": "Static source validation only; Android SDK/Gradle executable wrapper unavailable in this environment."
+}

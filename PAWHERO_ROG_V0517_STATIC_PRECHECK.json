@@ -1,0 +1,24 @@
+{
+  "version": "0.5.17-combat-approach-animation",
+  "base": "PawHero_Rog_Full_App_61_Skills_v0.5.16_follow_camera_token_movement.zip",
+  "checks": {
+    "versionCode17": true,
+    "versionName0517": true,
+    "boardConstraintCompileFix": true,
+    "noNestedImplicitMaxWidthOffsets": true,
+    "heroPrimaryAttackHasTargetId": true,
+    "heroCounterAttackHasTargetId": true,
+    "heroParryHasTargetId": true,
+    "battleArenaUsesExplicitArenaWidth": true,
+    "heroAttackTravelParameter": true,
+    "enemyAttackTravelParameter": true,
+    "attackerLayerPromotion": true,
+    "foxNotMirrored": true,
+    "allChangedFilesExist": true
+  },
+  "allPassed": true,
+  "limitations": [
+    "Полная Android/Gradle сборка не выполнялась: в проекте отсутствует исполняемый Gradle Wrapper, а в среде нет Android SDK.",
+    "Проведена статическая проверка изменённых Kotlin-файлов и структуры архивов."
+  ]
+}

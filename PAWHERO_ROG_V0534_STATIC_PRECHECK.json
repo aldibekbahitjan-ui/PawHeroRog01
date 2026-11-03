@@ -1,0 +1,35 @@
+{
+  "version": "0.5.34-yoga-movenet-thunder",
+  "versionCode": 38,
+  "status": "PASS",
+  "checks": {
+    "androidAssembleDebug": "PASS",
+    "kotlinCompile": "PASS",
+    "modelAssetPresent": "PASS",
+    "modelStoredUncompressedInApk": "PASS",
+    "litertRuntimePresentInApk": "PASS",
+    "modelSmokeInference": "PASS",
+    "legacyMlKitExerciseModePreserved": "PASS",
+    "dailyStatsBackwardCompatibleDefaults": "PASS"
+  },
+  "model": {
+    "name": "MoveNet SinglePose Thunder",
+    "file": "mobile/src/main/assets/movenet_singlepose_thunder.tflite",
+    "sha256": "8014d8fe22285265f52aa1cea84056b7704f75adf12341a7712d4cb28bd1d9b6",
+    "input": [1, 256, 256, 3],
+    "output": [1, 1, 17, 3],
+    "dtype": "float32"
+  },
+  "holdDurationsSeconds": [60, 90, 120],
+  "starterPoses": [
+    "Mountain",
+    "Star",
+    "Goddess",
+    "Warrior II left",
+    "Warrior II right"
+  ],
+  "notes": [
+    "Pose inference is on-device and does not require an API key.",
+    "Real-device pose-threshold calibration is recommended before production release."
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "step": "226 Hotfix 5",
+  "issue": "IntArray mapNotNull unresolved reference",
+  "checks": {
+    "failing_expression_removed": true,
+    "replacement_loop_present": true,
+    "target_function_single_occurrence": true,
+    "calendar_date_fix_preserved": true,
+    "adaptive_floor_logic_preserved": true,
+    "gradle_build_run": false,
+    "github_updated": false,
+    "isolated_snippet_kotlinc_compile": true
+  }
+}

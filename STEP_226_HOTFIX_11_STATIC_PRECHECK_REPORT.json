@@ -1,0 +1,23 @@
+{
+  "step": "226 Hotfix 11",
+  "name": "basic_warmup_movements",
+  "movements": [
+    "MARCH",
+    "ARM_RAISES",
+    "SIDE_STEPS",
+    "SIDE_BENDS",
+    "HALF_SQUATS"
+  ],
+  "checks": {
+    "movement_selector_present": true,
+    "all_detectors_present": true,
+    "camera_routes_selected_movement": true,
+    "adaptive_templates_present": true,
+    "half_squat_floor_validation": true,
+    "warmup_task_requires_recognized_cycles": true,
+    "calendar_date_fix_preserved": true,
+    "camera_lifecycle_fix_preserved": true,
+    "gradle_build_run": false,
+    "github_updated": false
+  }
+}

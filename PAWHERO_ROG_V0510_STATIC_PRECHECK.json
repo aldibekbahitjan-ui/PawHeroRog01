@@ -1,0 +1,34 @@
+{
+  "version": "0.5.10-battle-background",
+  "background": {
+    "resource": "ph_battle_background_fortress.png",
+    "dimensions": [
+      941,
+      1672
+    ],
+    "mode": "RGBA",
+    "sha256": "0c4026c124d3409d5ec798ec7f60ce6451f842ae839799f85a7fb3b462ded643",
+    "content_scale_crop": true,
+    "center_alignment": true,
+    "resource_reference_count": 1
+  },
+  "ui_checks": {
+    "old_light_arena_gradient_removed": true,
+    "old_emoji_scenery_removed": true,
+    "duel_alignment_preserved": true,
+    "enemy_death_disappear_preserved": true,
+    "balanced_parentheses": true,
+    "balanced_braces": true,
+    "balanced_brackets": true,
+    "kotlinc_parser_errors": false,
+    "kotlinc_note": "Standalone parse reached unresolved AndroidX references; no expecting/unclosed/unexpected-token errors were detected."
+  },
+  "unchanged_core_files": {
+    "PawHeroRogActivity_sha256": "b4e208cce86dcd1d15feb26a69695aedf8a8a4dd4cab9b3604913c744c799429",
+    "RogExerciseTracker_sha256": "7a6093e0d6e55542b11502cfcf6e2593014b7e05561f5701e4406803c9320753"
+  },
+  "build": {
+    "full_android_gradle_build_executed": false,
+    "reason": "No configured Android SDK/full Gradle Wrapper in this environment."
+  }
+}

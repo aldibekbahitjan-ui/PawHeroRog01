@@ -1,0 +1,14 @@
+{
+  "step": "226 Hotfix 3",
+  "name": "calendar_daily_stats_date_key_fix",
+  "checks": {
+    "legacy_day_only_click_removed": true,
+    "full_iso_date_constructed": true,
+    "full_iso_date_passed": true,
+    "friendly_calendar_function_present": true,
+    "brace_balance": true,
+    "parenthesis_balance": true,
+    "gradle_build_run": false,
+    "github_updated": false
+  }
+}

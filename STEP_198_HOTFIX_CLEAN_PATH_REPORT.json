@@ -1,0 +1,8 @@
+{
+  "step": "198_hotfix_clean_path_and_build_cache",
+  "source": "/mnt/data/activitypet_step_198_big_motion_recognition.zip",
+  "removed_cache_dirs_count": 0,
+  "removed_cache_dirs_sample": [],
+  "script_added": "CLEAN_REBUILD_AFTER_EXTRACT.bat",
+  "important": "Extract project into a path without exclamation mark, e.g. C:\\Users\\aldib\\Desktop\\ActivityPet198"
+}

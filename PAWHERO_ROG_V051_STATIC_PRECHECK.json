@@ -1,0 +1,17 @@
+{
+  "version": "0.5.1-full-app-61-skills-compile-fix",
+  "skill_count": 61,
+  "rarity_counts": {
+    "BASIC": 14,
+    "RARE": 19,
+    "EPIC": 19,
+    "MYTHIC": 9
+  },
+  "rpg_map_selection_declarations": 1,
+  "resource_bundle_declarations": 1,
+  "legacy_survivor_implementation_removed": true,
+  "legacy_dungeon_implementation_removed": true,
+  "overlay_compatibility_stubs_added": true,
+  "full_gradle_build_run": false,
+  "build_limitation": "Source archive does not contain gradlew, gradlew.bat, or gradle-wrapper.jar."
+}

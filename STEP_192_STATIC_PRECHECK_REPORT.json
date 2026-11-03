@@ -1,0 +1,13 @@
+{
+  "step": 192,
+  "main_braces_balanced": true,
+  "arcane_braces_balanced": true,
+  "theme_mode_in_arcane": 17,
+  "theme_mode_in_main": 12,
+  "missing_drawables": [],
+  "implemented_scope": [
+    "Home background",
+    "Bottom Navigation",
+    "Profile Appearance switch"
+  ]
+}

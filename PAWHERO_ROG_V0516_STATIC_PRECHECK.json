@@ -1,0 +1,18 @@
+{
+  "version": "0.5.16-follow-camera-token-movement",
+  "versionCode": 16,
+  "sourceFile": "mobile/src/main/java/com/example/activitypet/phone/PawHeroRogActivity.kt",
+  "boardCellsConstant": "57",
+  "routePointCount": 57,
+  "movementStatePresent": true,
+  "stepDelayMs": 260,
+  "cameraZoomMoving": 1.68,
+  "cameraZoomIdle": 2.3,
+  "cameraFollowPresent": true,
+  "heroInterpolationPresent": true,
+  "depthSortingPreserved": true,
+  "rollLockedDuringMovement": true,
+  "staticDelimiterCheck": "passed",
+  "androidBuild": "not executed: project archive has no gradlew executable and environment has no Android SDK/Gradle command",
+  "turnInputLockPresent": true
+}

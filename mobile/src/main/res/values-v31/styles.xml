@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.PawHero.Launch" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#FFF9EB</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FFF9EB</item>
+        <item name="android:windowSplashScreenAnimationDuration">700</item>
+        <item name="android:statusBarColor">#7C7C7C</item>
+        <item name="android:navigationBarColor">#FFFDF7</item>
+        <item name="android:windowBackground">@drawable/pawhero_launch_background</item>
+    </style>
+</resources>

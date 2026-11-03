@@ -1,0 +1,14 @@
+{
+  "step": "207_hotfix_widthin_import",
+  "base": "Step 207 Compact RPG HUD",
+  "survivor_braces_balanced": true,
+  "main_braces_balanced": true,
+  "arcane_braces_balanced": true,
+  "engine_braces_balanced": true,
+  "repo_braces_balanced": true,
+  "missing_drawables": [],
+  "widthin_import_added": true,
+  "widthin_usages": 2,
+  "compact_rpg_hud_preserved": true,
+  "old_minimal_stats_removed": true
+}

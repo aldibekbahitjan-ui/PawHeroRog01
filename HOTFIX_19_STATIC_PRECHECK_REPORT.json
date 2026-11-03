@@ -1,0 +1,20 @@
+{
+  "release": "hotfix19",
+  "target": "PawHero Main App",
+  "kotlin_psi_files_checked": 29,
+  "kotlin_psi_errors": 0,
+  "xml_files_checked": 11,
+  "xml_errors": 0,
+  "checks": {
+    "special_scout_health_multiplier": "3x",
+    "autonomous_elite_sky_fire_removed": true,
+    "matriarch_interaction_uses_existing_fire_champion_aoe": true,
+    "fireball_bottom_dead_zone_removed": true,
+    "fireball_targeting_moved_to_battlefield_canvas": true,
+    "application_id": "com.example.activitypet",
+    "mobile_version_code": 3,
+    "wear_version_code": 3
+  },
+  "apk_build_performed": false,
+  "apk_build_limitation": "gradle-wrapper.jar and Android SDK are unavailable"
+}

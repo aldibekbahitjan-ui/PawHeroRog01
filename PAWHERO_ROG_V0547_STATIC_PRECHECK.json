@@ -1,0 +1,25 @@
+{
+  "version": "0.5.47-pawhealth-dashboard",
+  "checks": {
+    "gradle_8_11_1": true,
+    "compile_sdk_36": true,
+    "target_sdk_35": true,
+    "agp_8_10_1": true,
+    "dashboard_route": true,
+    "home_to_dashboard": true,
+    "trend_7d": true,
+    "trend_30d": true,
+    "readiness_trend": true,
+    "recovery_trend": true,
+    "sleep_trend": true,
+    "energy_trend": true,
+    "hrv_trend": true,
+    "baseline_panel": true,
+    "confidence_ui": true,
+    "health_connect_banner": true
+  },
+  "limitations": [
+    "Full Android Gradle build was not executed in this container because Android SDK/Gradle runtime and gradle-wrapper.jar are not available here.",
+    "PawHealth scoring algorithm remains v0.1.0; v0.5.47 adds dashboard/transparency/history UI."
+  ]
+}

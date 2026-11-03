@@ -1,0 +1,86 @@
+{
+  "step": "224",
+  "title": "Friendly Reference UI Implementation",
+  "base_archive": "activitypet_step_223_hotfix_ai_ad_on_send(1).zip",
+  "gradle_build": {
+    "attempted": false,
+    "passed": null,
+    "reason": "No gradlew script/wrapper JAR in the project and no system Gradle executable is available.",
+    "gradlew_present": false,
+    "system_gradle_present": false
+  },
+  "checks": [
+    {
+      "name": "file_exists:mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt",
+      "passed": true,
+      "detail": "732832 bytes"
+    },
+    {
+      "name": "file_exists:mobile/src/main/java/com/example/activitypet/phone/ArcaneUi.kt",
+      "passed": true,
+      "detail": "39684 bytes"
+    },
+    {
+      "name": "file_exists:mobile/src/main/java/com/example/activitypet/phone/FriendlyReferenceUi.kt",
+      "passed": true,
+      "detail": "14190 bytes"
+    },
+    {
+      "name": "file_exists:mobile/src/main/res/drawable-nodpi/rpg_lobby_friendly_village.webp",
+      "passed": true,
+      "detail": "438516 bytes"
+    },
+    {
+      "name": "friendly_rpg_asset_decode",
+      "passed": true,
+      "detail": "WEBP 941x1672 RGB"
+    },
+    {
+      "name": "friendly_rpg_resource_reference",
+      "passed": true,
+      "detail": "reference found in MainActivity.kt"
+    },
+    {
+      "name": "friendly_ui_symbol_check",
+      "passed": true,
+      "detail": "all symbols declared"
+    },
+    {
+      "name": "screen_present:private fun HomeScreen",
+      "passed": true,
+      "detail": "found"
+    },
+    {
+      "name": "screen_present:private fun AiAssistantScreen",
+      "passed": true,
+      "detail": "found"
+    },
+    {
+      "name": "screen_present:private fun RpgVillageLobby",
+      "passed": true,
+      "detail": "found"
+    },
+    {
+      "name": "screen_present:private fun CalendarScreen",
+      "passed": true,
+      "detail": "found"
+    },
+    {
+      "name": "screen_present:fun ArcaneBottomNavigation",
+      "passed": true,
+      "detail": "found"
+    },
+    {
+      "name": "kotlin_psi_syntax",
+      "passed": true,
+      "detail": "OK: /mnt/data/activitypet_ui_work/mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt\nOK: /mnt/data/activitypet_ui_work/mobile/src/main/java/com/example/activitypet/phone/ArcaneUi.kt\nOK: /mnt/data/activitypet_ui_work/mobile/src/main/java/com/example/activitypet/phone/FriendlyReferenceUi.kt"
+    }
+  ],
+  "changed_file_sha256": {
+    "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt": "631a0f852830ba25ebbbaabe14fb6a802dc126a2b113520a7c130b4fc82dc37a",
+    "mobile/src/main/java/com/example/activitypet/phone/ArcaneUi.kt": "3c6a1ca5357d51492ac34a4d411110aeba089aa4834d748ec1bd4195d2cc1385",
+    "mobile/src/main/java/com/example/activitypet/phone/FriendlyReferenceUi.kt": "11241dc46028ca475c799916082e9a223ae14b31fc28ffd516b8d8761c6928f7",
+    "mobile/src/main/res/drawable-nodpi/rpg_lobby_friendly_village.webp": "0bdcb0677b0879a27d683279b54a2357d81b3f5f60a7e7fe345b1aa11eb13f1b"
+  },
+  "all_static_checks_passed": true
+}

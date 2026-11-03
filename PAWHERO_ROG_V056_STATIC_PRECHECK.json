@@ -1,0 +1,43 @@
+{
+  "version": "0.5.6",
+  "feature": "plank_challenge",
+  "dice_seconds": {
+    "1": 35,
+    "2": 40,
+    "3": 45,
+    "4": 50,
+    "5": 55,
+    "6": 60
+  },
+  "checks": {
+    "plank_enum_present": true,
+    "plank_timed_hold": true,
+    "plank_recognizer_present": true,
+    "plank_skeleton_guide": true,
+    "plank_floor_required": true,
+    "plank_floor_support": true,
+    "timer_counts_only_valid_pose": true,
+    "invalid_frame_grace": true,
+    "mapping_1_35": true,
+    "mapping_2_40": true,
+    "mapping_3_45": true,
+    "mapping_4_50": true,
+    "mapping_5_55": true,
+    "mapping_6_60": true,
+    "plank_bonus_text": true,
+    "plank_reward_text": true,
+    "skill_count_61": true,
+    "no_vertical_scroll": true,
+    "no_horizontal_scroll": true,
+    "balanced_tracker_braces": true,
+    "balanced_activity_braces": true
+  },
+  "all_checks_passed": true,
+  "files_changed": [
+    "mobile/src/main/java/com/example/activitypet/phone/RogExerciseTracker.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/PawHeroRogActivity.kt"
+  ],
+  "notes": [
+    "Full Android Gradle build not executed in this environment because Android SDK and a complete Gradle Wrapper are unavailable."
+  ]
+}

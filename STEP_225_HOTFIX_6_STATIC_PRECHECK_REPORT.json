@@ -1,0 +1,42 @@
+{
+  "step": "STEP_225_HOTFIX_6_REST_DAY_STREAK_PROTECTION",
+  "base": "activitypet_step_225_hotfix_5_streak_pet_level_system",
+  "modified_files": [
+    "shared/src/main/java/com/example/activitypet/engine/PetGameEngine.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/PhoneRepository.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt"
+  ],
+  "rules": {
+    "pre_100_total_rest_days": 28,
+    "post_100_weekly_rest_days": 2,
+    "weekly_reset": "ISO week / Monday",
+    "unprotected_miss_penalty": "one level down, midpoint of previous level",
+    "weekly_mode_persists_after_level_drop": true
+  },
+  "midpoint_streaks_after_drop": {
+    "9_to_8": 92,
+    "8_to_7": 77,
+    "7_to_6": 63,
+    "6_to_5": 49,
+    "5_to_4": 35,
+    "4_to_3": 21,
+    "3_to_2": 10,
+    "2_to_1": 3
+  },
+  "checks": {
+    "kotlin_files_checked": 20,
+    "kotlin_psi_syntax": "passed",
+    "engine_compile_with_stub": "passed",
+    "twenty_eight_protected_days": "passed",
+    "twenty_ninth_day_level_drop": "passed",
+    "level_8_to_7_midpoint_77": "passed",
+    "post_100_two_weekly_days": "passed",
+    "post_100_third_miss_drop_to_92": "passed",
+    "weekly_monday_reset": "passed",
+    "same_day_double_processing_guard": "passed",
+    "legacy_save_defaults": "passed",
+    "home_rest_reminder_card": "present",
+    "gradle_build": "not_run_missing_gradle_wrapper"
+  },
+  "github_updated": false
+}

@@ -1,0 +1,18 @@
+{
+  "checks": {
+    "version_name": true,
+    "version_code_30": true,
+    "camera_not_keyed_by_running": true,
+    "background_analysis_executor": true,
+    "analysis_throttle_65ms": true,
+    "plank_time_grace": true,
+    "rep_tracking_grace": true,
+    "phase_debounce": true,
+    "pose_smoothing": true,
+    "balanced_braces": true,
+    "balanced_parens": true
+  },
+  "all_passed": true,
+  "gradle_build_run": false,
+  "gradle_build_reason": "gradle-wrapper.jar is missing from source project; system Gradle unavailable"
+}

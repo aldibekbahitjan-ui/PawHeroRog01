@@ -1,0 +1,21 @@
+{
+  "GardenMvpDialog_definitions": 1,
+  "GardenSoilBedCard_definitions": 1,
+  "gardenSeedAccent_definitions": 1,
+  "GardenFarmStatPill_definitions": 1,
+  "GardenSeedChoiceMiniButton_definitions": 1,
+  "showGarden_call": true,
+  "farm_click_to_garden": true,
+  "garden_grid_repeat3x2": true,
+  "growth_run_based": true,
+  "versionName": true,
+  "duplicate_drawable_logical_names": {},
+  "raw_brace_balance": 0,
+  "raw_paren_balance": 0,
+  "village_leftXPx_count": 7,
+  "village_topYPx_count": 7,
+  "village_old_xPx_count": 0,
+  "village_old_yPx_count": 0,
+  "gradle_wrapper_jar_exists": false,
+  "gradlew_exists": false
+}

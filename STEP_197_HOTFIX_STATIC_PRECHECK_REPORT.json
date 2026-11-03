@@ -1,0 +1,12 @@
+{
+  "step": "197_hotfix",
+  "base": "Step 197 CameraX Motion Preview Foundation",
+  "main_braces_balanced": true,
+  "missing_drawables": [],
+  "listenablefuture_dependency_added": true,
+  "camera_permission_in_manifest": true,
+  "lifecycle_if_removed": true,
+  "uses_safe_owner_return": true,
+  "uses_preview_update_block": true,
+  "camera_preview_present": true
+}

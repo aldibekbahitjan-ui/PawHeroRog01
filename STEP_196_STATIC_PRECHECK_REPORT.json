@@ -1,0 +1,19 @@
+{
+  "step": 196,
+  "base": "Step 195",
+  "main_braces_balanced": true,
+  "arcane_braces_balanced": true,
+  "missing_drawables": [],
+  "ai_tabs_added": true,
+  "calories_tab_preserved": true,
+  "motion_training_tab_added": true,
+  "exercise_types": [
+    "SQUAT",
+    "PUSH_UP",
+    "ABS",
+    "PULL_UP",
+    "DUMBBELL"
+  ],
+  "camera_pose_detection_connected": false,
+  "mvp_counter_mode": "manual +1 test counter only; CameraX/Pose planned Step 197"
+}

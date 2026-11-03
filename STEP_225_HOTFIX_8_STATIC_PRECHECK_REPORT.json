@@ -1,0 +1,30 @@
+{
+  "step": "225 Hotfix 8",
+  "feature": "Daily Archive & Meal Persistence",
+  "base": "activitypet_step_225_hotfix_7_full_multilanguage_kazakh.zip",
+  "changed_files": [
+    "shared/src/main/java/com/example/activitypet/engine/PetGameEngine.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/PhoneRepository.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/UiLocalization.kt"
+  ],
+  "kotlin_psi_files_checked": 22,
+  "kotlin_psi_passed": true,
+  "static_checks": {
+    "meal_diary_model_added": true,
+    "atomic_confirm_method": true,
+    "duplicate_guard": true,
+    "permanent_photo_directory": true,
+    "legacy_migration": true,
+    "history_retention_400": true,
+    "calendar_uses_stat_history": true,
+    "callback_is_atomic": true,
+    "archive_has_meal_cards": true,
+    "archive_has_activity": true,
+    "new_phrases_all_languages": true
+  },
+  "all_static_checks_passed": true,
+  "gradle_build_run": false,
+  "gradle_build_reason": "No executable gradlew, no gradle-wrapper.jar, and no available Android SDK matching local.properties.",
+  "github_updated": false
+}

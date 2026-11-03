@@ -1,0 +1,21 @@
+{
+  "step": 199,
+  "base": "Step 198 Hotfix Clean Path + Build Cache",
+  "main_braces_balanced": true,
+  "missing_drawables": [],
+  "camera_permission_present": true,
+  "camera_and_pose_dependencies_present": true,
+  "motion_rep_phase_enum_added": true,
+  "motion_detection_has_rep_phase": true,
+  "auto_counter_state_added": true,
+  "manual_test_button_removed": true,
+  "auto_rep_callback_added": true,
+  "rep_phase_rules": {
+    "squat": true,
+    "push_up": true,
+    "abs": true,
+    "pull_up": true,
+    "dumbbell": true
+  },
+  "counter_pattern": "ACTIVE -> START = +1 with debounce 850ms"
+}

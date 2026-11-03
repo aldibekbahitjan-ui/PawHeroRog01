@@ -1,0 +1,22 @@
+{
+  "step": 205,
+  "base": "Step 204 push-up false count guard",
+  "main_braces_balanced": true,
+  "arcane_braces_balanced": true,
+  "engine_braces_balanced": true,
+  "repo_braces_balanced": true,
+  "missing_drawables": [],
+  "step_199_200_text_removed": true,
+  "ai_header_dynamic": true,
+  "ai_clear_hidden_on_motion_tab": true,
+  "pet_bottom_nav_hidden": true,
+  "pet_tab_redirects_to_profile": true,
+  "profile_pet_user_tabs_added": true,
+  "profile_settings_screen_added": true,
+  "settings_contains_language_body_gender_goal": true,
+  "pet_content_inside_profile": true,
+  "motion_training_preserved": true,
+  "exercise_reps_to_pet_state_preserved": true,
+  "camera_mlkit_dependencies_preserved": true,
+  "camera_permission_preserved": true
+}

@@ -1,0 +1,17 @@
+{
+  "version": "0.5.23",
+  "base": "0.5.22-simplified-skills-combat-hud",
+  "checks": {
+    "shield_bubble_visual_removed": true,
+    "shield_mechanic_value_still_visible": true,
+    "hero_hp_moved_close_to_sprite": true,
+    "enemy_hp_duel_and_group_offsets_present": true,
+    "hp_hud_tracks_character_x_animation": true,
+    "one_vs_two_contact_offsets_preserved": true,
+    "version_code_24": true,
+    "version_name_0523": true
+  },
+  "all_static_checks_passed": true,
+  "android_compile_performed": false,
+  "android_compile_note": "No executable Gradle wrapper / Android SDK is available in this environment; source-level checks and ZIP integrity are used instead."
+}

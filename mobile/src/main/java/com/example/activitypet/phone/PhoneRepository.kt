@@ -1,0 +1,2084 @@
+package com.example.activitypet.phone
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.util.Log
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.activitypet.engine.DailyStats
+import com.example.activitypet.engine.DailyChallengeExercise
+import com.example.activitypet.engine.DailyChallengeExerciseProgress
+import com.example.activitypet.engine.DailyChallengeRules
+import com.example.activitypet.engine.DailyChallengeState
+import com.example.activitypet.engine.DayRecord
+import com.example.activitypet.engine.PetGameEngine
+import com.example.activitypet.engine.PawHealthEngine
+import com.example.activitypet.engine.PawHealthRawMetrics
+import com.example.activitypet.engine.PawHealthSnapshot
+import com.example.activitypet.engine.PawAvatar
+import com.example.activitypet.engine.PawAvatarCloudState
+import com.example.activitypet.engine.PawAvatarConfigEnvelope
+import com.example.activitypet.engine.PawAvatarSyncStatus
+import com.example.activitypet.engine.PawTrainingLoadEngine
+import com.example.activitypet.engine.PhoneAppState
+import com.example.activitypet.engine.ProgressState
+import com.example.activitypet.engine.UserProfile
+import com.example.activitypet.engine.TerritoryCell
+import com.example.activitypet.engine.ChatMessagePayload
+import com.example.activitypet.engine.MealDiaryEntry
+import com.example.activitypet.engine.AppLanguage
+import com.example.activitypet.engine.SpiritType
+import com.example.activitypet.engine.RpgMetaState
+import com.example.activitypet.engine.GardenPlotState
+import com.example.activitypet.engine.CombatKit
+import com.example.activitypet.sync.WatchPetStatePayload
+import com.example.activitypet.phone.sync.PhoneWearSyncRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.text.SimpleDateFormat
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.*
+import kotlin.math.roundToInt
+
+class PhoneRepository private constructor(private val context: Context) {
+    private val prefs = context.getSharedPreferences("phone_state_v3", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncRepository = PhoneWearSyncRepository(context)
+    private val json = Json { 
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        coerceInputValues = true
+    }
+    private val pawAvatarCloudClient by lazy {
+        PawAvatarCloudClient(BuildConfig.PAWAVATAR_API_BASE_URL, json)
+    }
+    
+    private val healthConnectClient by lazy { 
+        try {
+            if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE) {
+                HealthConnectClient.getOrCreate(context)
+            } else {
+                Log.w("PhoneRepository", "Health Connect SDK not available")
+                null
+            }
+        } catch (e: Exception) {
+            Log.e("PhoneRepository", "Error initializing Health Connect: ${e.message}")
+            null
+        }
+    }
+
+    private val stepsHealthPermission = HealthPermission.getReadPermission(StepsRecord::class)
+    private val sleepHealthPermission = HealthPermission.getReadPermission(SleepSessionRecord::class)
+    private val hrvHealthPermission = HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)
+    private val restingHrHealthPermission = HealthPermission.getReadPermission(RestingHeartRateRecord::class)
+
+    private val requiredHealthPermissions = setOf(
+        stepsHealthPermission,
+        sleepHealthPermission,
+        hrvHealthPermission,
+        restingHrHealthPermission
+    )
+
+    private val _state = MutableStateFlow(
+        migrateLegacyMealDiary(normalizeStateForToday(loadState()))
+            .let { it.copy(rpgMeta = clampMaterialResources(it.rpgMeta)) }
+            .let(::ensurePawAvatarCloudIdentity)
+    )
+    val state: StateFlow<PhoneAppState> = _state.asStateFlow()
+
+    companion object {
+        @Volatile private var INSTANCE: PhoneRepository? = null
+        fun get(context: Context): PhoneRepository = INSTANCE ?: synchronized(this) {
+            INSTANCE ?: PhoneRepository(context.applicationContext).also { INSTANCE = it }
+        }
+    }
+
+    private fun ensurePawAvatarCloudIdentity(state: PhoneAppState): PhoneAppState {
+        val cloud = state.avatarCloud
+        if (cloud.pawId.isNotBlank() && cloud.avatarId.isNotBlank()) return state
+        val generatedPawId = cloud.pawId.ifBlank { "paw_${UUID.randomUUID().toString().replace("-", "").take(12)}" }
+        val generatedAvatarId = cloud.avatarId.ifBlank { "avatar_${UUID.randomUUID().toString().replace("-", "").take(12)}" }
+        return state.copy(
+            avatarCloud = cloud.copy(
+                pawId = generatedPawId,
+                avatarId = generatedAvatarId,
+                localVersion = cloud.localVersion.coerceAtLeast(1),
+                syncStatus = if (cloud.cloudVersion > 0) cloud.syncStatus else PawAvatarSyncStatus.LOCAL_ONLY,
+            )
+        )
+    }
+
+    init {
+        checkDayChanged()
+        cleanupOldMessages()
+        saveState(_state.value)
+    }
+
+    private fun getTodayDate(): String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+
+    private fun normalizeRewardedActionCounter(meta: RpgMetaState): RpgMetaState {
+        val today = getTodayDate()
+        return if (meta.rewardedActionDate == today) {
+            meta.copy(rewardedActionsWatchedToday = meta.rewardedActionsWatchedToday.coerceIn(0, 50))
+        } else {
+            meta.copy(rewardedActionDate = today, rewardedActionsWatchedToday = 0)
+        }
+    }
+
+    private fun markRewardedActionWatched(meta: RpgMetaState): RpgMetaState {
+        val normalized = normalizeRewardedActionCounter(meta)
+        return normalized.copy(
+            rewardedActionDate = getTodayDate(),
+            rewardedActionsWatchedToday = (normalized.rewardedActionsWatchedToday + 1).coerceAtMost(50)
+        )
+    }
+
+
+    private fun dailyCrystalReward(score: Int): Int = when (score) {
+        in 96..100 -> 100
+        in 90..95 -> 75
+        in 80..89 -> 50
+        in 70..79 -> 25
+        else -> 0
+    }
+
+    private fun applyCrystalRewardsForArchivedDay(meta: RpgMetaState, date: String, dailyScore: Int, streak: Int, evolutionStage: Int): RpgMetaState {
+        if (date.isBlank() || meta.lastCrystalRewardDate == date) return meta
+
+        var crystalsToAdd = dailyCrystalReward(dailyScore)
+        val claimedStreaks = meta.claimedStreakCrystalMilestones.toMutableSet()
+        val streakRewards = listOf(3 to 25, 7 to 75, 15 to 150, 30 to 300, 45 to 500, 60 to 750)
+        streakRewards.forEach { (days, reward) ->
+            if (streak >= days && days !in claimedStreaks) {
+                crystalsToAdd += reward
+                claimedStreaks += days
+            }
+        }
+
+        val claimedTails = meta.claimedTailCrystalRewards.toMutableSet()
+        val tailRewards = mapOf(2 to 100, 3 to 150, 4 to 200, 5 to 250, 6 to 300, 7 to 400, 8 to 500, 9 to 750)
+        tailRewards.forEach { (tail, reward) ->
+            if (evolutionStage >= tail && tail !in claimedTails) {
+                crystalsToAdd += reward
+                claimedTails += tail
+            }
+        }
+
+        return meta.copy(
+            crystals = meta.crystals + crystalsToAdd,
+            lastCrystalRewardDate = date,
+            claimedStreakCrystalMilestones = claimedStreaks.sorted(),
+            claimedTailCrystalRewards = claimedTails.sorted(),
+        )
+    }
+
+    private fun upsertStatSnapshot(history: List<DailyStats>, stats: DailyStats): List<DailyStats> {
+        if (stats.date.isBlank()) return history
+        val next = history.toMutableList()
+        val index = next.indexOfFirst { it.date == stats.date }
+        if (index >= 0) {
+            next[index] = stats
+        } else {
+            next.add(stats)
+        }
+        return next.sortedBy { it.date }.takeLast(400)
+    }
+
+
+    private fun mealPhotoDirectory(): File = File(context.filesDir, "meal_photos").apply { mkdirs() }
+
+    private fun persistMealPhoto(base64: String?, entryId: String): String? {
+        if (base64.isNullOrBlank()) return null
+        return runCatching {
+            val safeId = entryId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val fileName = "$safeId.jpg"
+            val target = File(mealPhotoDirectory(), fileName)
+            if (!target.exists() || target.length() == 0L) {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                target.writeBytes(bytes)
+            }
+            fileName
+        }.onFailure { Log.w("PhoneRepository", "Could not persist meal photo: ${it.message}") }
+            .getOrNull()
+    }
+
+    fun loadMealPhoto(fileName: String?): Bitmap? {
+        if (fileName.isNullOrBlank()) return null
+        return runCatching {
+            val file = File(mealPhotoDirectory(), fileName)
+            if (file.exists() && file.length() > 0L) BitmapFactory.decodeFile(file.absolutePath) else null
+        }.getOrNull()
+    }
+
+    fun mealsForDate(date: String): List<MealDiaryEntry> =
+        _state.value.mealDiary.filter { it.date == date }.sortedBy { it.savedAt }
+
+    private fun parseFoodAnalysis(jsonText: String?): FoodAiResponse? {
+        if (jsonText.isNullOrBlank()) return null
+        return runCatching { json.decodeFromString<FoodAiResponse>(jsonText) }.getOrNull()
+    }
+
+    private fun diaryImageForMessage(history: List<ChatMessagePayload>, index: Int): String? {
+        val message = history.getOrNull(index) ?: return null
+        message.imageDataBase64?.let { return it }
+        return history.take(index).asReversed().firstOrNull { previous ->
+            previous.isUser &&
+                !previous.imageDataBase64.isNullOrBlank() &&
+                kotlin.math.abs(message.timestamp - previous.timestamp) <= 10 * 60 * 1000L
+        }?.imageDataBase64
+    }
+
+    private fun mealEntryFromMessage(
+        history: List<ChatMessagePayload>,
+        index: Int,
+        response: FoodAiResponse,
+        savedAtOverride: Long? = null,
+    ): MealDiaryEntry {
+        val message = history[index]
+        val savedAt = savedAtOverride ?: message.diarySavedAt ?: System.currentTimeMillis()
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(savedAt))
+        val id = "meal_${message.timestamp}"
+        val photoFileName = persistMealPhoto(diaryImageForMessage(history, index), id)
+        return MealDiaryEntry(
+            id = id,
+            sourceMessageTimestamp = message.timestamp,
+            date = date,
+            savedAt = savedAt,
+            dishName = response.dishName?.takeIf { it.isNotBlank() } ?: "Meal",
+            servingGrams = response.servingGrams?.roundToInt()?.coerceAtLeast(0) ?: 0,
+            calories = response.calories?.roundToInt()?.coerceAtLeast(0) ?: 0,
+            proteinG = response.protein?.roundToInt()?.coerceAtLeast(0) ?: 0,
+            carbsG = response.carbs?.roundToInt()?.coerceAtLeast(0) ?: 0,
+            fatG = response.fat?.roundToInt()?.coerceAtLeast(0) ?: 0,
+            isHealthy = response.isHealthy,
+            photoFileName = photoFileName,
+        )
+    }
+
+    private fun mergeMealFallbackIntoStats(state: PhoneAppState): PhoneAppState {
+        if (state.mealDiary.isEmpty()) return state
+        val totalsByDate = state.mealDiary.groupBy { it.date }.mapValues { (_, meals) ->
+            DailyStats(
+                date = meals.firstOrNull()?.date.orEmpty(),
+                caloriesEaten = meals.sumOf { it.calories },
+                proteinG = meals.sumOf { it.proteinG },
+                carbsG = meals.sumOf { it.carbsG },
+                fatG = meals.sumOf { it.fatG },
+            )
+        }
+        fun merge(snapshot: DailyStats): DailyStats {
+            val fallback = totalsByDate[snapshot.date] ?: return snapshot
+            return snapshot.copy(
+                caloriesEaten = if (snapshot.caloriesEaten > 0) snapshot.caloriesEaten else fallback.caloriesEaten,
+                proteinG = if (snapshot.proteinG > 0) snapshot.proteinG else fallback.proteinG,
+                carbsG = if (snapshot.carbsG > 0) snapshot.carbsG else fallback.carbsG,
+                fatG = if (snapshot.fatG > 0) snapshot.fatG else fallback.fatG,
+            )
+        }
+        val mergedToday = merge(state.stats)
+        val mergedHistory = state.statHistory.map(::merge).toMutableList()
+        totalsByDate.forEach { (date, fallback) ->
+            if (mergedHistory.none { it.date == date } && date != mergedToday.date) mergedHistory += fallback
+        }
+        return state.copy(
+            stats = mergedToday,
+            statHistory = mergedHistory.sortedBy { it.date }.takeLast(400)
+        )
+    }
+
+    private fun migrateLegacyMealDiary(state: PhoneAppState): PhoneAppState {
+        val existingIds = state.mealDiary.map { it.id }.toMutableSet()
+        val migrated = state.mealDiary.toMutableList()
+        state.chatHistory.forEachIndexed { index, message ->
+            if (!message.isAddedToDiary || message.foodAnalysisJson.isNullOrBlank()) return@forEachIndexed
+            val id = "meal_${message.timestamp}"
+            if (id in existingIds) return@forEachIndexed
+            val response = parseFoodAnalysis(message.foodAnalysisJson) ?: return@forEachIndexed
+            migrated += mealEntryFromMessage(state.chatHistory, index, response, message.diarySavedAt)
+            existingIds += id
+        }
+        return mergeMealFallbackIntoStats(state.copy(mealDiary = migrated.sortedBy { it.savedAt }.takeLast(1000)))
+    }
+
+    private fun normalizeStateForToday(state: PhoneAppState): PhoneAppState {
+        val today = getTodayDate()
+        val normalizedChallenge = normalizeDailyChallengeForToday(state.dailyChallenge, today)
+        val migratedProgress = PetGameEngine.refreshRestAllowance(
+            PetGameEngine.normalizeProgress(state.progress),
+            today
+        )
+        val migratedState = state.copy(
+            progress = migratedProgress,
+            dailyChallenge = normalizedChallenge,
+        )
+        val statsDate = migratedState.stats.date
+
+        val normalized = when {
+            statsDate.isBlank() -> {
+                val todayStats = migratedState.stats.copy(date = today)
+                migratedState.copy(
+                    stats = todayStats,
+                    statHistory = upsertStatSnapshot(migratedState.statHistory, todayStats)
+                )
+            }
+
+            statsDate != today -> {
+                val archivedStats = migratedState.stats
+                val result = PetGameEngine.evaluateDay(migratedState.profile, archivedStats, migratedState.progress, finalizeDay = true)
+                val archivedRecord = DayRecord(statsDate, result.scores.dailyScore)
+                val historyWithoutDuplicate = migratedState.history.filterNot { it.date == statsDate }
+                val rewardedMeta = applyCrystalRewardsForArchivedDay(
+                    meta = migratedState.rpgMeta,
+                    date = statsDate,
+                    dailyScore = result.scores.dailyScore,
+                    streak = result.progress.streak,
+                    evolutionStage = result.progress.evolutionStage,
+                )
+                val skippedCalendarDays = runCatching {
+                    ChronoUnit.DAYS.between(LocalDate.parse(statsDate), LocalDate.parse(today))
+                }.getOrDefault(1L)
+                var rolloverProgress = result.progress
+                if (skippedCalendarDays > 1L) {
+                    val archivedDate = LocalDate.parse(statsDate)
+                    for (offset in 1 until skippedCalendarDays) {
+                        val missedDate = archivedDate.plusDays(offset).toString()
+                        rolloverProgress = PetGameEngine.finalizeInactiveDay(
+                            rolloverProgress,
+                            missedDate
+                        )
+                    }
+                }
+                rolloverProgress = PetGameEngine.refreshRestAllowance(rolloverProgress, today)
+                migratedState.copy(
+                    stats = DailyStats(date = today),
+                    history = (historyWithoutDuplicate + archivedRecord).sortedBy { it.date }.takeLast(400),
+                    statHistory = upsertStatSnapshot(migratedState.statHistory, archivedStats),
+                    progress = rolloverProgress,
+                    rpgMeta = rewardedMeta
+                )
+            }
+
+            else -> migratedState.copy(
+                statHistory = upsertStatSnapshot(migratedState.statHistory, migratedState.stats)
+            )
+        }
+
+        val healthNormalized = when {
+            normalized.pawHealth.date.isNotBlank() && normalized.pawHealth.date != today -> {
+                normalized.copy(
+                    pawHealthHistory = PawHealthEngine.upsertHistory(normalized.pawHealthHistory, normalized.pawHealth),
+                    pawHealth = PawHealthSnapshot(date = today),
+                )
+            }
+            normalized.pawHealth.date.isBlank() -> normalized.copy(pawHealth = PawHealthSnapshot(date = today))
+            else -> normalized
+        }
+
+        // Hard migration guard: older builds could write inflated material values.
+        // Clamp every normalization path, not only app startup, so the lobby cannot display legacy inflated resources.
+        return healthNormalized.copy(rpgMeta = clampMaterialResources(healthNormalized.rpgMeta))
+    }
+
+    private fun normalizeDailyChallengeForToday(
+        challenge: DailyChallengeState,
+        today: String,
+    ): DailyChallengeState {
+        if (challenge.date == today) {
+            return challenge.copy(
+                curseActiveDate = challenge.curseActiveDate.takeIf { it == today }.orEmpty()
+            )
+        }
+        if (challenge.date.isBlank()) {
+            return DailyChallengeState(
+                date = today,
+                curseActiveDate = challenge.curseActiveDate.takeIf { it == today }.orEmpty(),
+            )
+        }
+        val daysSinceChallenge = runCatching {
+            ChronoUnit.DAYS.between(LocalDate.parse(challenge.date), LocalDate.parse(today))
+        }.getOrDefault(Long.MAX_VALUE)
+        val failedYesterday = daysSinceChallenge == 1L && challenge.accepted && !challenge.completed
+        return DailyChallengeState(
+            date = today,
+            curseActiveDate = if (failedYesterday) today else "",
+        )
+    }
+
+    fun updateProfile(profile: UserProfile) = updateState { it.copy(profile = profile) }
+
+    fun updateAvatar(avatar: PawAvatar) = updateState { state ->
+        val normalized = ensurePawAvatarCloudIdentity(state)
+        val cloud = normalized.avatarCloud
+        val nextVersion = (maxOf(cloud.localVersion, cloud.cloudVersion) + 1).coerceAtLeast(2)
+        normalized.copy(
+            avatar = avatar,
+            avatarCloud = cloud.copy(
+                localVersion = nextVersion,
+                syncStatus = if (pawAvatarCloudClient.isConfigured) PawAvatarSyncStatus.DIRTY else PawAvatarSyncStatus.LOCAL_ONLY,
+                lastError = null,
+            )
+        )
+    }
+
+    private sealed interface PawAvatarSyncResult {
+        data class Pulled(
+            val response: com.example.activitypet.engine.PawAvatarConfigResponse,
+            val manifest: com.example.activitypet.engine.PawAvatarManifest,
+        ) : PawAvatarSyncResult
+
+        data class Pushed(
+            val response: com.example.activitypet.engine.PawAvatarConfigResponse,
+            val render: com.example.activitypet.engine.PawAvatarRenderResponse,
+            val manifest: com.example.activitypet.engine.PawAvatarManifest,
+        ) : PawAvatarSyncResult
+
+        data class Current(
+            val response: com.example.activitypet.engine.PawAvatarConfigResponse,
+            val manifest: com.example.activitypet.engine.PawAvatarManifest,
+        ) : PawAvatarSyncResult
+    }
+
+    fun syncPawAvatarCloud() {
+        val identityState = ensurePawAvatarCloudIdentity(_state.value)
+        if (identityState != _state.value) {
+            _state.value = identityState
+            saveState(identityState)
+        }
+        if (!pawAvatarCloudClient.isConfigured) {
+            updateState { state ->
+                state.copy(avatarCloud = state.avatarCloud.copy(syncStatus = PawAvatarSyncStatus.LOCAL_ONLY, lastError = null))
+            }
+            return
+        }
+
+        val snapshot = _state.value
+        val cloudSnapshot = snapshot.avatarCloud
+        updateState { state ->
+            state.copy(avatarCloud = state.avatarCloud.copy(syncStatus = PawAvatarSyncStatus.SYNCING, lastError = null))
+        }
+
+        scope.launch {
+            runCatching {
+                val remote = pawAvatarCloudClient.getAvatarOrNull(cloudSnapshot.avatarId)
+                when {
+                    remote == null -> {
+                        val response = pawAvatarCloudClient.putAvatar(
+                            PawAvatarConfigEnvelope(
+                                pawId = cloudSnapshot.pawId,
+                                avatarId = cloudSnapshot.avatarId,
+                                version = cloudSnapshot.localVersion,
+                                avatar = snapshot.avatar,
+                            )
+                        )
+                        val render = pawAvatarCloudClient.requestRender(cloudSnapshot.avatarId)
+                        val manifest = pawAvatarCloudClient.getManifest(cloudSnapshot.avatarId)
+                        PawAvatarSyncResult.Pushed(response, render, manifest)
+                    }
+                    remote.version > cloudSnapshot.localVersion && cloudSnapshot.syncStatus != PawAvatarSyncStatus.DIRTY -> {
+                        val manifest = pawAvatarCloudClient.getManifest(cloudSnapshot.avatarId)
+                        PawAvatarSyncResult.Pulled(remote, manifest)
+                    }
+                    remote.version > cloudSnapshot.localVersion && cloudSnapshot.syncStatus == PawAvatarSyncStatus.DIRTY -> {
+                        error("PawAvatar conflict: website is v${remote.version}, phone has unsynced v${cloudSnapshot.localVersion}. Resolve before overwriting either side.")
+                    }
+                    cloudSnapshot.localVersion > remote.version || cloudSnapshot.syncStatus == PawAvatarSyncStatus.DIRTY -> {
+                        val response = pawAvatarCloudClient.putAvatar(
+                            PawAvatarConfigEnvelope(
+                                pawId = cloudSnapshot.pawId,
+                                avatarId = cloudSnapshot.avatarId,
+                                version = cloudSnapshot.localVersion,
+                                avatar = snapshot.avatar,
+                            )
+                        )
+                        val render = pawAvatarCloudClient.requestRender(cloudSnapshot.avatarId)
+                        val manifest = pawAvatarCloudClient.getManifest(cloudSnapshot.avatarId)
+                        PawAvatarSyncResult.Pushed(response, render, manifest)
+                    }
+                    else -> {
+                        val manifest = pawAvatarCloudClient.getManifest(cloudSnapshot.avatarId)
+                        PawAvatarSyncResult.Current(remote, manifest)
+                    }
+                }
+            }.onSuccess { result ->
+                updateState { current ->
+                    when (result) {
+                        is PawAvatarSyncResult.Pulled -> current.copy(
+                            avatar = result.response.avatar,
+                            avatarCloud = current.avatarCloud.copy(
+                                pawId = result.response.pawId,
+                                avatarId = result.response.avatarId,
+                                localVersion = result.response.version,
+                                cloudVersion = result.response.version,
+                                syncStatus = PawAvatarSyncStatus.SYNCED,
+                                renderStatus = result.manifest.renderStatus,
+                                manifest = result.manifest,
+                                lastSyncAtEpochMillis = System.currentTimeMillis(),
+                                lastError = null,
+                            )
+                        )
+                        is PawAvatarSyncResult.Pushed -> {
+                            val editedDuringSync = current.avatarCloud.localVersion > result.response.version
+                            current.copy(
+                                avatarCloud = current.avatarCloud.copy(
+                                    cloudVersion = result.response.version,
+                                    syncStatus = if (editedDuringSync) PawAvatarSyncStatus.DIRTY else PawAvatarSyncStatus.SYNCED,
+                                    renderStatus = result.render.renderStatus,
+                                    manifest = result.manifest,
+                                    lastSyncAtEpochMillis = System.currentTimeMillis(),
+                                    lastError = null,
+                                )
+                            )
+                        }
+                        is PawAvatarSyncResult.Current -> current.copy(
+                            avatarCloud = current.avatarCloud.copy(
+                                cloudVersion = result.response.version,
+                                syncStatus = PawAvatarSyncStatus.SYNCED,
+                                renderStatus = result.manifest.renderStatus,
+                                manifest = result.manifest,
+                                lastSyncAtEpochMillis = System.currentTimeMillis(),
+                                lastError = null,
+                            )
+                        )
+                    }
+                }
+            }.onFailure { error ->
+                Log.e("PawAvatarCloud", "Sync failed", error)
+                updateState { current ->
+                    current.copy(
+                        avatarCloud = current.avatarCloud.copy(
+                            syncStatus = PawAvatarSyncStatus.ERROR,
+                            lastError = error.message?.take(240) ?: "Unknown PawAvatar sync error",
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateLanguage(language: AppLanguage) = updateState { it.copy(language = language) }
+
+    fun completeOnboarding(profile: UserProfile, language: AppLanguage) = updateState {
+        it.copy(profile = profile, language = language, onboardingCompleted = true)
+    }
+    
+    fun updateAppearance(name: String, color: String, accessory: String) = updateState { 
+        it.copy(appearance = it.appearance.copy(name = name, colorLabel = color, accessory = accessory)) 
+    }
+
+    fun addWater(amount: Int = 200) = updateState { it.copy(stats = it.stats.copy(waterMl = it.stats.waterMl + amount)) }
+    fun addSteps(amount: Int = 1000) = updateState { it.copy(stats = it.stats.copy(steps = it.stats.steps + amount)) }
+    fun addSleep(hours: Float = 0.5f) = updateState { it.copy(stats = it.stats.copy(sleepHours = (it.stats.sleepHours + hours).coerceAtMost(12f))) }
+
+    fun setSleepHours(hours: Float) = updateState { state ->
+        state.copy(stats = state.stats.copy(sleepHours = hours.coerceIn(0f, 12f)))
+    }
+
+    fun completeDailyEnergyTask(taskId: String, reward: Int) = updateState { state ->
+        val normalizedId = taskId.trim()
+        if (normalizedId.isBlank() || normalizedId in state.stats.completedTaskIds) {
+            state
+        } else {
+            val remaining = (50 - state.stats.taskEnergy).coerceAtLeast(0)
+            val appliedReward = reward.coerceIn(0, remaining)
+            state.copy(
+                stats = state.stats.copy(
+                    taskEnergy = (state.stats.taskEnergy + appliedReward).coerceIn(0, 50),
+                    completedTaskIds = (state.stats.completedTaskIds + normalizedId).distinct(),
+                )
+            )
+        }
+    }
+
+    fun addActiveMinute(amount: Int = 1) = updateState {
+        it.copy(stats = it.stats.copy(activeMinutes = (it.stats.activeMinutes + amount).coerceIn(0, 1_440)))
+    }
+
+    fun addWarmupMinute(amount: Int = 1) = updateState { state ->
+        val safeAmount = amount.coerceAtLeast(0)
+        state.copy(
+            stats = state.stats.copy(
+                activeMinutes = (state.stats.activeMinutes + safeAmount).coerceIn(0, 1_440),
+                warmupMinutes = (state.stats.warmupMinutes + safeAmount).coerceIn(0, 60),
+            )
+        )
+    }
+
+    fun acceptDailyChallenge(exercises: List<DailyChallengeExercise>) = updateState { state ->
+        val selected = exercises.distinct()
+        val challenge = state.dailyChallenge
+        if (challenge.accepted || selected.size != DailyChallengeRules.REQUIRED_EXERCISES) {
+            state
+        } else {
+            state.copy(
+                dailyChallenge = challenge.copy(
+                    date = getTodayDate(),
+                    accepted = true,
+                    exercises = selected.map { exercise ->
+                        DailyChallengeExerciseProgress(
+                            exercise = exercise,
+                            target = DailyChallengeRules.targetFor(exercise, state.progress.level),
+                        )
+                    },
+                    completed = false,
+                    rewardClaimed = false,
+                )
+            )
+        }
+    }
+
+    private fun awardChallengeProtection(progress: ProgressState): ProgressState {
+        val normalized = PetGameEngine.normalizeProgress(progress)
+        val capacity = DailyChallengeRules.protectionCapacity(normalized.level)
+        return PetGameEngine.normalizeProgress(
+            if (normalized.post100RestModeUnlocked) {
+                normalized.copy(
+                    weeklyRestDaysRemaining = (normalized.weeklyRestDaysRemaining + 1).coerceAtMost(capacity)
+                )
+            } else {
+                normalized.copy(
+                    restDaysRemaining = (normalized.restDaysRemaining + 1).coerceAtMost(capacity)
+                )
+            }
+        )
+    }
+
+    fun addExerciseRep(exerciseType: String) = updateState { state ->
+        val normalizedExerciseType = exerciseType.uppercase(Locale.getDefault())
+        val pointsPerRep = when (normalizedExerciseType) {
+            "PUSH_UP" -> 16
+            "PULL_UP" -> 22
+            "WARM_UP" -> 6
+            "SQUAT" -> 14
+            "ABS" -> 12
+            "DUMBBELL" -> 10
+            else -> 10
+        }
+        val updatedStats = state.stats.copy(
+            exerciseReps = (state.stats.exerciseReps + 1).coerceAtMost(1_000),
+            exercisePoints = (state.stats.exercisePoints + pointsPerRep).coerceAtMost(3_000)
+        )
+        var updatedProgress = state.progress.copy(
+            // Exercise contributes to activity, but pet level is controlled only by day streaks.
+            experience = (state.progress.experience + 1).coerceAtMost(999_999)
+        )
+        val updatedMeta = state.rpgMeta.copy(
+            crystals = state.rpgMeta.crystals + if (updatedStats.exerciseReps % 10 == 0) 1 else 0
+        )
+        val challengeExercise = runCatching {
+            DailyChallengeExercise.valueOf(normalizedExerciseType)
+        }.getOrNull()
+        var updatedChallenge = state.dailyChallenge
+        var rewardedStats = updatedStats
+        if (challengeExercise != null && updatedChallenge.accepted && !updatedChallenge.completed) {
+            val nextExercises = updatedChallenge.exercises.map { item ->
+                if (item.exercise == challengeExercise) {
+                    item.copy(completedReps = (item.completedReps + 1).coerceAtMost(item.target))
+                } else item
+            }
+            val justCompleted = nextExercises.size == DailyChallengeRules.REQUIRED_EXERCISES &&
+                nextExercises.all { it.completedReps >= it.target }
+            updatedChallenge = updatedChallenge.copy(
+                exercises = nextExercises,
+                completed = justCompleted,
+                rewardClaimed = justCompleted || updatedChallenge.rewardClaimed,
+                curseActiveDate = if (justCompleted) "" else updatedChallenge.curseActiveDate,
+            )
+            if (justCompleted && !state.dailyChallenge.rewardClaimed) {
+                rewardedStats = updatedStats.copy(
+                    bonusActivitySteps = updatedStats.bonusActivitySteps + DailyChallengeRules.BONUS_ACTIVITY_STEPS
+                )
+                updatedProgress = awardChallengeProtection(updatedProgress)
+            }
+        }
+        state.copy(
+            stats = rewardedStats,
+            progress = updatedProgress,
+            rpgMeta = updatedMeta,
+            dailyChallenge = updatedChallenge,
+        )
+    }
+
+    fun recordYogaSession(verifiedHoldSeconds: Int, completedPoses: Int) = updateState { state ->
+        val safeSeconds = verifiedHoldSeconds.coerceIn(0, 30 * 60)
+        val safePoses = completedPoses.coerceIn(0, 20)
+        if (safeSeconds < 30 || safePoses == 0) {
+            state
+        } else {
+            val verifiedMinutes = (safeSeconds / 60).coerceAtLeast(1)
+            val yogaPoints = (safePoses * 20 + verifiedMinutes * 5).coerceAtMost(200)
+            state.copy(
+                stats = state.stats.copy(
+                    activeMinutes = (state.stats.activeMinutes + verifiedMinutes).coerceIn(0, 1_440),
+                    exercisePoints = (state.stats.exercisePoints + yogaPoints).coerceAtMost(3_000),
+                    yogaHoldSeconds = (state.stats.yogaHoldSeconds + safeSeconds).coerceAtMost(24 * 60 * 60),
+                    yogaPosesCompleted = (state.stats.yogaPosesCompleted + safePoses).coerceAtMost(1_000),
+                    yogaSessions = (state.stats.yogaSessions + 1).coerceAtMost(100),
+                ),
+                progress = state.progress.copy(
+                    experience = (state.progress.experience + safePoses).coerceAtMost(999_999),
+                ),
+            )
+        }
+    }
+    
+    fun saveChatMessage(msg: ChatMessagePayload) = updateState { 
+        val newList = (it.chatHistory + msg).takeLast(500)
+        it.copy(chatHistory = newList)
+    }
+
+    fun clearChatHistory() = updateState { it.copy(chatHistory = emptyList()) }
+
+    fun saveMealToDiary(timestamp: Long, response: FoodAiResponse) = updateState { state ->
+        val index = state.chatHistory.indexOfFirst { it.timestamp == timestamp }
+        if (index < 0) return@updateState state
+
+        val entryId = "meal_$timestamp"
+        val alreadySaved = state.mealDiary.any { it.id == entryId || it.sourceMessageTimestamp == timestamp }
+        val savedAt = System.currentTimeMillis()
+        val markedHistory = state.chatHistory.map {
+            if (it.timestamp == timestamp) it.copy(isAddedToDiary = true, diarySavedAt = savedAt) else it
+        }
+        if (alreadySaved) return@updateState state.copy(chatHistory = markedHistory)
+
+        val entry = mealEntryFromMessage(markedHistory, index, response, savedAt)
+        val updatedStats = state.stats.copy(
+            caloriesEaten = (state.stats.caloriesEaten + entry.calories).coerceAtLeast(0),
+            proteinG = (state.stats.proteinG + entry.proteinG).coerceAtLeast(0),
+            carbsG = (state.stats.carbsG + entry.carbsG).coerceAtLeast(0),
+            fatG = (state.stats.fatG + entry.fatG).coerceAtLeast(0),
+        )
+        state.copy(
+            stats = updatedStats,
+            chatHistory = markedHistory,
+            mealDiary = (state.mealDiary + entry).sortedBy { it.savedAt }.takeLast(1000),
+        )
+    }
+
+    fun markMessageAsAdded(timestamp: Long) {
+        val message = _state.value.chatHistory.firstOrNull { it.timestamp == timestamp }
+        val response = parseFoodAnalysis(message?.foodAnalysisJson)
+        if (response != null) {
+            saveMealToDiary(timestamp, response)
+        } else {
+            updateState { state ->
+                val savedAt = System.currentTimeMillis()
+                state.copy(chatHistory = state.chatHistory.map {
+                    if (it.timestamp == timestamp) it.copy(isAddedToDiary = true, diarySavedAt = savedAt) else it
+                })
+            }
+        }
+    }
+
+    private fun cleanupOldMessages() {
+        val thirtyDaysAgo = System.currentTimeMillis() - (30L * 24 * 60 * 60 * 1000)
+        updateState { state ->
+            state.copy(chatHistory = state.chatHistory.filter { it.timestamp > thirtyDaysAgo })
+        }
+    }
+
+    suspend fun checkHealthPermissions(): Boolean {
+        val client = healthConnectClient ?: return false
+        return try {
+            val granted = client.permissionController.getGrantedPermissions()
+            Log.d("HealthConnect", "Granted: $granted")
+            // Do not require every Health Connect data type to be granted. On Android 13
+            // users often enable only Steps first, while Sleep may remain disabled because
+            // there is no sleep source or it was not selected in Health Connect. Sync works
+            // with partial grants below via canReadSteps/canReadSleep checks.
+            requiredHealthPermissions.any { permission -> granted.contains(permission) }
+        } catch (e: Exception) {
+            Log.e("HealthConnect", "Error checking permissions", e)
+            false
+        }
+    }
+
+    suspend fun syncHealthConnectData() {
+        checkDayChanged()
+        val client = healthConnectClient ?: return
+        val granted = try {
+            client.permissionController.getGrantedPermissions()
+        } catch (e: Exception) {
+            emptySet()
+        }
+
+        try {
+            val now = Instant.now()
+            val zoneId = TimeZone.getDefault().toZoneId()
+            val startOfDay = now.atZone(zoneId).toLocalDate().atStartOfDay(zoneId).toInstant()
+            val sleepWindowStart = startOfDay.minus(Duration.ofHours(12))
+            val vitalsWindowStart = now.minus(Duration.ofHours(36))
+
+            var updatedSteps = _state.value.stats.steps
+            var updatedSleep = _state.value.stats.sleepHours
+            var sleepEfficiency: Float? = null
+            var awakeMinutes: Int? = null
+            var sleepStartEpochMillis: Long? = null
+            var sleepEndEpochMillis: Long? = null
+            var hrvRmssdMs: Double? = null
+            var restingHeartRateBpm: Int? = null
+
+            val canReadSteps = granted.contains(stepsHealthPermission)
+            val canReadSleep = granted.contains(sleepHealthPermission)
+            val canReadHrv = granted.contains(hrvHealthPermission)
+            val canReadRestingHr = granted.contains(restingHrHealthPermission)
+
+            if (!canReadSteps && !canReadSleep && !canReadHrv && !canReadRestingHr) {
+                Log.w("HealthConnect", "No Health Connect permissions granted. Skipping sync.")
+                return
+            }
+
+            if (canReadSteps) {
+                try {
+                    val stepsResponse = client.readRecords(
+                        ReadRecordsRequest(
+                            recordType = StepsRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
+                        )
+                    )
+                    updatedSteps = stepsResponse.records.sumOf { it.count }.toInt().coerceAtLeast(0)
+                } catch (e: SecurityException) {
+                    Log.w("HealthConnect", "Steps permission was not available during read", e)
+                } catch (e: Exception) {
+                    Log.w("HealthConnect", "Steps sync failed: ${e.message}")
+                }
+            }
+
+            if (canReadSleep) {
+                try {
+                    val sleepResponse = client.readRecords(
+                        ReadRecordsRequest(
+                            recordType = SleepSessionRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(sleepWindowStart, now)
+                        )
+                    )
+                    if (sleepResponse.records.isNotEmpty()) {
+                        val sessions = sleepResponse.records.sortedBy { it.startTime }
+                        val totalSessionMinutes = sessions.sumOf { record ->
+                            Duration.between(record.startTime, record.endTime).toMinutes().coerceAtLeast(0)
+                        }
+                        val awakeStageMinutesLong = sessions.sumOf { record ->
+                            record.stages.filter { stage ->
+                                stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE ||
+                                    stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED ||
+                                    stage.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED
+                            }.sumOf { stage ->
+                                Duration.between(stage.startTime, stage.endTime).toMinutes().coerceAtLeast(0)
+                            }
+                        }
+                        val sleepStageMinutes = sessions.sumOf { record ->
+                            record.stages.filter { stage ->
+                                stage.stage == SleepSessionRecord.STAGE_TYPE_SLEEPING ||
+                                    stage.stage == SleepSessionRecord.STAGE_TYPE_LIGHT ||
+                                    stage.stage == SleepSessionRecord.STAGE_TYPE_DEEP ||
+                                    stage.stage == SleepSessionRecord.STAGE_TYPE_REM
+                            }.sumOf { stage ->
+                                Duration.between(stage.startTime, stage.endTime).toMinutes().coerceAtLeast(0)
+                            }
+                        }
+                        val actualSleepMinutes = if (sleepStageMinutes > 0L) {
+                            sleepStageMinutes
+                        } else {
+                            (totalSessionMinutes - awakeStageMinutesLong).coerceAtLeast(0)
+                                .takeIf { it > 0L } ?: totalSessionMinutes
+                        }
+
+                        if (actualSleepMinutes > 0L) {
+                            updatedSleep = (actualSleepMinutes / 60f).coerceIn(0f, 12f)
+                        }
+                        if (totalSessionMinutes > 0L) {
+                            sleepEfficiency = (actualSleepMinutes * 100f / totalSessionMinutes)
+                                .coerceIn(0f, 100f)
+                        }
+                        awakeMinutes = awakeStageMinutesLong.toInt().coerceAtLeast(0)
+                        sleepStartEpochMillis = sessions.first().startTime.toEpochMilli()
+                        sleepEndEpochMillis = sessions.last().endTime.toEpochMilli()
+                    }
+                } catch (e: SecurityException) {
+                    Log.w("HealthConnect", "Sleep permission was not available during read", e)
+                } catch (e: Exception) {
+                    Log.w("HealthConnect", "Sleep sync failed: ${e.message}")
+                }
+            }
+
+            if (canReadHrv) {
+                try {
+                    val hrvResponse = client.readRecords(
+                        ReadRecordsRequest(
+                            recordType = HeartRateVariabilityRmssdRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(vitalsWindowStart, now)
+                        )
+                    )
+                    val values = hrvResponse.records
+                        .map { it.heartRateVariabilityMillis }
+                        .filter { it in 5.0..300.0 }
+                    if (values.isNotEmpty()) hrvRmssdMs = values.average()
+                } catch (e: SecurityException) {
+                    Log.w("HealthConnect", "HRV permission was not available during read", e)
+                } catch (e: Exception) {
+                    Log.w("HealthConnect", "HRV sync failed: ${e.message}")
+                }
+            }
+
+            if (canReadRestingHr) {
+                try {
+                    val rhrResponse = client.readRecords(
+                        ReadRecordsRequest(
+                            recordType = RestingHeartRateRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(vitalsWindowStart, now)
+                        )
+                    )
+                    val values = rhrResponse.records
+                        .map { it.beatsPerMinute.toInt() }
+                        .filter { it in 30..220 }
+                    if (values.isNotEmpty()) restingHeartRateBpm = values.average().roundToInt()
+                } catch (e: SecurityException) {
+                    Log.w("HealthConnect", "Resting HR permission was not available during read", e)
+                } catch (e: Exception) {
+                    Log.w("HealthConnect", "Resting HR sync failed: ${e.message}")
+                }
+            }
+
+            updateState { state ->
+                val updatedStats = state.stats.copy(
+                    steps = updatedSteps,
+                    sleepHours = updatedSleep.coerceAtMost(12f)
+                )
+                val healthDate = updatedStats.date.ifBlank { getTodayDate() }
+                val updatedStatHistory = upsertStatSnapshot(state.statHistory, updatedStats.copy(date = healthDate))
+                val trainingSummary = PawTrainingLoadEngine.summarize(
+                    profile = state.profile,
+                    date = healthDate,
+                    todayStats = updatedStats.copy(date = healthDate),
+                    history = updatedStatHistory,
+                )
+                val snapshot = PawHealthEngine.evaluate(
+                    profile = state.profile,
+                    date = healthDate,
+                    raw = PawHealthRawMetrics(
+                        sleepHours = updatedStats.sleepHours,
+                        sleepEfficiencyPercent = sleepEfficiency,
+                        awakeMinutes = awakeMinutes,
+                        sleepStartEpochMillis = sleepStartEpochMillis,
+                        sleepEndEpochMillis = sleepEndEpochMillis,
+                        hrvRmssdMs = hrvRmssdMs,
+                        restingHeartRateBpm = restingHeartRateBpm,
+                    ),
+                    history = state.pawHealthHistory,
+                    activeMinutesToday = updatedStats.activeMinutes,
+                    training = trainingSummary,
+                )
+                state.copy(
+                    stats = updatedStats,
+                    statHistory = updatedStatHistory,
+                    pawHealth = snapshot,
+                    pawHealthHistory = PawHealthEngine.upsertHistory(state.pawHealthHistory, snapshot),
+                )
+            }
+        } catch (e: Exception) {
+            Log.e("PhoneRepository", "Health Connect Sync Error: ${e.message}")
+        }
+    }
+
+    fun recordMovementFromWatch(lat: Double, lng: Double) = updateState { state ->
+        if (lat == 0.0 && lng == 0.0) return@updateState state
+
+        val gridSize = 0.0005 
+        val q = (lat / gridSize).toInt()
+        val r = (lng / gridSize).toInt()
+        val newCell = TerritoryCell(q, r, state.appearance.name, state.appearance.name)
+        val isNew = state.territories.none { it.q == q && it.r == r }
+        
+        state.copy(
+            territories = if (isNew) state.territories + newCell else state.territories,
+            lastLat = lat,
+            lastLng = lng,
+            progress = state.progress
+        )
+    }
+
+    fun syncNow() {
+        checkDayChanged()
+        scope.launch {
+            try {
+                syncRepository.pushState(buildPayload(_state.value))
+            } catch (e: Exception) {
+                Log.e("Sync", "Wearable API not ready", e)
+            }
+        }
+    }
+
+    fun addMeal(calories: Int, protein: Int, carbs: Int, fat: Int, isHealthy: Boolean) = updateState {
+        it.copy(
+            stats = it.stats.copy(
+                caloriesEaten = it.stats.caloriesEaten + calories,
+                proteinG = it.stats.proteinG + protein,
+                carbsG = it.stats.carbsG + carbs,
+                fatG = it.stats.fatG + fat,
+            ),
+            progress = it.progress
+        )
+    }
+
+    fun selectSpirit(spiritType: SpiritType) = updateState {
+        it.copy(rpgMeta = it.rpgMeta.copy(selectedSpirit = spiritType))
+    }
+
+    private val maxBuildingLevel = 7
+
+    private fun tribeCostMultiplier(level: Int): Int = when (level.coerceIn(1, maxBuildingLevel)) {
+        1 -> 1
+        2 -> 5
+        3 -> 10
+        4 -> 20
+        5 -> 40
+        6 -> 80
+        else -> 150
+    }
+
+    private fun storageCapacityForLevel(level: Int): Int = when (level.coerceIn(0, maxBuildingLevel)) {
+        0 -> 25
+        1 -> 100
+        2 -> 250
+        3 -> 500
+        4 -> 1_000
+        5 -> 2_000
+        6 -> 4_000
+        else -> 7_500
+    }
+
+    private fun materialCapacity(meta: RpgMetaState): Int = storageCapacityForLevel(if (meta.storageBuilt) meta.storageLevel else 0)
+
+    private fun clampMaterialResources(meta: RpgMetaState): RpgMetaState {
+        val capacity = materialCapacity(meta)
+        return meta.copy(
+            wood = meta.wood.coerceIn(0, capacity),
+            slime = meta.slime.coerceIn(0, capacity),
+            stone = meta.stone.coerceIn(0, capacity),
+            ironScrap = meta.ironScrap.coerceIn(0, capacity),
+            runeDust = meta.runeDust.coerceIn(0, capacity),
+            spiritShard = meta.spiritShard.coerceIn(0, capacity),
+            toxicSpores = meta.toxicSpores.coerceIn(0, capacity),
+            graveBone = meta.graveBone.coerceIn(0, capacity),
+            wardenSeal = meta.wardenSeal.coerceIn(0, capacity),
+            swampHeart = meta.swampHeart.coerceIn(0, capacity),
+            lichSigil = meta.lichSigil.coerceIn(0, capacity),
+            hunterTrainingLevel = meta.hunterTrainingLevel.coerceIn(0, 5),
+            rewardedActionsWatchedToday = meta.rewardedActionsWatchedToday.coerceIn(0, 50),
+            moonSeeds = meta.moonSeeds.coerceIn(0, 99),
+            bloodSeeds = meta.bloodSeeds.coerceIn(0, 99),
+            frostSeeds = meta.frostSeeds.coerceIn(0, 99),
+            moonHerb = meta.moonHerb.coerceIn(0, capacity),
+            bloodHerb = meta.bloodHerb.coerceIn(0, capacity),
+            frostHerb = meta.frostHerb.coerceIn(0, capacity),
+            gardenPlots = meta.gardenPlots.take(6).let { plots ->
+                if (plots.size >= 6) plots else plots + List(6 - plots.size) { GardenPlotState() }
+            },
+        ).let { normalizeRewardedActionCounter(it) }
+    }
+
+    private fun removeConsumedPotions(source: List<String>, consumedPotionIds: List<String>): List<String> {
+        if (consumedPotionIds.isEmpty()) return source
+        val remaining = source.toMutableList()
+        consumedPotionIds.forEach { potionId -> remaining.remove(potionId) }
+        return remaining
+    }
+
+    fun saveRpgRun(
+        bestTimeSeconds: Int,
+        kills: Int,
+        crystals: Int,
+        highestWave: Int,
+        wood: Int = 0,
+        slime: Int = 0,
+        stone: Int = 0,
+        ironScrap: Int = 0,
+        runeDust: Int = 0,
+        spiritShard: Int = 0,
+        toxicSpores: Int = 0,
+        graveBone: Int = 0,
+        wardenSeal: Int = 0,
+        swampHeart: Int = 0,
+        lichSigil: Int = 0,
+        ratLordDefeated: Boolean = false,
+        moonfangHunterDefeated: Boolean = false,
+        consumedPotionIds: List<String> = emptyList(),
+    ) = updateState { state ->
+        val current = clampMaterialResources(state.rpgMeta)
+        val capacity = materialCapacity(current)
+        fun safeDelta(value: Int): Int = value.coerceIn(0, capacity)
+        val updatedMeta = current.copy(
+            bestTimeSeconds = maxOf(current.bestTimeSeconds, bestTimeSeconds),
+            totalRuns = current.totalRuns + 1,
+            totalKills = current.totalKills + kills.coerceAtLeast(0),
+            crystals = current.crystals + crystals.coerceAtLeast(0),
+            highestWave = maxOf(current.highestWave, highestWave),
+            wood = (current.wood + safeDelta(wood)).coerceAtMost(capacity),
+            slime = (current.slime + safeDelta(slime)).coerceAtMost(capacity),
+            stone = (current.stone + safeDelta(stone)).coerceAtMost(capacity),
+            ironScrap = (current.ironScrap + safeDelta(ironScrap)).coerceAtMost(capacity),
+            runeDust = (current.runeDust + safeDelta(runeDust)).coerceAtMost(capacity),
+            spiritShard = (current.spiritShard + safeDelta(spiritShard)).coerceAtMost(capacity),
+            toxicSpores = (current.toxicSpores + safeDelta(toxicSpores)).coerceAtMost(capacity),
+            graveBone = (current.graveBone + safeDelta(graveBone)).coerceAtMost(capacity),
+            wardenSeal = (current.wardenSeal + safeDelta(wardenSeal)).coerceAtMost(capacity),
+            swampHeart = (current.swampHeart + safeDelta(swampHeart)).coerceAtMost(capacity),
+            lichSigil = (current.lichSigil + safeDelta(lichSigil)).coerceAtMost(capacity),
+            ratLordDefeated = current.ratLordDefeated || ratLordDefeated,
+            moonfangHunterDefeated = current.moonfangHunterDefeated || moonfangHunterDefeated,
+            brewedPotionIds = removeConsumedPotions(current.brewedPotionIds, consumedPotionIds),
+            hunterScoutBuffActive = false,
+        )
+        state.copy(rpgMeta = updatedMeta)
+    }
+
+    fun grantRogStageMaterials(mapLabel: String, rare: Boolean) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val capacity = materialCapacity(meta)
+        val normalizedMap = mapLabel.lowercase(Locale.getDefault())
+        val hunterBonus = meta.hunterTrainingLevel.coerceIn(0, 5)
+        val rareBonus = if (rare) 2 else 0
+        val updated = when {
+            "dead" in normalizedMap || "lake" in normalizedMap -> meta.copy(
+                totalKills = meta.totalKills + 1,
+                stone = (meta.stone + 2 + rareBonus + hunterBonus / 2).coerceAtMost(capacity),
+                ironScrap = (meta.ironScrap + 1 + rareBonus + hunterBonus / 3).coerceAtMost(capacity),
+                spiritShard = (meta.spiritShard + if (rare) 1 else 0).coerceAtMost(capacity),
+            )
+            else -> meta.copy(
+                totalKills = meta.totalKills + 1,
+                wood = (meta.wood + 2 + rareBonus + hunterBonus / 2).coerceAtMost(capacity),
+                toxicSpores = (meta.toxicSpores + 1 + hunterBonus / 3).coerceAtMost(capacity),
+                ironScrap = (meta.ironScrap + if (rare) 1 else 0).coerceAtMost(capacity),
+            )
+        }
+        state.copy(rpgMeta = clampMaterialResources(updated))
+    }
+
+    fun grantRogSeedDrop(mapLabel: String, rare: Boolean) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val normalizedMap = mapLabel.lowercase(Locale.getDefault())
+        val amount = if (rare) 2 else 1
+        val seedType = when {
+            "dead" in normalizedMap || "lake" in normalizedMap -> "frost"
+            "nightmare" in normalizedMap || "forest" in normalizedMap -> if ((meta.totalRuns + meta.totalKills) % 2 == 0) "blood" else "moon"
+            else -> listOf("moon", "blood", "frost")[(meta.totalRuns + meta.totalKills) % 3]
+        }
+        val updated = when (seedType) {
+            "blood" -> meta.copy(bloodSeeds = (meta.bloodSeeds + amount).coerceAtMost(99))
+            "frost" -> meta.copy(frostSeeds = (meta.frostSeeds + amount).coerceAtMost(99))
+            else -> meta.copy(moonSeeds = (meta.moonSeeds + amount).coerceAtMost(99))
+        }
+        state.copy(rpgMeta = clampMaterialResources(updated))
+    }
+
+    fun completeRogBoardRun(mapLabel: String, heroLevel: Int) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val capacity = materialCapacity(meta)
+        val nextRun = meta.totalRuns + 1
+        val levelBonus = heroLevel.coerceIn(1, 12)
+        val harvestBonus = if (meta.druidBlessingId == "harvest") 1 else 0
+        val normalizedMap = mapLabel.lowercase(Locale.getDefault())
+        val seedType = when {
+            "dead" in normalizedMap || "lake" in normalizedMap -> "frost"
+            "nightmare" in normalizedMap || "forest" in normalizedMap -> if (nextRun % 2 == 0) "blood" else "moon"
+            else -> listOf("moon", "blood", "frost")[nextRun % 3]
+        }
+        var updated = meta.copy(
+            totalRuns = nextRun,
+            highestWave = maxOf(meta.highestWave, levelBonus),
+            wood = (meta.wood + 3 + levelBonus / 3).coerceAtMost(capacity),
+            stone = (meta.stone + 2 + levelBonus / 4).coerceAtMost(capacity),
+            ironScrap = (meta.ironScrap + 1 + levelBonus / 5).coerceAtMost(capacity),
+            druidBlessingId = "",
+            hunterScoutBuffActive = false,
+        )
+        val consumedGardenPotion = meta.brewedPotionIds.firstOrNull { it in setOf("moonstep_potion", "bloodroot_tonic", "frostguard_elixir") }
+        if (consumedGardenPotion != null) {
+            updated = updated.copy(brewedPotionIds = removeConsumedPotions(updated.brewedPotionIds, listOf(consumedGardenPotion)))
+        }
+        val seedAmount = 1 + harvestBonus
+        updated = when (seedType) {
+            "blood" -> updated.copy(bloodSeeds = (updated.bloodSeeds + seedAmount).coerceAtMost(99))
+            "frost" -> updated.copy(frostSeeds = (updated.frostSeeds + seedAmount).coerceAtMost(99))
+            else -> updated.copy(moonSeeds = (updated.moonSeeds + seedAmount).coerceAtMost(99))
+        }
+        state.copy(rpgMeta = clampMaterialResources(updated))
+    }
+
+    fun plantGardenSeed(plotIndex: Int, seedId: String) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (plotIndex !in 0..5) return@updateState state
+        val plots = meta.gardenPlots.toMutableList()
+        if (plots.getOrNull(plotIndex)?.seedId?.isNotBlank() == true) return@updateState state
+        val growthRuns = when (seedId) {
+            "moon" -> 1
+            "blood" -> 2
+            "frost" -> 2
+            else -> return@updateState state
+        }
+        val hasSeed = when (seedId) {
+            "moon" -> meta.moonSeeds > 0
+            "blood" -> meta.bloodSeeds > 0
+            else -> meta.frostSeeds > 0
+        }
+        if (!hasSeed) return@updateState state
+        plots[plotIndex] = GardenPlotState(seedId = seedId, plantedAtRun = meta.totalRuns, readyAtRun = meta.totalRuns + growthRuns)
+        val updated = when (seedId) {
+            "moon" -> meta.copy(moonSeeds = meta.moonSeeds - 1, gardenPlots = plots)
+            "blood" -> meta.copy(bloodSeeds = meta.bloodSeeds - 1, gardenPlots = plots)
+            else -> meta.copy(frostSeeds = meta.frostSeeds - 1, gardenPlots = plots)
+        }
+        state.copy(rpgMeta = clampMaterialResources(updated))
+    }
+
+    fun harvestGardenPlot(plotIndex: Int) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (plotIndex !in 0..5) return@updateState state
+        val plot = meta.gardenPlots.getOrNull(plotIndex) ?: return@updateState state
+        if (plot.seedId.isBlank() || meta.totalRuns < plot.readyAtRun) return@updateState state
+        val plots = meta.gardenPlots.toMutableList().also { it[plotIndex] = GardenPlotState() }
+        val yield = 2
+        val updated = when (plot.seedId) {
+            "moon" -> meta.copy(moonHerb = meta.moonHerb + yield, gardenPlots = plots)
+            "blood" -> meta.copy(bloodHerb = meta.bloodHerb + yield, gardenPlots = plots)
+            "frost" -> meta.copy(frostHerb = meta.frostHerb + yield, gardenPlots = plots)
+            else -> meta.copy(gardenPlots = plots)
+        }
+        state.copy(rpgMeta = clampMaterialResources(updated))
+    }
+
+    fun brewGardenPotion(potionId: String) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.alchemyBuilt) return@updateState state
+        val updated = when (potionId) {
+            "moonstep_potion" -> if (meta.moonHerb >= 2) meta.copy(moonHerb = meta.moonHerb - 2, brewedPotionIds = meta.brewedPotionIds + potionId) else meta
+            "bloodroot_tonic" -> if (meta.bloodHerb >= 2) meta.copy(bloodHerb = meta.bloodHerb - 2, brewedPotionIds = meta.brewedPotionIds + potionId) else meta
+            "frostguard_elixir" -> if (meta.frostHerb >= 2) meta.copy(frostHerb = meta.frostHerb - 2, brewedPotionIds = meta.brewedPotionIds + potionId) else meta
+            else -> meta
+        }
+        state.copy(rpgMeta = clampMaterialResources(updated))
+    }
+
+    fun startHunterMission(missionId: String) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.ratLordDefeated || meta.hunterMissionId.isNotBlank()) return@updateState state
+        val durationMs = when (missionId) {
+            "forest" -> 60L * 60L * 1000L
+            "quarry" -> 4L * 60L * 60L * 1000L
+            "deep_hunt" -> 8L * 60L * 60L * 1000L
+            else -> return@updateState state
+        }
+        state.copy(rpgMeta = meta.copy(hunterMissionId = missionId, hunterMissionEndAt = System.currentTimeMillis() + durationMs))
+    }
+
+    fun claimHunterMission() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (meta.hunterMissionId.isBlank() || System.currentTimeMillis() < meta.hunterMissionEndAt) return@updateState state
+        val capacity = materialCapacity(meta)
+        val level = meta.hunterTrainingLevel.coerceIn(0, 5)
+        val updated = when (meta.hunterMissionId) {
+            "forest" -> meta.copy(
+                wood = (meta.wood + 8 + level * 2).coerceAtMost(capacity),
+                toxicSpores = (meta.toxicSpores + 2 + level).coerceAtMost(capacity),
+                moonSeeds = (meta.moonSeeds + if (level >= 2) 1 else 0).coerceAtMost(99),
+            )
+            "quarry" -> meta.copy(
+                stone = (meta.stone + 12 + level * 3).coerceAtMost(capacity),
+                ironScrap = (meta.ironScrap + 6 + level * 2).coerceAtMost(capacity),
+            )
+            "deep_hunt" -> meta.copy(
+                wood = (meta.wood + 10 + level * 2).coerceAtMost(capacity),
+                ironScrap = (meta.ironScrap + 8 + level * 2).coerceAtMost(capacity),
+                spiritShard = (meta.spiritShard + 1 + level / 2).coerceAtMost(capacity),
+                bloodSeeds = (meta.bloodSeeds + if (level >= 3) 1 else 0).coerceAtMost(99),
+            )
+            else -> meta
+        }.copy(hunterMissionId = "", hunterMissionEndAt = 0L)
+        state.copy(rpgMeta = clampMaterialResources(updated))
+    }
+
+    fun selectDruidBlessing(blessingId: String) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.moonfangHunterDefeated) return@updateState state
+        val safeId = blessingId.takeIf { it in setOf("life", "power", "wind", "harvest") } ?: ""
+        state.copy(rpgMeta = meta.copy(druidBlessingId = safeId))
+    }
+
+    fun buildStorage() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val nextLevel = if (meta.storageBuilt) meta.storageLevel + 1 else 1
+        if (nextLevel > maxBuildingLevel) return@updateState state.copy(rpgMeta = meta)
+        val mul = tribeCostMultiplier(nextLevel)
+        val woodCost = 10 * mul
+        val slimeCost = 5 * mul
+        if (meta.wood < woodCost || meta.slime < slimeCost) return@updateState state.copy(rpgMeta = meta)
+        state.copy(
+            rpgMeta = clampMaterialResources(
+                meta.copy(
+                    storageBuilt = true,
+                    storageLevel = nextLevel,
+                    wood = meta.wood - woodCost,
+                    slime = meta.slime - slimeCost,
+                )
+            )
+        )
+    }
+
+    fun buildForge() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val blacksmithRescued = meta.wardenSeal > 0 || meta.graveBone > 0
+        val nextLevel = if (meta.forgeBuilt) meta.forgeLevel + 1 else 1
+        if (!blacksmithRescued || nextLevel > maxBuildingLevel) return@updateState state.copy(rpgMeta = meta)
+        val mul = tribeCostMultiplier(nextLevel)
+        val woodCost = 25 * mul
+        val stoneCost = 10 * mul
+        val ironCost = 5 * mul
+        if (meta.wood < woodCost || meta.stone < stoneCost || meta.ironScrap < ironCost) {
+            return@updateState state.copy(rpgMeta = meta)
+        }
+        state.copy(
+            rpgMeta = clampMaterialResources(
+                meta.copy(
+                    forgeBuilt = true,
+                    forgeLevel = nextLevel,
+                    wood = meta.wood - woodCost,
+                    stone = meta.stone - stoneCost,
+                    ironScrap = meta.ironScrap - ironCost,
+                )
+            )
+        )
+    }
+
+    fun buildAlchemy() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val alchemistRescued = meta.swampHeart > 0 || meta.toxicSpores > 0
+        val nextLevel = if (meta.alchemyBuilt) meta.alchemyLevel + 1 else 1
+        if (!alchemistRescued || nextLevel > maxBuildingLevel) return@updateState state.copy(rpgMeta = meta)
+        val mul = tribeCostMultiplier(nextLevel)
+        val woodCost = 20 * mul
+        val slimeCost = 10 * mul
+        val sporeCost = 5 * mul
+        if (meta.wood < woodCost || meta.slime < slimeCost || meta.toxicSpores < sporeCost) {
+            return@updateState state.copy(rpgMeta = meta)
+        }
+        state.copy(
+            rpgMeta = clampMaterialResources(
+                meta.copy(
+                    alchemyBuilt = true,
+                    alchemyLevel = nextLevel,
+                    wood = meta.wood - woodCost,
+                    slime = meta.slime - slimeCost,
+                    toxicSpores = meta.toxicSpores - sporeCost,
+                )
+            )
+        )
+    }
+
+    fun buildEnchanter() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val enchanterRescued = meta.lichSigil > 0
+        val nextLevel = if (meta.enchanterBuilt) meta.enchanterLevel + 1 else 1
+        if (!enchanterRescued || nextLevel > maxBuildingLevel) return@updateState state.copy(rpgMeta = meta)
+        val mul = tribeCostMultiplier(nextLevel)
+        val woodCost = 30 * mul
+        val stoneCost = 15 * mul
+        val runeCost = 10 * mul
+        if (meta.wood < woodCost || meta.stone < stoneCost || meta.runeDust < runeCost) {
+            return@updateState state.copy(rpgMeta = meta)
+        }
+        state.copy(
+            rpgMeta = clampMaterialResources(
+                meta.copy(
+                    enchanterBuilt = true,
+                    enchanterLevel = nextLevel,
+                    wood = meta.wood - woodCost,
+                    stone = meta.stone - stoneCost,
+                    runeDust = meta.runeDust - runeCost,
+                )
+            )
+        )
+    }
+
+    private fun hasMaterials(
+        meta: RpgMetaState,
+        wood: Int = 0,
+        slime: Int = 0,
+        stone: Int = 0,
+        ironScrap: Int = 0,
+        runeDust: Int = 0,
+        spiritShard: Int = 0,
+        toxicSpores: Int = 0,
+        wardenSeal: Int = 0,
+        swampHeart: Int = 0,
+        lichSigil: Int = 0,
+    ): Boolean = meta.wood >= wood &&
+        meta.slime >= slime &&
+        meta.stone >= stone &&
+        meta.ironScrap >= ironScrap &&
+        meta.runeDust >= runeDust &&
+        meta.spiritShard >= spiritShard &&
+        meta.toxicSpores >= toxicSpores &&
+        meta.wardenSeal >= wardenSeal &&
+        meta.swampHeart >= swampHeart &&
+        meta.lichSigil >= lichSigil
+
+    private fun spendMaterials(
+        meta: RpgMetaState,
+        wood: Int = 0,
+        slime: Int = 0,
+        stone: Int = 0,
+        ironScrap: Int = 0,
+        runeDust: Int = 0,
+        spiritShard: Int = 0,
+        toxicSpores: Int = 0,
+        wardenSeal: Int = 0,
+        swampHeart: Int = 0,
+        lichSigil: Int = 0,
+    ): RpgMetaState = meta.copy(
+        wood = meta.wood - wood,
+        slime = meta.slime - slime,
+        stone = meta.stone - stone,
+        ironScrap = meta.ironScrap - ironScrap,
+        runeDust = meta.runeDust - runeDust,
+        spiritShard = meta.spiritShard - spiritShard,
+        toxicSpores = meta.toxicSpores - toxicSpores,
+        wardenSeal = meta.wardenSeal - wardenSeal,
+        swampHeart = meta.swampHeart - swampHeart,
+        lichSigil = meta.lichSigil - lichSigil,
+    )
+
+    fun craftForgeItem(itemId: String) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.forgeBuilt) return@updateState state.copy(rpgMeta = meta)
+        if (itemId in meta.craftedForgeItemIds) return@updateState state.copy(rpgMeta = meta)
+
+        val canCraft = when (itemId) {
+            "iron_sword" -> meta.forgeLevel >= 1 && hasMaterials(meta, wood = 6, ironScrap = 8)
+            "scout_armor" -> meta.forgeLevel >= 1 && hasMaterials(meta, stone = 10, ironScrap = 6)
+            "boss_hunter_charm" -> meta.forgeLevel >= 1 && hasMaterials(meta, ironScrap = 10, spiritShard = 2, wardenSeal = 1)
+            "iron_fang_ring" -> meta.forgeLevel >= 2 && hasMaterials(meta, stone = 25, ironScrap = 16, spiritShard = 3)
+            "guardian_plate" -> meta.forgeLevel >= 3 && hasMaterials(meta, stone = 45, ironScrap = 30, spiritShard = 5)
+            "champion_mark" -> meta.forgeLevel >= 4 && hasMaterials(meta, ironScrap = 48, runeDust = 14, spiritShard = 8)
+            "warden_breaker" -> meta.forgeLevel >= 5 && hasMaterials(meta, ironScrap = 65, spiritShard = 12, wardenSeal = 2)
+            else -> false
+        }
+        if (!canCraft) return@updateState state.copy(rpgMeta = meta)
+
+        val paid = when (itemId) {
+            "iron_sword" -> spendMaterials(meta, wood = 6, ironScrap = 8)
+            "scout_armor" -> spendMaterials(meta, stone = 10, ironScrap = 6)
+            "boss_hunter_charm" -> spendMaterials(meta, ironScrap = 10, spiritShard = 2, wardenSeal = 1)
+            "iron_fang_ring" -> spendMaterials(meta, stone = 25, ironScrap = 16, spiritShard = 3)
+            "guardian_plate" -> spendMaterials(meta, stone = 45, ironScrap = 30, spiritShard = 5)
+            "champion_mark" -> spendMaterials(meta, ironScrap = 48, runeDust = 14, spiritShard = 8)
+            "warden_breaker" -> spendMaterials(meta, ironScrap = 65, spiritShard = 12, wardenSeal = 2)
+            else -> meta
+        }
+        state.copy(rpgMeta = clampMaterialResources(paid.copy(craftedForgeItemIds = (paid.craftedForgeItemIds + itemId).distinct())))
+    }
+
+    fun brewAlchemyItem(itemId: String) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.alchemyBuilt) return@updateState state.copy(rpgMeta = meta)
+
+        val canBrew = when (itemId) {
+            "minor_healing_flask" -> meta.alchemyLevel >= 1 && hasMaterials(meta, slime = 8, toxicSpores = 2)
+            "swamp_walker_elixir" -> meta.alchemyLevel >= 2 && hasMaterials(meta, slime = 16, toxicSpores = 8, swampHeart = 1)
+            "thorn_guard_draught" -> meta.alchemyLevel >= 3 && hasMaterials(meta, slime = 22, toxicSpores = 12, spiritShard = 2)
+            "hunters_brew" -> meta.alchemyLevel >= 4 && hasMaterials(meta, slime = 30, toxicSpores = 14, runeDust = 6)
+            "focus_potion" -> meta.alchemyLevel >= 5 && hasMaterials(meta, slime = 40, toxicSpores = 20, runeDust = 12, spiritShard = 4)
+            else -> false
+        }
+        if (!canBrew) return@updateState state.copy(rpgMeta = meta)
+
+        val paid = when (itemId) {
+            "minor_healing_flask" -> spendMaterials(meta, slime = 8, toxicSpores = 2)
+            "swamp_walker_elixir" -> spendMaterials(meta, slime = 16, toxicSpores = 8, swampHeart = 1)
+            "thorn_guard_draught" -> spendMaterials(meta, slime = 22, toxicSpores = 12, spiritShard = 2)
+            "hunters_brew" -> spendMaterials(meta, slime = 30, toxicSpores = 14, runeDust = 6)
+            "focus_potion" -> spendMaterials(meta, slime = 40, toxicSpores = 20, runeDust = 12, spiritShard = 4)
+            else -> meta
+        }
+        state.copy(rpgMeta = clampMaterialResources(paid.copy(brewedPotionIds = paid.brewedPotionIds + itemId)))
+    }
+
+    fun enchantSkillUpgrade(upgradeId: String) = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.enchanterBuilt) return@updateState state.copy(rpgMeta = meta)
+        if (upgradeId in meta.enchantedSkillIds) return@updateState state.copy(rpgMeta = meta)
+
+        val canEnchant = when (upgradeId) {
+            "spirit_skill_echo" -> meta.enchanterLevel >= 1 && hasMaterials(meta, runeDust = 10, spiritShard = 2)
+            "flame_rune_amplifier" -> meta.enchanterLevel >= 2 && hasMaterials(meta, runeDust = 18, spiritShard = 4)
+            "frost_rune_binding" -> meta.enchanterLevel >= 3 && hasMaterials(meta, runeDust = 26, spiritShard = 6, toxicSpores = 8)
+            "focus_channel" -> meta.enchanterLevel >= 4 && hasMaterials(meta, runeDust = 36, spiritShard = 10, lichSigil = 1)
+            "arcane_overload" -> meta.enchanterLevel >= 5 && hasMaterials(meta, runeDust = 52, spiritShard = 14, lichSigil = 2)
+            else -> false
+        }
+        if (!canEnchant) return@updateState state.copy(rpgMeta = meta)
+
+        val paid = when (upgradeId) {
+            "spirit_skill_echo" -> spendMaterials(meta, runeDust = 10, spiritShard = 2)
+            "flame_rune_amplifier" -> spendMaterials(meta, runeDust = 18, spiritShard = 4)
+            "frost_rune_binding" -> spendMaterials(meta, runeDust = 26, spiritShard = 6, toxicSpores = 8)
+            "focus_channel" -> spendMaterials(meta, runeDust = 36, spiritShard = 10, lichSigil = 1)
+            "arcane_overload" -> spendMaterials(meta, runeDust = 52, spiritShard = 14, lichSigil = 2)
+            else -> meta
+        }
+        state.copy(rpgMeta = clampMaterialResources(paid.copy(enchantedSkillIds = (paid.enchantedSkillIds + upgradeId).distinct())))
+    }
+
+
+    fun trainHunter() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.ratLordDefeated) return@updateState state.copy(rpgMeta = meta)
+        val nextLevel = (meta.hunterTrainingLevel + 1).coerceAtMost(5)
+        if (meta.hunterTrainingLevel >= 5) return@updateState state.copy(rpgMeta = meta.copy(hunterTrainingLevel = 5))
+
+        val canTrain = when (nextLevel) {
+            1 -> hasMaterials(meta, wood = 18, stone = 8)
+            2 -> hasMaterials(meta, wood = 28, ironScrap = 10)
+            3 -> hasMaterials(meta, toxicSpores = 10, spiritShard = 3)
+            4 -> hasMaterials(meta, runeDust = 18, toxicSpores = 14)
+            5 -> hasMaterials(meta, ironScrap = 38, spiritShard = 8, wardenSeal = 1)
+            else -> false
+        }
+        if (!canTrain) return@updateState state.copy(rpgMeta = meta)
+
+        val paid = when (nextLevel) {
+            1 -> spendMaterials(meta, wood = 18, stone = 8)
+            2 -> spendMaterials(meta, wood = 28, ironScrap = 10)
+            3 -> spendMaterials(meta, toxicSpores = 10, spiritShard = 3)
+            4 -> spendMaterials(meta, runeDust = 18, toxicSpores = 14)
+            5 -> spendMaterials(meta, ironScrap = 38, spiritShard = 8, wardenSeal = 1)
+            else -> meta
+        }
+        state.copy(rpgMeta = clampMaterialResources(paid.copy(hunterTrainingLevel = nextLevel)))
+    }
+
+    fun activateHunterScoutBuff() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        if (!meta.ratLordDefeated) return@updateState state.copy(rpgMeta = meta)
+        val watched = markRewardedActionWatched(meta)
+        state.copy(rpgMeta = clampMaterialResources(watched.copy(hunterScoutBuffActive = true)))
+    }
+
+    fun recordAiRewardedAnalysisWatched() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        state.copy(rpgMeta = clampMaterialResources(markRewardedActionWatched(meta)))
+    }
+
+    fun craftAndEquipMageSet() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val mageSetIds = listOf("mage_hood", "mage_robe", "mage_gloves", "arcane_focus")
+        val hasFullMageSet = mageSetIds.all { it in meta.craftedEquipmentIds }
+        // TEST ACCESS: Mage Caster is temporarily available without Forge Lv.3.
+        // Final progression rule: require meta.forgeBuilt && meta.forgeLevel >= 3.
+        val canUseForge = true
+        if (!canUseForge) return@updateState state.copy(rpgMeta = meta)
+
+        val updatedMeta = if (hasFullMageSet) {
+            meta.copy(
+                equippedEquipmentIds = mageSetIds,
+                activeCombatKit = CombatKit.MAGE_CASTER
+            )
+        } else {
+            // TEST ACCESS: unlock and equip the full set without consuming resources.
+            meta.copy(
+                craftedEquipmentIds = (meta.craftedEquipmentIds + mageSetIds).distinct(),
+                equippedEquipmentIds = mageSetIds,
+                activeCombatKit = CombatKit.MAGE_CASTER
+            )
+        }
+        state.copy(rpgMeta = clampMaterialResources(updatedMeta))
+    }
+
+    fun equipDefaultCombatKit() = updateState { state ->
+        state.copy(
+            rpgMeta = state.rpgMeta.copy(
+                equippedEquipmentIds = emptyList(),
+                activeCombatKit = CombatKit.SPIRIT_DEFAULT
+            )
+        )
+    }
+
+    fun grantTestResources() = updateState { state ->
+        val meta = clampMaterialResources(state.rpgMeta)
+        val capacity = storageCapacityForLevel(7)
+        val mageSetIds = listOf("mage_hood", "mage_robe", "mage_gloves", "arcane_focus")
+        val forgeItemIds = listOf(
+            "iron_sword",
+            "scout_armor",
+            "boss_hunter_charm",
+            "iron_fang_ring",
+            "guardian_plate",
+            "champion_mark",
+            "warden_breaker",
+        )
+        val potionIds = listOf(
+            "moonstep_potion",
+            "bloodroot_tonic",
+            "frostguard_elixir",
+            "minor_healing_flask",
+            "swamp_walker_elixir",
+            "thorn_guard_draught",
+            "hunters_brew",
+            "focus_potion",
+        )
+        val enchantmentIds = listOf(
+            "spirit_skill_echo",
+            "flame_rune_amplifier",
+            "frost_rune_binding",
+            "focus_channel",
+            "arcane_overload",
+        )
+        state.copy(
+            rpgMeta = meta.copy(
+                crystals = maxOf(meta.crystals, 10_000),
+                wood = capacity,
+                slime = capacity,
+                stone = capacity,
+                ironScrap = capacity,
+                runeDust = capacity,
+                spiritShard = capacity,
+                toxicSpores = capacity,
+                graveBone = capacity,
+                wardenSeal = capacity,
+                swampHeart = capacity,
+                lichSigil = capacity,
+                storageBuilt = true,
+                storageLevel = 7,
+                forgeBuilt = true,
+                forgeLevel = 7,
+                alchemyBuilt = true,
+                alchemyLevel = 7,
+                enchanterBuilt = true,
+                enchanterLevel = 7,
+                craftedEquipmentIds = (meta.craftedEquipmentIds + mageSetIds).distinct(),
+                equippedEquipmentIds = mageSetIds,
+                craftedForgeItemIds = (meta.craftedForgeItemIds + forgeItemIds).distinct(),
+                brewedPotionIds = (meta.brewedPotionIds + potionIds).distinct(),
+                activeCombatKit = CombatKit.MAGE_CASTER,
+                enchantedSkillIds = (meta.enchantedSkillIds + enchantmentIds).distinct(),
+                ratLordDefeated = true,
+                moonfangHunterDefeated = true,
+                hunterTrainingLevel = 5,
+                hunterScoutBuffActive = true,
+                moonSeeds = 6,
+                bloodSeeds = 6,
+                frostSeeds = 6,
+                moonHerb = 12,
+                bloodHerb = 12,
+                frostHerb = 12,
+            )
+        )
+    }
+
+    fun checkDayChanged() {
+        val normalized = normalizeStateForToday(_state.value)
+        if (normalized != _state.value) {
+            _state.value = normalized
+            saveState(normalized)
+        }
+    }
+
+    private fun updateState(transform: (PhoneAppState) -> PhoneAppState) {
+        checkDayChanged()
+        val currentState = _state.value
+        val today = getTodayDate()
+        var newState = transform(currentState)
+        val statsForToday = if (newState.stats.date.isBlank()) newState.stats.copy(date = today) else newState.stats
+        newState = newState.copy(stats = statsForToday)
+        
+        val result = PetGameEngine.evaluateDay(newState.profile, newState.stats, newState.progress)
+        val todayScore = result.scores.dailyScore
+        val newHistory = newState.history.toMutableList()
+        val index = newHistory.indexOfFirst { it.date == today }
+        if (index != -1) {
+            newHistory[index] = DayRecord(today, todayScore)
+        } else {
+            newHistory.add(DayRecord(today, todayScore))
+        }
+        val newStatHistory = upsertStatSnapshot(newState.statHistory, newState.stats)
+        val previousHealth = newState.pawHealth
+        val healthDate = newState.stats.date.ifBlank { today }
+        val trainingSummary = PawTrainingLoadEngine.summarize(
+            profile = newState.profile,
+            date = healthDate,
+            todayStats = newState.stats.copy(date = healthDate),
+            history = newStatHistory,
+        )
+        val healthSnapshot = PawHealthEngine.evaluate(
+            profile = newState.profile,
+            date = healthDate,
+            raw = PawHealthRawMetrics(
+                sleepHours = newState.stats.sleepHours,
+                sleepEfficiencyPercent = previousHealth.sleepEfficiencyPercent,
+                awakeMinutes = previousHealth.awakeMinutes,
+                hrvRmssdMs = previousHealth.hrvRmssdMs,
+                restingHeartRateBpm = previousHealth.restingHeartRateBpm,
+            ),
+            history = newState.pawHealthHistory,
+            activeMinutesToday = newState.stats.activeMinutes,
+            training = trainingSummary,
+        )
+        
+        newState = newState.copy(
+            history = newHistory.sortedBy { it.date }.takeLast(400),
+            statHistory = newStatHistory,
+            progress = result.progress,
+            pawHealth = healthSnapshot,
+            pawHealthHistory = PawHealthEngine.upsertHistory(newState.pawHealthHistory, healthSnapshot),
+            rpgMeta = clampMaterialResources(newState.rpgMeta)
+        )
+        _state.value = newState
+        saveState(newState)
+        
+        scope.launch {
+            try {
+                syncRepository.pushState(buildPayload(newState))
+            } catch (e: Exception) {
+                Log.e("Sync", "Wearable API not ready (updateState)", e)
+            }
+        }
+    }
+
+    private fun buildPayload(state: PhoneAppState): WatchPetStatePayload {
+        val result = PetGameEngine.evaluateDay(state.profile, state.stats, state.progress)
+        return WatchPetStatePayload(
+            language = state.language,
+            petName = state.appearance.name,
+            level = state.progress.level,
+            streak = state.progress.streak,
+            evolutionStage = state.progress.evolutionStage,
+            mood = result.petState.mood,
+            energy = result.petState.energy,
+            hydration = result.petState.hydration,
+            hunger = result.petState.hunger,
+            steps = state.stats.steps,
+            stepGoal = result.targets.stepGoal,
+            waterMl = state.stats.waterMl,
+            waterTargetMl = result.targets.waterMl,
+            sleepHours = state.stats.sleepHours,
+            sleepGoalHours = result.targets.sleepGoalHours,
+            caloriesEaten = state.stats.caloriesEaten,
+            calorieTarget = result.targets.calories,
+            carbsEaten = state.stats.carbsG,
+            fatEaten = state.stats.fatG,
+            proteinEaten = state.stats.proteinG,
+            dailyScore = result.scores.dailyScore,
+            sleepScore = state.pawHealth.sleepScore,
+            recoveryScore = state.pawHealth.recoveryScore,
+            pawEnergyScore = state.pawHealth.pawEnergyScore,
+            stressScore = state.pawHealth.stressScore,
+            readinessScore = state.pawHealth.readinessScore,
+            hrvRmssdMs = state.pawHealth.hrvRmssdMs,
+            restingHeartRateBpm = state.pawHealth.restingHeartRateBpm,
+            healthConfidence = state.pawHealth.confidence.name,
+            trainingLoadToday = state.pawHealth.trainingLoadToday,
+            acuteTrainingLoad7d = state.pawHealth.acuteTrainingLoad7d,
+            trainingLoadStatus = state.pawHealth.trainingLoadStatus.name,
+            recoveryTimeHours = state.pawHealth.recoveryTimeHours,
+            recommendedWorkout = state.pawHealth.recommendedWorkout.name,
+            recommendedWorkoutMinutes = state.pawHealth.recommendedWorkoutMinutes,
+            updatedAtEpochMillis = System.currentTimeMillis(),
+            lastLat = state.lastLat,
+            lastLng = state.lastLng
+        )
+    }
+
+    private fun loadState(): PhoneAppState {
+        val rawJson = prefs.getString("full_state", null)
+        return if (rawJson != null) {
+            try { 
+                json.decodeFromString<PhoneAppState>(rawJson) 
+            } catch (e: Exception) { 
+                Log.e("PhoneRepository", "Failed to parse state: ${e.message}")
+                PhoneAppState() 
+            }
+        } else PhoneAppState()
+    }
+
+    private fun saveState(state: PhoneAppState) {
+        prefs.edit().putString("full_state", json.encodeToString(state)).apply()
+    }
+}
+
+class PhoneViewModel(app: android.app.Application) : AndroidViewModel(app) {
+    private val repository = PhoneRepository.get(app)
+    val state: StateFlow<PhoneAppState> = repository.state
+
+    private val _selectedDateDetails = MutableStateFlow<DayDetails?>(null)
+    val selectedDateDetails: StateFlow<DayDetails?> = _selectedDateDetails.asStateFlow()
+
+    init {
+        repository.checkDayChanged()
+        repository.syncNow()
+        startHealthSyncLoop()
+    }
+
+    private fun startHealthSyncLoop() {
+        viewModelScope.launch {
+            while (true) {
+                refreshHealthData()
+                delay(60000) 
+            }
+        }
+    }
+
+    fun saveChatMessage(
+        text: String?,
+        isUser: Boolean,
+        imageData: String?,
+        analysisJson: String?,
+        isAddedToDiary: Boolean = false
+    ) {
+        repository.saveChatMessage(
+            ChatMessagePayload(
+                text = text,
+                isUser = isUser,
+                imageDataBase64 = imageData,
+                foodAnalysisJson = analysisJson,
+                isAddedToDiary = isAddedToDiary
+            )
+        )
+    }
+
+    fun confirmMeal(timestamp: Long, response: FoodAiResponse) {
+        repository.saveMealToDiary(timestamp, response)
+    }
+
+    fun markMessageAsAdded(timestamp: Long) {
+        repository.markMessageAsAdded(timestamp)
+    }
+
+    fun clearChatHistory() {
+        repository.clearChatHistory()
+    }
+
+    fun selectDate(dateString: String) {
+        val currentState = repository.state.value
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+
+        val dedicatedMeals = repository.mealsForDate(dateString).map { entry ->
+            MealArchiveDetails(
+                id = entry.id,
+                dishName = entry.dishName,
+                servingGrams = entry.servingGrams,
+                calories = entry.calories,
+                proteinG = entry.proteinG,
+                carbsG = entry.carbsG,
+                fatG = entry.fatG,
+                photo = repository.loadMealPhoto(entry.photoFileName),
+            )
+        }
+
+        val history = currentState.chatHistory
+        val legacyImages = history.mapIndexedNotNull { index, msg ->
+            val diaryDate = msg.diarySavedAt?.let { fmt.format(Date(it)) }
+            val msgDate = fmt.format(Date(msg.timestamp))
+            val effectiveDate = diaryDate ?: msgDate
+            if (effectiveDate != dateString || !msg.isAddedToDiary) return@mapIndexedNotNull null
+
+            val directImage = msg.imageDataBase64
+            val previousUserImage = history
+                .take(index)
+                .asReversed()
+                .firstOrNull { previous ->
+                    previous.isUser &&
+                        previous.imageDataBase64 != null &&
+                        kotlin.math.abs(msg.timestamp - previous.timestamp) <= 10 * 60 * 1000L
+                }
+                ?.imageDataBase64
+
+            directImage ?: previousUserImage
+        }.distinct().mapNotNull { base64ToBitmap(it) }
+
+        val stats = when {
+            currentState.stats.date == dateString -> currentState.stats
+            else -> currentState.statHistory.lastOrNull { it.date == dateString } ?: DailyStats(date = dateString)
+        }
+        val mealCalories = dedicatedMeals.sumOf { it.calories }
+        val mealProtein = dedicatedMeals.sumOf { it.proteinG }
+        val mealCarbs = dedicatedMeals.sumOf { it.carbsG }
+        val mealFat = dedicatedMeals.sumOf { it.fatG }
+        val dedicatedImages = dedicatedMeals.mapNotNull { it.photo }
+
+        _selectedDateDetails.value = DayDetails(
+            date = dateString,
+            steps = stats.steps,
+            waterMl = stats.waterMl,
+            sleepMinutes = (stats.sleepHours * 60).toInt(),
+            calories = if (stats.caloriesEaten > 0) stats.caloriesEaten else mealCalories,
+            proteinG = if (stats.proteinG > 0) stats.proteinG else mealProtein,
+            carbsG = if (stats.carbsG > 0) stats.carbsG else mealCarbs,
+            fatG = if (stats.fatG > 0) stats.fatG else mealFat,
+            activeMinutes = stats.activeMinutes,
+            exerciseReps = stats.exerciseReps,
+            yogaHoldSeconds = stats.yogaHoldSeconds,
+            yogaPosesCompleted = stats.yogaPosesCompleted,
+            yogaSessions = stats.yogaSessions,
+            meals = dedicatedMeals,
+            foodImages = (dedicatedImages + legacyImages).distinctBy { bitmap ->
+                "${bitmap.width}x${bitmap.height}:${bitmap.byteCount}"
+            }
+        )
+    }
+
+    fun clearSelectedDate() {
+        _selectedDateDetails.value = null
+    }
+
+    private fun base64ToBitmap(base64: String): Bitmap? {
+        return try {
+            val decodedBytes = Base64.decode(base64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+        } catch (e: Exception) { null }
+    }
+
+    fun refreshHealthData() {
+        viewModelScope.launch {
+            try {
+                repository.syncHealthConnectData()
+            } catch (e: Exception) {
+                Log.e("PhoneViewModel", "Failed to sync health data: ${e.message}")
+            }
+        }
+    }
+    
+    suspend fun checkHealthPermissions() = repository.checkHealthPermissions()
+
+    fun addWater() = repository.addWater()
+    fun addSteps() = repository.addSteps()
+    fun addSleep() = repository.addSleep()
+    fun setSleepHours(hours: Float) = repository.setSleepHours(hours)
+    fun completeDailyEnergyTask(taskId: String, reward: Int) = repository.completeDailyEnergyTask(taskId, reward)
+    fun addActiveMinute() = repository.addActiveMinute()
+    fun addWarmupMinute() = repository.addWarmupMinute()
+    fun acceptDailyChallenge(exercises: List<DailyChallengeExercise>) =
+        repository.acceptDailyChallenge(exercises)
+    fun addExerciseRep(exerciseType: String) = repository.addExerciseRep(exerciseType)
+    fun recordYogaSession(verifiedHoldSeconds: Int, completedPoses: Int) =
+        repository.recordYogaSession(verifiedHoldSeconds, completedPoses)
+    fun addMeal(calories: Int, protein: Int, carbs: Int, fat: Int, isHealthy: Boolean) = 
+        repository.addMeal(calories, protein, carbs, fat, isHealthy)
+
+    fun selectSpirit(spiritType: SpiritType) = repository.selectSpirit(spiritType)
+
+    private val maxBuildingLevel = 7
+
+    private fun tribeCostMultiplier(level: Int): Int = when (level.coerceIn(1, maxBuildingLevel)) {
+        1 -> 1
+        2 -> 5
+        3 -> 10
+        4 -> 20
+        5 -> 40
+        6 -> 80
+        else -> 150
+    }
+
+    private fun storageCapacityForLevel(level: Int): Int = when (level.coerceIn(0, maxBuildingLevel)) {
+        0 -> 25
+        1 -> 100
+        2 -> 250
+        3 -> 500
+        4 -> 1_000
+        5 -> 2_000
+        6 -> 4_000
+        else -> 7_500
+    }
+
+    private fun materialCapacity(meta: RpgMetaState): Int = storageCapacityForLevel(if (meta.storageBuilt) meta.storageLevel else 0)
+
+    private fun clampMaterialResources(meta: RpgMetaState): RpgMetaState {
+        val capacity = materialCapacity(meta)
+        return meta.copy(
+            wood = meta.wood.coerceIn(0, capacity),
+            slime = meta.slime.coerceIn(0, capacity),
+            stone = meta.stone.coerceIn(0, capacity),
+            ironScrap = meta.ironScrap.coerceIn(0, capacity),
+            runeDust = meta.runeDust.coerceIn(0, capacity),
+            spiritShard = meta.spiritShard.coerceIn(0, capacity),
+            toxicSpores = meta.toxicSpores.coerceIn(0, capacity),
+            graveBone = meta.graveBone.coerceIn(0, capacity),
+            wardenSeal = meta.wardenSeal.coerceIn(0, capacity),
+            swampHeart = meta.swampHeart.coerceIn(0, capacity),
+            lichSigil = meta.lichSigil.coerceIn(0, capacity),
+            hunterTrainingLevel = meta.hunterTrainingLevel.coerceIn(0, 5),
+            rewardedActionsWatchedToday = meta.rewardedActionsWatchedToday.coerceIn(0, 50),
+        )
+    }
+
+    fun saveRpgRun(
+        bestTimeSeconds: Int,
+        kills: Int,
+        crystals: Int,
+        highestWave: Int,
+        wood: Int = 0,
+        slime: Int = 0,
+        stone: Int = 0,
+        ironScrap: Int = 0,
+        runeDust: Int = 0,
+        spiritShard: Int = 0,
+        toxicSpores: Int = 0,
+        graveBone: Int = 0,
+        wardenSeal: Int = 0,
+        swampHeart: Int = 0,
+        lichSigil: Int = 0,
+        ratLordDefeated: Boolean = false,
+        moonfangHunterDefeated: Boolean = false,
+        consumedPotionIds: List<String> = emptyList(),
+    ) = repository.saveRpgRun(bestTimeSeconds, kills, crystals, highestWave, wood, slime, stone, ironScrap, runeDust, spiritShard, toxicSpores, graveBone, wardenSeal, swampHeart, lichSigil, ratLordDefeated, moonfangHunterDefeated, consumedPotionIds)
+
+    fun buildStorage() = repository.buildStorage()
+    fun buildForge() = repository.buildForge()
+    fun buildAlchemy() = repository.buildAlchemy()
+    fun buildEnchanter() = repository.buildEnchanter()
+    fun craftAndEquipMageSet() = repository.craftAndEquipMageSet()
+    fun craftForgeItem(itemId: String) = repository.craftForgeItem(itemId)
+    fun brewAlchemyItem(itemId: String) = repository.brewAlchemyItem(itemId)
+    fun enchantSkillUpgrade(upgradeId: String) = repository.enchantSkillUpgrade(upgradeId)
+    fun trainHunter() = repository.trainHunter()
+    fun activateHunterScoutBuff() = repository.activateHunterScoutBuff()
+    fun plantGardenSeed(plotIndex: Int, seedId: String) = repository.plantGardenSeed(plotIndex, seedId)
+    fun harvestGardenPlot(plotIndex: Int) = repository.harvestGardenPlot(plotIndex)
+    fun brewGardenPotion(potionId: String) = repository.brewGardenPotion(potionId)
+    fun startHunterMission(missionId: String) = repository.startHunterMission(missionId)
+    fun claimHunterMission() = repository.claimHunterMission()
+    fun selectDruidBlessing(blessingId: String) = repository.selectDruidBlessing(blessingId)
+    fun recordAiRewardedAnalysisWatched() = repository.recordAiRewardedAnalysisWatched()
+    fun equipDefaultCombatKit() = repository.equipDefaultCombatKit()
+    fun grantTestResources() = repository.grantTestResources()
+
+    fun updateProfile(profile: UserProfile) = repository.updateProfile(profile)
+    fun updateAvatar(avatar: PawAvatar) = repository.updateAvatar(avatar)
+    fun syncPawAvatarCloud() = repository.syncPawAvatarCloud()
+    fun updateLanguage(language: AppLanguage) = repository.updateLanguage(language)
+    fun completeOnboarding(profile: UserProfile, language: AppLanguage) = repository.completeOnboarding(profile, language)
+    fun updateAppearance(name: String, color: String, accessory: String) = repository.updateAppearance(name, color, accessory)
+    fun syncNow() = repository.syncNow()
+}

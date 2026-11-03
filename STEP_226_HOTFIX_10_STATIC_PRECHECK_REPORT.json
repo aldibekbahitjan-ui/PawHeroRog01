@@ -1,0 +1,32 @@
+{
+  "step": "226 Hotfix 10",
+  "name": "camera_recognized_warmup",
+  "checks": {
+    "MainActivity.kt": {
+      "balanced": true,
+      "detail": "stack=[], state=code"
+    },
+    "PhoneRepository.kt": {
+      "balanced": true,
+      "detail": "stack=[], state=code"
+    },
+    "PetGameEngine.kt": {
+      "balanced": true,
+      "detail": "stack=[], state=code"
+    },
+    "warmup_enum": true,
+    "warmup_recognizer": true,
+    "warmup_dispatch": true,
+    "warmup_task_uses_dedicated_minutes": true,
+    "recognized_minute_gate": true,
+    "warmup_callback": true,
+    "repository_warmup_minute": true,
+    "warmup_points": true,
+    "daily_stats_field": true,
+    "default_selection": true,
+    "all_exercise_when_blocks_cover_warmup": true,
+    "exercise_when_block_count": 11
+  },
+  "gradle_build_run": false,
+  "github_updated": false
+}

@@ -1,0 +1,12 @@
+{
+  "version": "0.5.4.1",
+  "target_file": "mobile/src/main/java/com/example/activitypet/phone/PawHeroRogBattleUi.kt",
+  "compile_error_fixed": "Val cannot be reassigned at former line 336",
+  "fixed_expression_present": true,
+  "bad_expression_absent": true,
+  "sprite_combat_logic_changed": false,
+  "skill_catalog_changed": false,
+  "sha256_target_file": "5e6752a6fecd3baf236820687679313024f3b01c93fc966339467273b902923c",
+  "gradle_build_executed": false,
+  "gradle_build_note": "Gradle executable, Gradle wrapper and Android SDK are unavailable in this environment."
+}

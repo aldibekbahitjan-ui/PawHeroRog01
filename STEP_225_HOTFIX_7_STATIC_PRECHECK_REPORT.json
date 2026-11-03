@@ -1,0 +1,55 @@
+{
+  "step": "225 Hotfix 7",
+  "title": "Full Multilanguage UI + Kazakh",
+  "base_zip": "activitypet_step_225_hotfix_6_rest_day_streak_protection.zip",
+  "languages": [
+    "EN",
+    "RU",
+    "KK",
+    "ZH",
+    "ES",
+    "JA",
+    "FR"
+  ],
+  "translation_phrase_count": 859,
+  "kotlin_file_count": 22,
+  "changed_files": [
+    "shared/src/main/java/com/example/activitypet/engine/PetGameEngine.kt",
+    "shared/src/main/java/com/example/activitypet/sync/PetSyncModels.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/ArcaneUi.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/FriendlyReferenceUi.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/SpiritSurvivorScreen.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/DungeonRaidScreen.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/FoodAiService.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/PhoneRepository.kt",
+    "mobile/src/main/java/com/example/activitypet/phone/WaterReminderScheduler.kt",
+    "wear/src/main/java/com/example/activitypet/watch/MainActivity.kt"
+  ],
+  "new_files": [
+    "mobile/src/main/java/com/example/activitypet/phone/UiLocalization.kt",
+    "wear/src/main/java/com/example/activitypet/watch/WatchUiLocalization.kt",
+    "STEP_225_HOTFIX_7_FULL_MULTILANGUAGE_KAZAKH.md",
+    "STEP_225_HOTFIX_7_STATIC_PRECHECK_REPORT.json"
+  ],
+  "checks": {
+    "app_language_enum_has_7_values": true,
+    "kazakh_selector_added": true,
+    "language_when_branches_include_kazakh": true,
+    "all_mobile_string_text_calls_route_through_localization_wrapper": true,
+    "localized_dates_and_weekdays": true,
+    "localized_dynamic_units": true,
+    "gemini_response_language_forwarded": true,
+    "water_notifications_localized": true,
+    "wear_language_sync_added": true,
+    "kotlin_lexical_bracket_balance": "passed",
+    "kotlinc_syntax_critical_scan": "passed; unresolved Android/Compose references expected without classpath",
+    "translation_core_standalone_compile": "passed",
+    "zip_integrity": "passed",
+    "large_file_syntax_scan_note": "UiLocalization and MainActivity showed no critical syntax diagnostics; all 22 Kotlin files passed lexical bracket scan."
+  },
+  "gradle_build": false,
+  "gradle_build_reason": "No executable gradlew and no gradle-wrapper.jar; system Gradle unavailable.",
+  "github_updated": false,
+  "limitations": "Technical identifiers, resource names, JSON keys, internal log messages and free-form server text are intentionally not translated."
+}

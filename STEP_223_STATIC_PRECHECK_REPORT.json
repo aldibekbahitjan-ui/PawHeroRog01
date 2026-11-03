@@ -1,0 +1,30 @@
+{
+  "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt": {
+    "braces_open": 2447,
+    "braces_close": 2447,
+    "parens_open": 9100,
+    "parens_close": 9100,
+    "lines": 16170
+  },
+  "mobile/src/main/java/com/example/activitypet/phone/PhoneRepository.kt": {
+    "braces_open": 159,
+    "braces_close": 159,
+    "parens_open": 645,
+    "parens_close": 645,
+    "lines": 1109
+  },
+  "mobile/src/main/java/com/example/activitypet/phone/SpiritSurvivorScreen.kt": {
+    "braces_open": 981,
+    "braces_close": 981,
+    "parens_open": 3886,
+    "parens_close": 3886,
+    "lines": 6230
+  },
+  "shared/src/main/java/com/example/activitypet/engine/PetGameEngine.kt": {
+    "braces_open": 19,
+    "braces_close": 19,
+    "parens_open": 94,
+    "parens_close": 94,
+    "lines": 284
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "version": "0.5.4.2",
+  "fox_hit_frames": [
+    {
+      "file": "ph_fox_hit_01.png",
+      "size": [
+        512,
+        512
+      ],
+      "visible_bbox": [
+        119,
+        219,
+        392,
+        498
+      ],
+      "sha256": "6ec170641fcc2cfcb2270f6209a19f8dcc319798521451e056d1fe28e6aaeb52"
+    },
+    {
+      "file": "ph_fox_hit_02.png",
+      "size": [
+        512,
+        512
+      ],
+      "visible_bbox": [
+        150,
+        210,
+        362,
+        498
+      ],
+      "sha256": "e9db9597b008fac58677b09ebaa0b3318bf368aa4decb5ac1c5ab444115689ff"
+    },
+    {
+      "file": "ph_fox_hit_03.png",
+      "size": [
+        512,
+        512
+      ],
+      "visible_bbox": [
+        143,
+        205,
+        369,
+        498
+      ],
+      "sha256": "4c6fbfc56312f28bbbc25c1a4130c3de50bea7973c8c38a3a5aa2a1fa2be2291"
+    },
+    {
+      "file": "ph_fox_hit_04.png",
+      "size": [
+        512,
+        512
+      ],
+      "visible_bbox": [
+        149,
+        211,
+        363,
+        498
+      ],
+      "sha256": "6d7a01d7be2546166335c028165f4d4d2dfce1ad9ae71089f907f23074369167"
+    },
+    {
+      "file": "ph_fox_hit_05.png",
+      "size": [
+        512,
+        512
+      ],
+      "visible_bbox": [
+        116,
+        217,
+        395,
+        498
+      ],
+      "sha256": "b2fdbee807e6d74430902f94ece02f0955fc823889d24bde43d493d24e297f3d"
+    },
+    {
+      "file": "ph_fox_hit_06.png",
+      "size": [
+        512,
+        512
+      ],
+      "visible_bbox": [
+        119,
+        218,
+        392,
+        498
+      ],
+      "sha256": "19f53962f6ce862af0f2992829f9cfae4d231e54455ca2fc8333d18c447a8a2a"
+    }
+  ],
+  "combat_sprite_count": 171,
+  "all_combat_sprites_valid_512x512": true,
+  "adaptive_unit_scaling": {
+    "one_enemy": 0.83,
+    "two_enemies": 1.28,
+    "three_enemies": 1.72,
+    "kind_adjustments": {
+      "ANT": 1.03,
+      "WOLF": 1.02,
+      "GOBLIN": 1.08,
+      "SLIME": 1.08,
+      "RAT_LORD": 1.0
+    },
+    "anchor": "bottom-center"
+  },
+  "code_checks": {
+    "enemy_count_is_passed": true,
+    "enemy_index_is_passed": true,
+    "scale_helper_exists": true,
+    "transform_origin_bottom_center": true,
+    "visual_scale_is_applied": true,
+    "previous_alpha_compile_fix_retained": true,
+    "parentheses_balanced": true,
+    "braces_balanced": true,
+    "brackets_balanced": true
+  },
+  "combat_logic_file_unchanged": true,
+  "skill_catalog_count": 61,
+  "gradle_build_executed": false,
+  "gradle_build_note": "The supplied project still does not contain gradlew, gradlew.bat, or gradle-wrapper.jar in a runnable wrapper set in this environment."
+}

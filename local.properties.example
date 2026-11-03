@@ -1,0 +1,5 @@
+# Copy this file to local.properties and set your Android SDK path.
+# Never commit service-role, database, Gemini or other secret keys.
+sdk.dir=C\\:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
+# MAPS_API_KEY=your_maps_key
+# GEMINI_API_KEY=your_gemini_key_for_local_legacy_client_only
