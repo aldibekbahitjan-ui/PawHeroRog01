@@ -1,5 +1,15 @@
 package com.example.activitypet.phone
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color as Ink
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -42,19 +52,35 @@ internal fun ForestGate(region: ForestRegion, map: String, leave: () -> Unit, ex
             result = if (won) "Разрыв запечатан" else "Разрыв запомнил тебя. Твоё Эхо ждёт внутри."
             mode = "result"
         } }, modifier = Modifier.fillMaxSize())
-        else -> Surface(modifier = Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color(0xff182b29)) {
-            Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(map, style = MaterialTheme.typography.headlineLarge)
-                Spacer(Modifier.height(16.dp))
-                Text(if (mode == "result") result else if (region.breach) "Прорыв! Следующая победа в экспедиции даст редкие материалы." else "На границе леса")
-                Spacer(Modifier.height(16.dp))
-                Text(if (region.ward) "Оберег экспедиции даёт дополнительное сердце в Портале." else "Пройди боевой этап экспедиции, чтобы получить оберег для Портала.")
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = { mode = "expedition" }) { Text("Экспедиция · карта и упражнения") }
-                Button(onClick = { mode = "portal" }) { Text("Портал · сдержать волну") }
-                TextButton(onClick = leave) { Text("Вернуться") }
+        else -> Box(Modifier.fillMaxSize()) {
+            Image(painterResource(R.drawable.forest_clearing), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Ink.Transparent, Ink(0xA0172624), Ink(0xFF11221F)))))
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
+                Text("P A W H E R O    /    ЛЕСНОЙ РУБЕЖ", color = Ink(0xFFF0C97F), style = MaterialTheme.typography.labelMedium)
+                Text(map, color = Ink(0xFFFFF2D8), fontFamily = FontFamily.Serif, style = MaterialTheme.typography.displaySmall)
+                Spacer(Modifier.height(10.dp))
+                Text(if (mode == "result") result else if (region.breach) "След Эха · в экспедиции ждёт редкая добыча" else "У старого камня расходятся две тропы.", color = Ink.White)
+                Spacer(Modifier.height(20.dp))
+                ForestRoute("I", "Экспедиция", "Карта · упражнения · добыча", Ink(0xFFF3CD89)) { mode = "expedition" }
+                Spacer(Modifier.height(8.dp))
+                ForestRoute("II", "Портал", if (region.ward) "Оберег активен · +1 сердце" else "Оборона разрыва · 40 секунд", Ink(0xFFB6D9ED)) { mode = "portal" }
+                TextButton(onClick = leave) { Text("Вернуться", color = Ink.White) }
             }
+        }
+    }
+}
+
+@Composable
+private fun ForestRoute(index: String, title: String, detail: String, accent: Ink, enter: () -> Unit) {
+    Surface(onClick = enter, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+        color = Ink(0xF51D302D), border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .55f))) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(index, color = accent, fontFamily = FontFamily.Serif)
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text(title, color = Ink.White, style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                Text(detail, color = accent, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("›", color = accent, style = MaterialTheme.typography.headlineSmall)
         }
     }
 }
@@ -63,6 +89,15 @@ private class ForestArena(context: Context, region: ForestRegion, val finish: (B
     private data class Mob(var x: Float, var y: Float, var hp: Int, val echo: Boolean)
     private val foes = mutableListOf<Mob>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val backdrop = requireNotNull(context.getDrawable(R.drawable.forest_clearing))
+    private val wisp = requireNotNull(context.getDrawable(R.drawable.forest_wisp))
+    private val stride = requireNotNull(context.getDrawable(R.drawable.paw_fox_step))
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        val scale = max(w.toFloat()/backdrop.intrinsicWidth, h.toFloat()/backdrop.intrinsicHeight)
+        val dx = (w - backdrop.intrinsicWidth * scale).toInt()/2
+        val dy = (h - backdrop.intrinsicHeight * scale).toInt()/2
+        backdrop.setBounds(dx,dy,w-dx,h-dy)
+    }
     private val fox = requireNotNull(context.getDrawable(R.drawable.paw_fox_ready)).mutate()
     private val ghost = requireNotNull(context.getDrawable(R.drawable.paw_fox_ready)).mutate().apply {
         colorFilter = android.graphics.LightingColorFilter(0xff99ccff.toInt(), 0x00203850)
@@ -132,19 +167,19 @@ private class ForestArena(context: Context, region: ForestRegion, val finish: (B
         val now = SystemClock.uptimeMillis()
         if (!ended && hasWindowFocus()) update(min(.05f,(now-last)/1000f))
         last = now
-        c.drawColor(Color.rgb(24,48,43))
-        fun disc(px:Float,py:Float,r:Float,color:Int) { paint.color=color; c.drawCircle(px*width,py*height,r*width,paint) }
-        for(i in 0..54) disc(((i*73)%101)/100f, ((i*37)%97)/100f,.006f,0xff395543.toInt())
+        backdrop.draw(c)
         fun actor(px:Float,py:Float,echo:Boolean) {
-            val image=if(echo) ghost else fox
+            val image=if(echo) ghost else if(distance(tx-x,ty-y)>.01f && (elapsed*8).toInt()%2==0) stride else fox
             val size=width*.12f
             image.setBounds((px*width-size/2).toInt(),(py*height-size*.8f).toInt(),(px*width+size/2).toInt(),(py*height+size*.2f).toInt())
             image.draw(c)
         }
         for(m in foes) if(m.echo) actor(m.x,m.y,true) else {
-            disc(m.x,m.y,.031f,0xff69517b.toInt())
-            disc(m.x-.012f,m.y-.002f,.005f,Color.WHITE)
-            disc(m.x+.012f,m.y-.002f,.005f,Color.WHITE)
+            val size = width*.046f
+            val cx = m.x*width
+            val cy = m.y*height + sin(elapsed*5f+m.x*8f)*size*.14f
+            wisp.setBounds((cx-size).toInt(),(cy-size).toInt(),(cx+size).toInt(),(cy+size).toInt())
+            wisp.draw(c)
         }
         if(strike>.54f) {
             paint.color=0xffeabd68.toInt(); paint.style=Paint.Style.STROKE; paint.strokeWidth=width*.006f
@@ -153,6 +188,11 @@ private class ForestArena(context: Context, region: ForestRegion, val finish: (B
             paint.style=Paint.Style.FILL
         }
         if(hurt<=0 || (hurt*9).toInt()%2==0) actor(x,y,false)
+        paint.color=0xe0152524.toInt()
+        val bottom = if(elapsed<5 || elapsed>=40) .14f else .102f
+        c.drawRoundRect(width*.025f,height*.038f,width*.975f,height*bottom,width*.026f,width*.026f,paint)
+        paint.color=0xffdda959.toInt()
+        c.drawRect(width*.05f,height*(bottom-.006f), width*(.05f+.9f*(1f-elapsed/40f).coerceIn(0f,1f)),height*(bottom-.003f),paint)
         paint.color=Color.WHITE; paint.textSize=width*.046f
         c.drawText("♥ "+hp+"     Клинки "+blades+"     "+max(0,40-elapsed.toInt())+" с",width*.05f,height*.085f,paint)
         paint.textSize=width*.036f
