@@ -1,6 +1,7 @@
 package com.example.activitypet.phone
 
 import android.os.Bundle
+import com.example.activitypet.engine.FallenHeroSnapshot
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
@@ -51,7 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -76,6 +82,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import java.util.UUID
 
 class PawHeroRogActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,6 +109,11 @@ class PawHeroRogActivity : ComponentActivity() {
             .withDamageMultiplier(intent.getFloatExtra(EXTRA_DAMAGE_MULTIPLIER, 1.0f))
         val mapLabel = intent.getStringExtra(EXTRA_MAP_LABEL).orEmpty().ifBlank { "Древний замок" }
         val repository = PhoneRepository.get(this)
+        val retainedRun = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                RogRunViewModel(boosts, mapLabel) as T
+        })[RogRunViewModel::class.java]
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -111,6 +123,7 @@ class PawHeroRogActivity : ComponentActivity() {
                 )
             ) {
                 PawHeroRogGame(
+                    run = retainedRun.run,
                     boosts = boosts,
                     mapLabel = mapLabel,
                     onBack = { finish() },
@@ -656,8 +669,74 @@ private val skillCatalog = listOf(
     SkillDef(61, "ice_prison", "Ледяная тюрьма", "Когда у двух врагов накоплено по четыре уровня мороза, вся группа получает эффект контроля.", "🧊", SkillRarity.MYTHIC, setOf("FROST", "AOE", "STUN")),
 ).sortedBy { it.number }
 
+/**
+ * A run is a single retained unit: board, build, encounter, choices and reward flags.
+ * Rotation keeps it intact. Process death deliberately starts a fresh expedition;
+ * no partial Bundle is restored over an empty combat/build. Village loot already
+ * committed to PhoneRepository remains durable and is never replayed on recreation.
+ */
+private class RogRunViewModel(boosts: DailyBoosts, mapLabel: String) : ViewModel() {
+    val run = RogRunState(boosts, mapLabel)
+}
+
+private class RogRunState(boosts: DailyBoosts, mapLabel: String) {
+    val phase = mutableStateOf(RogPhase.START_SKILL)
+    val currentCell = mutableIntStateOf(0)
+    val isBoardMoving = mutableStateOf(false)
+    val isTurnLocked = mutableStateOf(false)
+    val moveStepsRemaining = mutableIntStateOf(0)
+    val rollCount = mutableIntStateOf(0)
+    val level = mutableIntStateOf(1)
+    val xp = mutableIntStateOf(0)
+    val maxHp = mutableIntStateOf(100 + boosts.maxHpBonus)
+    val hp = mutableIntStateOf(100 + boosts.maxHpBonus)
+    val lastRoll = mutableIntStateOf(0)
+    val lastDieOne = mutableIntStateOf(0)
+    val lastDieTwo = mutableIntStateOf(0)
+    val message = mutableStateOf("Выберите основной обычный навык для начала экспедиции.")
+    val gold = mutableIntStateOf(0)
+    val consecutiveBattles = mutableIntStateOf(0)
+    val foresightBattles = mutableIntStateOf(0)
+    val deferredEncounterRankName = mutableStateOf<String?>(null)
+    val deferredEncounterCell = mutableIntStateOf(-1)
+    val completeAfterLevelUp = mutableStateOf(false)
+    val boardLayoutCode = mutableStateOf(encodeBoardLayout(generateBoardLayout(mapLabel)))
+    val exercise = mutableStateOf(RogExercise.SQUATS)
+    val lastExerciseName = mutableStateOf<String?>(null)
+    val reps = mutableIntStateOf(0)
+    val targetReps = mutableIntStateOf(1)
+    val secondsLeft = mutableIntStateOf(90)
+    val timerRunning = mutableStateOf(false)
+    val bonusDieRoll = mutableIntStateOf(0)
+    val rewardRarity = mutableStateOf(SkillRarity.BASIC)
+    val pendingRewardSkillId = mutableStateOf<String?>(null)
+    val ownedSkills = mutableStateOf(listOf<OwnedSkill>())
+    val levelChoices = mutableStateOf(listOf<SkillDef>())
+    val startChoices = mutableStateOf(comboCapableStartingSkills().shuffled().take(3))
+    val mythicChoices = mutableStateOf(listOf<SkillDef>())
+    val shopChoices = mutableStateOf(listOf<SkillDef>())
+    val showSkillBook = mutableStateOf(false)
+    val villageRewardGranted = mutableStateOf(false)
+    val combatState = mutableStateOf<CombatState?>(null)
+    val activeCombatEvent = mutableStateOf<CombatVisualEvent?>(null)
+    val activeCombatEventToken = mutableIntStateOf(0)
+    val currentEncounterRank = mutableStateOf(EncounterRank.NORMAL)
+    val defeatedEnemyNames = mutableStateOf("")
+    val victoryXp = mutableIntStateOf(0)
+    val victoryHeal = mutableIntStateOf(0)
+    val victoryGold = mutableIntStateOf(0)
+    // Keep the rolled outcome while its visual timeline is interrupted by rotation
+    // or onStop. Resuming does not roll a different attack or apply damage twice.
+    var pendingResolvedTurn: CombatState? = null
+    var pendingEventIndex: Int = 0
+    var runId: String = UUID.randomUUID().toString()
+    var fallenRecorded: Boolean = false
+    val activeSeconds = mutableIntStateOf(0)
+}
+
 @Composable
 private fun PawHeroRogGame(
+    run: RogRunState,
     boosts: DailyBoosts,
     mapLabel: String,
     onBack: () -> Unit,
@@ -665,60 +744,95 @@ private fun PawHeroRogGame(
     onSeedDrop: (Boolean) -> Unit,
     onRunCompleted: (Int) -> Unit,
 ) {
-    var phase by rememberSaveable { mutableStateOf(RogPhase.START_SKILL) }
-    var currentCell by rememberSaveable { mutableIntStateOf(0) }
-    var isBoardMoving by rememberSaveable { mutableStateOf(false) }
-    var isTurnLocked by rememberSaveable { mutableStateOf(false) }
-    var moveStepsRemaining by rememberSaveable { mutableIntStateOf(0) }
-    var rollCount by rememberSaveable { mutableIntStateOf(0) }
-    var level by rememberSaveable { mutableIntStateOf(1) }
-    var xp by rememberSaveable { mutableIntStateOf(0) }
-    var maxHp by rememberSaveable { mutableIntStateOf(100 + boosts.maxHpBonus) }
-    var hp by rememberSaveable { mutableIntStateOf(100 + boosts.maxHpBonus) }
-    var lastRoll by rememberSaveable { mutableIntStateOf(0) }
-    var lastDieOne by rememberSaveable { mutableIntStateOf(0) }
-    var lastDieTwo by rememberSaveable { mutableIntStateOf(0) }
-    var message by rememberSaveable { mutableStateOf("Выберите основной обычный навык для начала экспедиции.") }
-    var gold by rememberSaveable { mutableIntStateOf(0) }
-    var consecutiveBattles by rememberSaveable { mutableIntStateOf(0) }
-    var foresightBattles by rememberSaveable { mutableIntStateOf(0) }
-    var deferredEncounterRankName by rememberSaveable { mutableStateOf<String?>(null) }
-    var deferredEncounterCell by rememberSaveable { mutableIntStateOf(-1) }
-    var completeAfterLevelUp by rememberSaveable { mutableStateOf(false) }
-    var boardLayoutCode by rememberSaveable {
-        mutableStateOf(encodeBoardLayout(generateBoardLayout(mapLabel)))
-    }
+    val context = LocalContext.current
+    val legacyStore = remember(context) { SurvivorLegacyStore(context.applicationContext) }
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val isForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    var phase by run.phase
+    var currentCell by run.currentCell
+    var isBoardMoving by run.isBoardMoving
+    var isTurnLocked by run.isTurnLocked
+    var moveStepsRemaining by run.moveStepsRemaining
+    var rollCount by run.rollCount
+    var level by run.level
+    var xp by run.xp
+    var maxHp by run.maxHp
+    var hp by run.hp
+    var lastRoll by run.lastRoll
+    var lastDieOne by run.lastDieOne
+    var lastDieTwo by run.lastDieTwo
+    var message by run.message
+    var gold by run.gold
+    var consecutiveBattles by run.consecutiveBattles
+    var foresightBattles by run.foresightBattles
+    var deferredEncounterRankName by run.deferredEncounterRankName
+    var deferredEncounterCell by run.deferredEncounterCell
+    var completeAfterLevelUp by run.completeAfterLevelUp
+    var boardLayoutCode by run.boardLayoutCode
     val boardLayout = remember(boardLayoutCode, mapLabel) { decodeBoardLayout(boardLayoutCode, mapLabel) }
 
     LaunchedEffect(mapLabel, boardLayout.size) {
         if (currentCell !in boardLayout.indices) currentCell = 0
     }
 
-    var exercise by rememberSaveable { mutableStateOf(RogExercise.SQUATS) }
-    var lastExerciseName by rememberSaveable { mutableStateOf<String?>(null) }
-    var reps by rememberSaveable { mutableIntStateOf(0) }
-    var targetReps by rememberSaveable { mutableIntStateOf(1) }
-    var secondsLeft by rememberSaveable { mutableIntStateOf(90) }
-    var timerRunning by rememberSaveable { mutableStateOf(false) }
-    var bonusDieRoll by rememberSaveable { mutableIntStateOf(0) }
-    var rewardRarity by rememberSaveable { mutableStateOf(SkillRarity.BASIC) }
-    var pendingRewardSkillId by rememberSaveable { mutableStateOf<String?>(null) }
-    var ownedSkills by remember { mutableStateOf(listOf<OwnedSkill>()) }
-    var levelChoices by remember { mutableStateOf(listOf<SkillDef>()) }
-    var startChoices by remember { mutableStateOf(comboCapableStartingSkills().shuffled().take(3)) }
-    var mythicChoices by remember { mutableStateOf(listOf<SkillDef>()) }
-    var shopChoices by remember { mutableStateOf(listOf<SkillDef>()) }
-    var showSkillBook by rememberSaveable { mutableStateOf(false) }
-    var villageRewardGranted by rememberSaveable { mutableStateOf(false) }
+    var exercise by run.exercise
+    var lastExerciseName by run.lastExerciseName
+    var reps by run.reps
+    var targetReps by run.targetReps
+    var secondsLeft by run.secondsLeft
+    var timerRunning by run.timerRunning
+    var bonusDieRoll by run.bonusDieRoll
+    var rewardRarity by run.rewardRarity
+    var pendingRewardSkillId by run.pendingRewardSkillId
+    var ownedSkills by run.ownedSkills
+    var levelChoices by run.levelChoices
+    var startChoices by run.startChoices
+    var mythicChoices by run.mythicChoices
+    var shopChoices by run.shopChoices
+    var showSkillBook by run.showSkillBook
+    var villageRewardGranted by run.villageRewardGranted
 
-    var combatState by remember { mutableStateOf<CombatState?>(null) }
-    var activeCombatEvent by remember { mutableStateOf<CombatVisualEvent?>(null) }
-    var activeCombatEventToken by remember { mutableIntStateOf(0) }
-    var currentEncounterRank by rememberSaveable { mutableStateOf(EncounterRank.NORMAL) }
-    var defeatedEnemyNames by rememberSaveable { mutableStateOf("") }
-    var victoryXp by rememberSaveable { mutableIntStateOf(0) }
-    var victoryHeal by rememberSaveable { mutableIntStateOf(0) }
-    var victoryGold by rememberSaveable { mutableIntStateOf(0) }
+    var combatState by run.combatState
+    var activeCombatEvent by run.activeCombatEvent
+    var activeCombatEventToken by run.activeCombatEventToken
+    var currentEncounterRank by run.currentEncounterRank
+    var defeatedEnemyNames by run.defeatedEnemyNames
+    var victoryXp by run.victoryXp
+    var victoryHeal by run.victoryHeal
+    var victoryGold by run.victoryGold
+
+    LaunchedEffect(isForeground) {
+        if (!isForeground) return@LaunchedEffect
+        while (true) {
+            delay(1_000L)
+            if (phase != RogPhase.GAME_OVER && phase != RogPhase.RUN_COMPLETE) {
+                run.activeSeconds.intValue += 1
+            }
+        }
+    }
+
+    fun recordFallenHero() {
+        if (run.fallenRecorded) return
+        // Rog combat is turn based. Preserve actual level, HP and baseline attack;
+        // map the strongest corresponding skill family to the survivor's 3 paths.
+        // This is a cross-mode conversion, not an exact copy of situational procs.
+        fun pathLevel(vararg ids: String): Int = ownedSkills
+            .filter { it.id in ids }.maxOfOrNull { it.level }?.coerceIn(1, 5) ?: 1
+        val name = PhoneRepository.get(context).state.value.appearance.name.ifBlank { "Лис" }
+        legacyStore.save(FallenHeroSnapshot(
+            id = run.runId,
+            name = name,
+            level = level,
+            maxHp = maxHp.toFloat(),
+            damage = ((8 + level * 2 + boosts.attackBonus) * boosts.damageMultiplier).coerceAtLeast(1f),
+            moveSpeed = 170f * (1f + boosts.dodgeBonus),
+            bladeLevel = pathLevel("serrated_blade", "chain_attack", "wide_swing", "steel_storm"),
+            fireballLevel = pathLevel("burning_edge", "fire_wave", "burning_revenge", "fire_trail"),
+            riftLevel = pathLevel("charged_start", "reaction_energy", "overload", "focused_answer"),
+            survivedSeconds = run.activeSeconds.intValue,
+        ))
+        run.fallenRecorded = true
+    }
 
     fun xpToNextLevel(): Int = 20 + level * 10
     fun ownedLevel(id: String): Int = ownedSkills.firstOrNull { it.id == id }?.level ?: 0
@@ -895,6 +1009,8 @@ private fun PawHeroRogGame(
     }
 
     fun finishVictory() {
+        // A queued second tap must not grant village loot for the same victory.
+        if (phase != RogPhase.VICTORY) return
         hp = combatState?.heroHp?.coerceAtLeast(1) ?: hp
         xp += victoryXp
         gold += victoryGold
@@ -935,14 +1051,17 @@ private fun PawHeroRogGame(
         }
     }
 
-    LaunchedEffect(phase, villageRewardGranted) {
-        if (phase == RogPhase.RUN_COMPLETE && !villageRewardGranted) {
+    LaunchedEffect(phase, villageRewardGranted, isForeground) {
+        if (isForeground && phase == RogPhase.RUN_COMPLETE && !villageRewardGranted) {
             villageRewardGranted = true
             onRunCompleted(level)
         }
     }
 
     fun resetRun() {
+        run.runId = UUID.randomUUID().toString()
+        run.fallenRecorded = false
+        run.activeSeconds.intValue = 0
         villageRewardGranted = false
         phase = RogPhase.START_SKILL
         currentCell = 0
@@ -967,8 +1086,18 @@ private fun PawHeroRogGame(
         boardLayoutCode = encodeBoardLayout(generateBoardLayout(mapLabel))
         startChoices = comboCapableStartingSkills().shuffled().take(3)
         levelChoices = emptyList()
+        mythicChoices = emptyList()
+        shopChoices = emptyList()
+        defeatedEnemyNames = ""
+        victoryXp = 0
+        victoryHeal = 0
+        victoryGold = 0
+        exercise = RogExercise.SQUATS
+        rewardRarity = SkillRarity.BASIC
         showSkillBook = false
         combatState = null
+        run.pendingResolvedTurn = null
+        run.pendingEventIndex = 0
         activeCombatEvent = null
         timerRunning = false
         reps = 0
@@ -981,8 +1110,10 @@ private fun PawHeroRogGame(
         message = "Выберите основной обычный навык."
     }
 
-    LaunchedEffect(rollCount) {
-        if (!isBoardMoving || phase != RogPhase.BOARD) return@LaunchedEffect
+    LaunchedEffect(rollCount, isForeground) {
+        // A paused transition may have completed its walking part while the turn
+        // is still locked for the zoom/landing. Resume both parts as one turn.
+        if (!isForeground || !isTurnLocked || phase != RogPhase.BOARD) return@LaunchedEffect
 
         // Сначала камера плавно отдаляется до широкого обзора (зелёная зона).
         delay(420L)
@@ -1016,8 +1147,8 @@ private fun PawHeroRogGame(
         isTurnLocked = false
     }
 
-    LaunchedEffect(timerRunning, phase, reps, targetReps, exercise) {
-        if (timerRunning && phase == RogPhase.EXERCISE) {
+    LaunchedEffect(timerRunning, phase, reps, targetReps, exercise, isForeground) {
+        if (isForeground && timerRunning && phase == RogPhase.EXERCISE) {
             if (exercise == RogExercise.PLANK) {
                 secondsLeft = (targetReps - reps).coerceAtLeast(0)
                 if (reps >= targetReps) {
@@ -1041,27 +1172,36 @@ private fun PawHeroRogGame(
         }
     }
 
-    LaunchedEffect(phase, combatState?.serial, combatState?.running) {
+    LaunchedEffect(phase, combatState?.serial, combatState?.running, isForeground) {
         val state = combatState ?: return@LaunchedEffect
-        if (phase != RogPhase.COMBAT || !state.running) return@LaunchedEffect
+        if (!isForeground || phase != RogPhase.COMBAT || !state.running) return@LaunchedEffect
 
         delay(180L)
-        val resolved = if (state.turn == CombatTurn.HERO) {
+        val resolved = run.pendingResolvedTurn ?: (if (state.turn == CombatTurn.HERO) {
             resolveHeroTurn(state, ownedSkills, level, boosts)
         } else {
             resolveEnemyPhase(state, ownedSkills, level, boosts, if (foresightBattles > 0) 0.20f else 0f)
+        }).also {
+            run.pendingResolvedTurn = it
+            run.pendingEventIndex = 0
         }
 
-        compactCombatTimeline(resolved.visualEvents).forEach { event ->
+        val timeline = compactCombatTimeline(resolved.visualEvents)
+        while (run.pendingEventIndex < timeline.size) {
+            val event = timeline[run.pendingEventIndex]
             activeCombatEventToken += 1
             activeCombatEvent = event
             delay(event.durationMs)
+            run.pendingEventIndex += 1
         }
         activeCombatEvent = null
         val next = resolved.copy(visualEvents = emptyList())
         combatState = next
+        run.pendingResolvedTurn = null
+        run.pendingEventIndex = 0
 
         if (next.heroHp <= 0) {
+            recordFallenHero()
             phase = RogPhase.GAME_OVER
             return@LaunchedEffect
         }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -199,46 +201,35 @@ fun ArcaneBottomNavigation(
     language: AppLanguage = AppLanguage.EN,
     themeMode: SpiritPawThemeMode = SpiritPawThemeMode.LIGHT
 ) {
-    val shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
-
-    Surface(
+    val shape = RoundedCornerShape(20.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .background(Color(0xFF0A171B))
             .navigationBarsPadding()
-            .padding(horizontal = 7.dp, vertical = 5.dp)
-            .height(72.dp)
-            .shadow(
-                elevation = 4.dp,
-                shape = shape,
-                ambientColor = FriendlyUi.Shadow.copy(alpha = 0.16f),
-                spotColor = FriendlyUi.Shadow.copy(alpha = 0.20f)
-            ),
-        shape = shape,
-        color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.horizontalGradient(listOf(FriendlyUi.InkPanel, FriendlyUi.InkPanelSoft, FriendlyUi.InkPanel)))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            modifier = Modifier.fillMaxWidth().height(76.dp),
+            shape = shape,
+            color = Color(0xFF12262B),
+            border = BorderStroke(1.dp, Color(0xFF2B4245))
         ) {
-            listOf(
-                PhoneTab.HOME,
-                PhoneTab.AI_ASSISTANT,
-                PhoneTab.CONQUEST,
-                PhoneTab.CALENDAR,
-            ).forEach { tab ->
-                SpiritPawNavTabItem(
-                    tab = tab,
-                    selected = selectedTab == tab,
-                    onClick = { onTabSelected(tab) },
-                    modifier = Modifier.weight(1f),
-                    language = language,
-                    themeMode = themeMode
-                )
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(PhoneTab.HOME, PhoneTab.AI_ASSISTANT, PhoneTab.CONQUEST, PhoneTab.CALENDAR).forEach { tab ->
+                    SpiritPawNavTabItem(
+                        tab = tab,
+                        selected = selectedTab == tab,
+                        onClick = { onTabSelected(tab) },
+                        modifier = Modifier.weight(1f),
+                        language = language,
+                        themeMode = themeMode
+                    )
+                }
             }
         }
     }
@@ -253,53 +244,36 @@ private fun SpiritPawNavTabItem(
     language: AppLanguage = AppLanguage.EN,
     themeMode: SpiritPawThemeMode = SpiritPawThemeMode.LIGHT
 ) {
-    val accent = FriendlyUi.Cyan
-    val shape = RoundedCornerShape(7.dp)
-
+    val accent = if (tab == PhoneTab.CONQUEST) Color(0xFFF4C77B) else Color(0xFF8CDEC0)
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
             .fillMaxHeight()
+            .heightIn(min = 48.dp)
             .clip(shape)
-            .clickable(onClick = onClick)
-            .background(
-                if (selected) {
-                    Brush.verticalGradient(
-                        listOf(accent.copy(alpha = 0.19f), accent.copy(alpha = 0.07f), Color.Transparent)
-                    )
-                } else {
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                }
-            )
-            .padding(horizontal = 2.dp, vertical = 4.dp),
+            .background(if (selected) accent.copy(alpha = 0.10f) else Color.Transparent)
+            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Image(
             painter = painterResource(id = tabIconRes(tab)),
-            contentDescription = shortTabLabel(tab, language),
-            modifier = Modifier
-                .size(if (selected) 24.dp else 22.dp)
-                .alpha(if (selected) 1f else 0.56f)
+            contentDescription = null,
+            modifier = Modifier.size(24.dp).alpha(if (selected) 1f else 0.65f)
         )
-
-        Spacer(Modifier.height(3.dp))
-
+        Spacer(Modifier.height(4.dp))
         Text(
             text = shortTabLabel(tab, language),
-            color = if (selected) accent else FriendlyUi.CreamText.copy(alpha = 0.66f),
-            fontSize = if (selected) 9.sp else 8.5.sp,
-            fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
+            color = if (selected) accent else Color(0xFFA5BAB8),
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-
-        Spacer(Modifier.height(2.dp))
-
+        Spacer(Modifier.height(3.dp))
         Box(
-            modifier = Modifier
-                .width(if (selected) 20.dp else 4.dp)
-                .height(2.5.dp)
-                .clip(RoundedCornerShape(999.dp))
+            modifier = Modifier.width(16.dp).height(2.dp).clip(CircleShape)
                 .background(if (selected) accent else Color.Transparent)
         )
     }

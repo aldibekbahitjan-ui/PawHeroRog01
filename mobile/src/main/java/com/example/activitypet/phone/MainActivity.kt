@@ -423,8 +423,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     val isTestLabBuild = BuildConfig.APPLICATION_ID == "com.pawhero.testlab"
-    var selectedTab by remember { mutableStateOf(if (isTestLabBuild) PhoneTab.CONQUEST else PhoneTab.HOME) }
-    var themeMode by rememberSaveable { mutableStateOf(SpiritPawThemeMode.LIGHT) }
+    var selectedTab by rememberSaveable { mutableStateOf(if (isTestLabBuild) PhoneTab.CONQUEST else PhoneTab.HOME) }
+    var themeMode by rememberSaveable { mutableStateOf(SpiritPawThemeMode.DARK) }
     var isSurvivorRunActive by remember { mutableStateOf(false) }
     var requestedAiTab by rememberSaveable { mutableStateOf(AiAssistantTab.CALORIES) }
     var requestedMotionExerciseName by rememberSaveable { mutableStateOf("SQUAT") }
@@ -433,6 +433,7 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     var showEnergyDetails by rememberSaveable { mutableStateOf(false) }
     var showPawHealthDashboard by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showMealEntry by rememberSaveable { mutableStateOf(false) }
     val appState by viewModel.state.collectAsState()
     val result = remember(appState) {
         PetGameEngine.evaluateDay(appState.profile, appState.stats, appState.progress)
@@ -479,6 +480,17 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     val scope = rememberCoroutineScope()
     var hasHealthPermission by remember { mutableStateOf(false) }
     var lastObservedPetLevel by remember { mutableIntStateOf(appState.progress.level) }
+    val foregroundOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(foregroundOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshHealthData()
+            }
+        }
+        foregroundOwner.lifecycle.addObserver(observer)
+        onDispose { foregroundOwner.lifecycle.removeObserver(observer) }
+    }
+
 
     BackHandler(enabled = showPawHealthDashboard) { showPawHealthDashboard = false }
     BackHandler(enabled = showSettings && !showPawHealthDashboard) { showSettings = false }
@@ -563,7 +575,6 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
 
     LaunchedEffect(Unit) {
         WaterReminderScheduler.createChannel(context)
-        requestNotificationsIfNeeded()
 
         val sdkStatus = HealthConnectClient.getSdkStatus(context)
         if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
@@ -638,45 +649,25 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                     onBack = { showSettings = false },
                 )
             } else when (selectedTab) {
-                PhoneTab.HOME -> HomeScreen(
-                    t = t,
-                    appearance = appState.appearance,
-                    profile = appState.profile,
-                    stats = appState.stats,
-                    progress = appState.progress,
-                    dailyChallenge = appState.dailyChallenge,
-                    engineResult = result,
-                    pawHealth = appState.pawHealth,
+                PhoneTab.HOME -> PawHeroHome(
+                    state = appState,
+                    result = result,
                     hasHealthPermission = hasHealthPermission,
-                    themeMode = themeMode,
-                    onThemeModeToggle = {
-                        themeMode = if (themeMode == SpiritPawThemeMode.DARK) SpiritPawThemeMode.LIGHT else SpiritPawThemeMode.DARK
+                    onWater = { viewModel.addWater() },
+                    onHealth = { showPawHealthDashboard = true },
+                    onSleep = { showEnergyDetails = true },
+                    onFood = { showMealEntry = true },
+                    onTraining = {
+                        requestedAiTab = AiAssistantTab.MOTION
+                        selectedTab = PhoneTab.AI_ASSISTANT
                     },
-                    onAddWater = {
-                        requestNotificationsIfNeeded()
-                        viewModel.addWater()
-                        WaterReminderScheduler.schedule(context)
-                    },
-                    onAddSteps = { viewModel.addSteps() },
-                    onOpenEnergy = { showEnergyDetails = true },
-                    onOpenPawHealth = { showPawHealthDashboard = true },
-                    onAddMeal = { viewModel.addMeal(250, 15, 30, 10, true) },
-                    onSync = { viewModel.syncNow() },
-                    onRequestHealth = {
-                        val sdkStatus = HealthConnectClient.getSdkStatus(context)
-                        if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
-                            healthPermissionLauncher.launch(healthPermissions)
-                        } else {
-                            Toast.makeText(context, uiTranslate(lang, "Health Connect unavailable. Install or update Health Connect from Play Store."), Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    onOpenTrainingPlan = { showTrainingPlan = true },
-                    onOpenNutritionPlan = { showNutritionPlan = true },
-                    onOpenStats = { selectedTab = PhoneTab.CALENDAR },
-                    onOpenSettings = { showSettings = true },
-                    onAcceptChallenge = { viewModel.acceptDailyChallenge(it) },
-                    onStartChallengeExercise = { exercise ->
-                        requestedMotionExerciseName = exercise.name
+                    onRog = { launchPawHeroRog(context, appState, result) },
+                    onSurvivor = { context.startActivity(Intent(context, SurvivorPortalActivity::class.java)) },
+                    onStats = { selectedTab = PhoneTab.CALENDAR },
+                    onSettings = { showSettings = true },
+                    onChallenge = { viewModel.acceptDailyChallenge(it) },
+                    onExercise = {
+                        requestedMotionExerciseName = it.name
                         requestedAiTab = AiAssistantTab.MOTION
                         selectedTab = PhoneTab.AI_ASSISTANT
                     }
@@ -809,6 +800,21 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                 )
             }
         }
+    }
+
+    if (showMealEntry) {
+        PawHeroMealEntry(
+            onDismiss = { showMealEntry = false },
+            onSave = { name, calories, protein, carbs, fat ->
+                viewModel.addMeal(calories, protein, carbs, fat, true, name)
+                showMealEntry = false
+            },
+            onPhoto = {
+                showMealEntry = false
+                requestedAiTab = AiAssistantTab.CALORIES
+                selectedTab = PhoneTab.AI_ASSISTANT
+            }
+        )
     }
 
     val ruHomePlans = t.languageName == "Русский"
@@ -5400,9 +5406,7 @@ private fun AiAssistantScreen(
     val ru = language == AppLanguage.RU
     var inputText by remember { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<Bitmap?>(null) }
-    var showRewardedAiAnalysis by remember { mutableStateOf(false) }
-    var pendingMealText by remember { mutableStateOf<String?>(null) }
-    var pendingMealImage by remember { mutableStateOf<Bitmap?>(null) }
+    var oracleBusy by remember { mutableStateOf(false) }
     var selectedAiTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var selectedMotionExercise by rememberSaveable {
         mutableStateOf(runCatching { MotionExerciseType.valueOf(initialMotionExerciseName) }.getOrDefault(MotionExerciseType.SQUAT))
@@ -5462,7 +5466,8 @@ private fun AiAssistantScreen(
     val chatMessages = remember(history) { history.map { chatMessagePayloadToChatMessage(it) } }
 
     fun submitOracleRequest(text: String?, image: Bitmap?) {
-        if (text.isNullOrBlank() && image == null) return
+        if (oracleBusy || (text.isNullOrBlank() && image == null)) return
+        oracleBusy = true
         val conversation = chatMessages.mapNotNull { message ->
             message.text
                 ?.trim()
@@ -5471,6 +5476,7 @@ private fun AiAssistantScreen(
         }
         onSaveMessage(text, true, image, null, false)
         scope.launch {
+            try {
             val service = FoodAiService(BuildConfig.GEMINI_API_KEY, language)
             val response = service.analyzeFoodCombined(image, text, conversation)
             val normalized = response?.let { normalizeFoodAiResponse(it) }
@@ -5486,34 +5492,16 @@ private fun AiAssistantScreen(
                     false
                 )
             }
+            } finally { oracleBusy = false }
         }
-    }
-
-    fun requestRewardedMealAnalysis(text: String?, image: Bitmap?) {
-        if (text.isNullOrBlank() && image == null) return
-        pendingMealText = text
-        pendingMealImage = image
-        showRewardedAiAnalysis = true
-    }
-
-    fun completeRewardedMealAnalysis() {
-        val text = pendingMealText
-        val image = pendingMealImage
-        showRewardedAiAnalysis = false
-        pendingMealText = null
-        pendingMealImage = null
-        onRewardedAiAnalysisWatched()
-        submitOracleRequest(text, image)
     }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            val bitmap = context.contentResolver.openInputStream(it)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            }
-            selectedImage = bitmap
+            selectedImage = runCatching { readMealPhoto(context, it) }.getOrNull()
+            if (selectedImage == null) Toast.makeText(context, if (ru) "Не удалось открыть фото" else "Unable to open photo", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -5554,24 +5542,6 @@ private fun AiAssistantScreen(
 
     LaunchedEffect(chatMessages.size) {
         if (chatMessages.isNotEmpty()) listState.animateScrollToItem(chatMessages.size - 1)
-    }
-
-    if (showRewardedAiAnalysis) {
-        RewardedActionDevDialog(
-            icon = "✨",
-            title = if (ru) "Анализ блюда" else "Analyze this meal",
-            subtitle = if (ru) "Посмотрите короткую рекламу, чтобы запустить AI-анализ." else "Watch a short ad to receive the AI nutrition estimate now.",
-            reward = if (ru) "Калории, белки, жиры и углеводы" else "Estimated calories, protein, carbs and fat",
-            accent = FriendlyUi.Green,
-            onDismiss = {
-                inputText = pendingMealText.orEmpty()
-                selectedImage = pendingMealImage
-                pendingMealText = null
-                pendingMealImage = null
-                showRewardedAiAnalysis = false
-            },
-            onComplete = { completeRewardedMealAnalysis() }
-        )
     }
 
     Box(
@@ -5627,6 +5597,10 @@ private fun AiAssistantScreen(
                     }
                 }
 
+                if (oracleBusy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = FriendlyUi.Green)
+                    Text(if (ru) "AI обрабатывает запрос…" else "AI is processing…", color = FriendlyUi.TextSecondary)
+                }
                 FriendlyOracleInputDock(
                     inputText = inputText,
                     onInputChange = { inputText = it },
@@ -5635,11 +5609,13 @@ private fun AiAssistantScreen(
                     onCamera = { openCameraWithPermissionCheck() },
                     onGallery = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onSend = {
-                        val text = inputText.trim()
-                        val img = selectedImage
-                        inputText = ""
-                        selectedImage = null
-                        requestRewardedMealAnalysis(text, img)
+                        if (!oracleBusy) {
+                            val text = inputText.trim()
+                            val img = selectedImage
+                            inputText = ""
+                            selectedImage = null
+                            submitOracleRequest(text, img)
+                        }
                     },
                     language = language
                 )

@@ -1,7 +1,0 @@
-{
-  "kotlin_files": 23,
-  "balance_issues": [],
-  "missing_required": [],
-  "gradle_build_run": false,
-  "reason": "No executable Gradle wrapper/system Android build environment available."
-}

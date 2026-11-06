@@ -1,9 +1,7719 @@
 package com.example.activitypet.phone
 
-/**
- * Legacy Survivor-like mode removed in PawHero Rog v0.5.1.
- *
- * This empty compatibility source intentionally overwrites the old implementation
- * when the update is extracted over an existing Android Studio project. Shared
- * RPG models now live in RpgSharedModels.kt.
- */
+import android.graphics.Paint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaPlayer
+import androidx.activity.compose.BackHandler
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.activitypet.engine.EngineResult
+import com.example.activitypet.engine.FallenHeroSnapshot
+import com.example.activitypet.engine.EchoRules
+import com.example.activitypet.engine.CombatKit
+import com.example.activitypet.engine.RpgMetaState
+import com.example.activitypet.engine.SpiritType
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+private enum class FoxWalkDirection {
+    DOWN,
+    DOWN_LEFT,
+    DOWN_RIGHT,
+    LEFT,
+    RIGHT,
+    UP,
+    UP_LEFT,
+    UP_RIGHT
+}
+
+private data class FoxWalkSprites(
+    val down: ImageBitmap,
+    val downLeft: ImageBitmap,
+    val downRight: ImageBitmap,
+    val left: ImageBitmap,
+    val right: ImageBitmap,
+    val up: ImageBitmap,
+    val upLeft: ImageBitmap,
+    val upRight: ImageBitmap,
+) {
+    fun imageFor(direction: FoxWalkDirection): ImageBitmap = when (direction) {
+        FoxWalkDirection.DOWN -> down
+        FoxWalkDirection.DOWN_LEFT -> downLeft
+        FoxWalkDirection.DOWN_RIGHT -> downRight
+        FoxWalkDirection.LEFT -> left
+        FoxWalkDirection.RIGHT -> right
+        FoxWalkDirection.UP -> up
+        FoxWalkDirection.UP_LEFT -> upLeft
+        FoxWalkDirection.UP_RIGHT -> upRight
+    }
+}
+
+@Composable
+private fun rememberFoxWalkSprites(
+    down: Int,
+    downLeft: Int,
+    downRight: Int,
+    left: Int,
+    right: Int,
+    up: Int,
+    upLeft: Int,
+    upRight: Int,
+): FoxWalkSprites {
+    val resources = LocalContext.current.resources
+    return remember(down, downLeft, downRight, left, right, up, upLeft, upRight) {
+        FoxWalkSprites(
+            down = ImageBitmap.imageResource(resources, down),
+            downLeft = ImageBitmap.imageResource(resources, downLeft),
+            downRight = ImageBitmap.imageResource(resources, downRight),
+            left = ImageBitmap.imageResource(resources, left),
+            right = ImageBitmap.imageResource(resources, right),
+            up = ImageBitmap.imageResource(resources, up),
+            upLeft = ImageBitmap.imageResource(resources, upLeft),
+            upRight = ImageBitmap.imageResource(resources, upRight),
+        )
+    }
+}
+
+private data class ActiveRunPotion(
+    val id: String,
+    val icon: String,
+    val title: String,
+    val hudLabel: String,
+    val runEffect: String,
+)
+
+private val runPotionCatalog = listOf(
+    ActiveRunPotion(
+        id = "minor_healing_flask",
+        icon = "🧪",
+        title = "Minor Healing Flask",
+        hudLabel = "Heal",
+        runEffect = "Auto-heals once when HP drops low."
+    ),
+    ActiveRunPotion(
+        id = "swamp_walker_elixir",
+        icon = "🌿",
+        title = "Swamp Walker Elixir",
+        hudLabel = "Swamp",
+        runEffect = "Reduces swamp movement penalty and softens slows."
+    ),
+    ActiveRunPotion(
+        id = "thorn_guard_draught",
+        icon = "🌵",
+        title = "Thorn Guard Draught",
+        hudLabel = "Guard",
+        runEffect = "Reduces thorn and hazard damage."
+    ),
+    ActiveRunPotion(
+        id = "hunters_brew",
+        icon = "🏃",
+        title = "Hunter's Brew",
+        hudLabel = "Speed",
+        runEffect = "+10% movement speed for the run."
+    ),
+    ActiveRunPotion(
+        id = "focus_potion",
+        icon = "🔮",
+        title = "Focus Potion",
+        hudLabel = "Focus",
+        runEffect = "Shorter skill cooldowns for the run."
+    ),
+)
+
+private fun activeRunPotionsFrom(meta: RpgMetaState): List<ActiveRunPotion> {
+    val prepared = meta.brewedPotionIds.toSet()
+    return runPotionCatalog.filter { it.id in prepared }
+}
+
+private fun hasActivePotion(activePotions: List<ActiveRunPotion>, id: String): Boolean =
+    activePotions.any { it.id == id }
+
+private fun activePotionHudText(activePotions: List<ActiveRunPotion>, healingFlaskAvailable: Boolean): String? {
+    if (activePotions.isEmpty()) return null
+    return activePotions.joinToString(" • ") { potion ->
+        if (potion.id == "minor_healing_flask" && !healingFlaskAvailable) "${potion.hudLabel} used" else potion.hudLabel
+    }
+}
+
+private fun hasSkillEnchant(activeEnchantments: Set<String>, id: String): Boolean = id in activeEnchantments
+
+private fun activeEnchantHudText(activeEnchantments: Set<String>): String? {
+    if (activeEnchantments.isEmpty()) return null
+    val labels = listOfNotNull(
+        "spirit_skill_echo".takeIf { it in activeEnchantments }?.let { "Echo" },
+        "flame_rune_amplifier".takeIf { it in activeEnchantments }?.let { "Flame+" },
+        "frost_rune_binding".takeIf { it in activeEnchantments }?.let { "Frost+" },
+        "focus_channel".takeIf { it in activeEnchantments }?.let { "Focus+" },
+        "arcane_overload".takeIf { it in activeEnchantments }?.let { "Overload" },
+    )
+    return if (labels.isEmpty()) null else "Runes: ${labels.joinToString(" • ")}"
+}
+
+
+private fun druidPactHudText(id: String): String? = when (id) {
+    "pact_of_swarms" -> "Druid Pact: Swarms"
+    "pact_of_venom" -> "Druid Pact: Venom"
+    "hunter_mark" -> "Druid Pact: Hunter"
+    "wild_roots" -> "Druid Pact: Roots"
+    else -> null
+}
+
+private fun druidPactRunLabel(id: String): String? = when (id) {
+    "pact_of_swarms" -> "Swarms pact"
+    "pact_of_venom" -> "Venom pact"
+    "hunter_mark" -> "Hunter mark"
+    "wild_roots" -> "Wild roots"
+    else -> null
+}
+
+private fun druidPactSpawnMultiplier(id: String): Float = when (id) {
+    "pact_of_swarms" -> 1.22f
+    "pact_of_venom" -> 1.08f
+    "hunter_mark" -> 1.06f
+    "wild_roots" -> 0.92f
+    else -> 1f
+}
+
+private fun druidPactLootMultiplier(id: String): Float = when (id) {
+    "pact_of_swarms" -> 1.25f
+    "pact_of_venom" -> 1.35f
+    "hunter_mark" -> 1.18f
+    "wild_roots" -> 0.92f
+    else -> 1f
+}
+
+private fun druidPactHazardDamageMultiplier(id: String): Float = when (id) {
+    "pact_of_venom" -> 1.12f
+    "wild_roots" -> 0.88f
+    else -> 1f
+}
+
+private fun druidPactMoveSpeedMultiplier(id: String): Float = when (id) {
+    "wild_roots" -> 1.06f
+    else -> 1f
+}
+
+private fun druidPactDamageTakenMultiplier(id: String): Float = when (id) {
+    "hunter_mark" -> 1.10f
+    "wild_roots" -> 0.96f
+    else -> 1f
+}
+
+private data class TmxGroundMap(
+    val width: Int,
+    val height: Int,
+    val tileWidth: Float,
+    val tileHeight: Float,
+    val gids: IntArray,
+)
+
+private data class GroundTexture(
+    val bitmap: ImageBitmap,
+)
+
+
+private val foxSpriteFrameCache = mutableMapOf<String, List<IntRange>>()
+
+private fun detectFoxFrameRanges(image: ImageBitmap, expectedFrames: Int = 8): List<IntRange> {
+    val cacheKey = "${image.width}x${image.height}_${image.hashCode()}"
+    foxSpriteFrameCache[cacheKey]?.let { return it }
+
+    val pixelMap = image.toPixelMap()
+    val opaqueColumns = ArrayList<IntRange>()
+    var frameStart = -1
+
+    for (x in 0 until image.width) {
+        var hasVisiblePixel = false
+        for (y in 0 until image.height) {
+            if (pixelMap[x, y].alpha > 0.03f) {
+                hasVisiblePixel = true
+                break
+            }
+        }
+        if (hasVisiblePixel) {
+            if (frameStart == -1) frameStart = x
+        } else if (frameStart != -1) {
+            opaqueColumns += frameStart..(x - 1)
+            frameStart = -1
+        }
+    }
+    if (frameStart != -1) {
+        opaqueColumns += frameStart..(image.width - 1)
+    }
+
+    val result = if (opaqueColumns.size in 2..expectedFrames) {
+        // Use the real visible sprite islands when the sheet contains fewer than 8 frames.
+        // The ice caster walk strips currently contain 7 frames, so equal-width slicing
+        // makes the source crop slide across the sheet instead of switching frames.
+        opaqueColumns.map { range ->
+            val paddedStart = (range.first - 4).coerceAtLeast(0)
+            val paddedEnd = (range.last + 4).coerceAtMost(image.width - 1)
+            paddedStart..paddedEnd
+        }
+    } else {
+        val fallbackFrameWidth = (image.width / expectedFrames).coerceAtLeast(1)
+        (0 until expectedFrames).map { index ->
+            val start = index * fallbackFrameWidth
+            val end = if (index == expectedFrames - 1) image.width - 1 else ((index + 1) * fallbackFrameWidth - 1)
+            start..end
+        }
+    }
+
+    foxSpriteFrameCache[cacheKey] = result
+    return result
+}
+
+private data class Vec2(val x: Float, val y: Float) {
+    operator fun plus(other: Vec2): Vec2 = Vec2(x + other.x, y + other.y)
+    operator fun minus(other: Vec2): Vec2 = Vec2(x - other.x, y - other.y)
+    operator fun times(scale: Float): Vec2 = Vec2(x * scale, y * scale)
+    fun length(): Float = sqrt(x * x + y * y)
+    fun normalized(): Vec2 {
+        val len = length()
+        return if (len < 0.0001f) Zero else Vec2(x / len, y / len)
+    }
+
+    companion object {
+        val Zero: Vec2 = Vec2(0f, 0f)
+    }
+}
+
+private fun distanceToSegment(point: Vec2, start: Vec2, end: Vec2): Float {
+    val segment = end - start
+    val lengthSquared = segment.x * segment.x + segment.y * segment.y
+    if (lengthSquared < 0.0001f) return (point - start).length()
+    val relative = point - start
+    val projection = ((relative.x * segment.x + relative.y * segment.y) / lengthSquared).coerceIn(0f, 1f)
+    val closest = start + segment * projection
+    return (point - closest).length()
+}
+
+private data class HeroStats(
+    val maxHp: Float,
+    val damage: Float,
+    val moveSpeed: Float,
+    val attackInterval: Float,
+    val critChance: Float,
+    val regenPerSecond: Float,
+    val cooldownFactor: Float,
+    val defense: Float,
+    val bondName: String,
+    val bondScore: Int,
+    val bondTagline: String,
+    val sanctuaryHealMultiplier: Float,
+    val swampMoveFactor: Float,
+    val thornMoveFactor: Float,
+    val thornDamageMultiplier: Float,
+    val hazardDamageMultiplier: Float,
+    val enemyChallengeSpeedMultiplier: Float,
+)
+
+private data class SpiritKit(
+    val title: String,
+    val emoji: String,
+    val blurb: String,
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    val bulletColor: Color,
+    val activeLabel: String,
+)
+
+private enum class BiomeType { BALANCED, DESERT, NIGHTMARE, SWAMP, HOLLOW, DEAD_LAKE }
+
+
+private data class BiomeTheme(
+    val type: BiomeType,
+    val title: String,
+    val subtitle: String,
+    val skyTop: Color,
+    val skyBottom: Color,
+    val groundA: Color,
+    val groundB: Color,
+    val accent: Color,
+    val haze: Color,
+    val heroMoveFactor: Float,
+    val enemyHpFactor: Float,
+    val enemySpeedFactor: Float,
+    val hazardDamageFactor: Float,
+    val shrineHealFactor: Float,
+    val description: String,
+    val mutators: List<String>,
+)
+
+private enum class ObstacleKind { CRYPT, RUINS, STAKE, DEAD_TREE_LANTERN, DEATH_STATUE, ANGEL_STATUE, DEAD_LAKE_1, DEAD_LAKE_2, DEAD_LAKE_3 }
+
+private enum class TerrainKind { SWAMP, THORNS }
+
+private data class CollisionMask(
+    val width: Int,
+    val height: Int,
+    val solid: BooleanArray,
+) {
+    fun containsPixel(x: Int, y: Int): Boolean {
+        if (x !in 0 until width || y !in 0 until height) return false
+        return solid[y * width + x]
+    }
+}
+
+private data class ObstacleSprite(
+    val bitmap: ImageBitmap,
+    val pixelWidth: Int,
+    val pixelHeight: Int,
+    val mask: CollisionMask,
+)
+
+private data class TerrainSprite(
+    val bitmap: ImageBitmap,
+    val pixelWidth: Int,
+    val pixelHeight: Int,
+    val mask: CollisionMask,
+)
+
+private data class ObstacleRect(
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val kind: ObstacleKind = ObstacleKind.STAKE,
+)
+
+private data class TerrainZone(
+    val center: Vec2,
+    val radius: Float,
+    val kind: TerrainKind,
+    val rotationSeed: Float,
+)
+
+private data class HazardZone(
+    val center: Vec2,
+    val radius: Float,
+    val damagePerSecond: Float,
+)
+
+private data class SanctuarySprite(
+    val bitmap: ImageBitmap,
+    val pixelWidth: Int,
+    val pixelHeight: Int,
+)
+
+private data class ShrineZone(
+    val center: Vec2,
+    val radius: Float,
+    val spriteIndex: Int = 0,
+)
+
+private data class DecorSprite(
+    val assetName: String,
+    val bitmap: ImageBitmap,
+    val pixelWidth: Int,
+    val pixelHeight: Int,
+    val baseWorldHeight: Float,
+)
+
+private data class DecorPlacement(
+    val anchor: Vec2,
+    val spriteIndex: Int,
+    val worldWidth: Float,
+    val worldHeight: Float,
+    val alpha: Float,
+    val shadowAlpha: Float,
+)
+
+private enum class EnemyKind { SCOUT, CASTER, TANK, ELITE, CHAMPION, BOSS }
+
+private enum class BossId { BANSHI, GRAVE_WARDEN, SWAMP_MATRIARCH, RAT_LORD, RUNE_LICH, MOONFANG_HUNTER }
+
+private enum class MageRune { FLAME, FROST }
+
+private data class Enemy(
+    var position: Vec2,
+    var hp: Float,
+    var maxHp: Float,
+    val radius: Float,
+    val speed: Float,
+    val color: Color,
+    val kind: EnemyKind,
+    val legacyHero: FallenHeroSnapshot? = null,
+    var hitFlash: Float = 0f,
+    var attackCooldown: Float = 0f,
+    var dashCooldown: Float = 0f,
+    var dashWarmup: Float = 0f,
+    var dashTime: Float = 0f,
+    var dashDir: Vec2 = Vec2.Zero,
+    var facing: Vec2 = Vec2(0f, 1f),
+    // Visual direction is intentionally separated from the raw movement vector.
+    // Surrounding and local separation may adjust movement every frame; using that
+    // vector directly makes the sprite rapidly switch between adjacent directions.
+    var visualDirection: FoxWalkDirection = foxDirectionFrom(facing),
+    var visualDirectionCandidate: FoxWalkDirection = visualDirection,
+    var visualDirectionCandidateTimer: Float = 0f,
+    val bossId: BossId? = null,
+    var skillACooldown: Float = 0f,
+    var skillBCooldown: Float = 0f,
+    var skillCCooldown: Float = 0f,
+    var skillDCooldown: Float = 0f,
+    var slowTimer: Float = 0f,
+    var stunTimer: Float = 0f,
+    var bleedTimer: Float = 0f,
+    var bleedDamagePerSecond: Float = 0f,
+    var temporaryResistanceZeroTimer: Float = 0f,
+    val baseDamageResistance: Float = 0f,
+    var moveSpeedBuffTimer: Float = 0f,
+    var contactRootCooldown: Float = 0f,
+    var bossCastCounterA: Int = 0,
+    var basicAttackCounter: Int = 0,
+    var summonOwnerBossId: BossId? = null,
+    var specialScoutActive: Boolean = false,
+    var specialScoutTimer: Float = 0f,
+    var banshiSoulWailCastTimer: Float = 0f,
+    var banshiSoulWailShotsRemaining: Int = 0,
+    var banshiSoulWailShotTimer: Float = 0f,
+    var banshiChaseTimer: Float = 0f,
+    var banshiChokeTimer: Float = 0f,
+    var graveSlamWavesRemaining: Int = 0,
+    var graveSlamWaveTimer: Float = 0f,
+    var graveCasterEnhanced: Boolean = false,
+    // Hotfix 29: stable tactical role used by the surrounding AI.
+    // 0 = direct pressure, 1 = left flank, 2 = right flank, 3 = interception.
+    var surroundRole: Int = 0,
+    var surroundOffsetScale: Float = 1f,
+    var testLabMechanicUnit: Boolean = false,
+)
+
+private data class Projectile(
+    var position: Vec2,
+    var velocity: Vec2,
+    var damage: Float,
+    val radius: Float,
+    val color: Color,
+    var life: Float,
+    val slowDuration: Float = 0f,
+    val isBasicAttack: Boolean = false,
+    var bouncesRemaining: Int = 0,
+    val hitEnemyTokens: MutableSet<Int> = mutableSetOf(),
+)
+
+private data class BossArcWave(
+    val origin: Vec2,
+    val direction: Vec2,
+    var radius: Float,
+    val speed: Float,
+    val maxRadius: Float,
+    val thickness: Float,
+    val damage: Float,
+    val color: Color,
+    val sourceBossId: BossId,
+    var hitPlayer: Boolean = false,
+)
+
+private data class BossHomingChain(
+    var position: Vec2,
+    val sourceBossId: BossId,
+    var life: Float,
+    var hitPlayer: Boolean = false,
+)
+
+private data class BossGroundWave(
+    var position: Vec2,
+    val direction: Vec2,
+    val sourceBossId: BossId,
+    val speed: Float,
+    val halfWidth: Float,
+    val damage: Float,
+    var life: Float,
+    var hitPlayer: Boolean = false,
+)
+
+private data class EnemySkillShot(
+    var position: Vec2,
+    var velocity: Vec2,
+    val damage: Float,
+    val radius: Float,
+    val color: Color,
+    var life: Float,
+    val slowDuration: Float = 1.8f,
+    val sourceBossId: BossId? = null,
+    val poisonPercentPerSecond: Float = 0f,
+    val poisonDuration: Float = 0f,
+    val criticalHit: Boolean = false,
+    val homing: Boolean = false,
+    val homingSpeed: Float = 0f,
+    var activationDelay: Float = 0f,
+)
+
+private data class Pickup(
+    var position: Vec2,
+    val xp: Int,
+    val resources: ResourceBundle = ResourceBundle(),
+)
+
+private data class Particle(
+    var position: Vec2,
+    var velocity: Vec2,
+    val color: Color,
+    val size: Float,
+    var life: Float,
+    val maxLife: Float,
+)
+
+private data class FloatingDamageNumber(
+    var position: Vec2,
+    var velocity: Vec2,
+    val text: String,
+    val color: Color,
+    val isBossHit: Boolean,
+    var life: Float,
+    val maxLife: Float,
+)
+
+private data class SkillAreaEffect(
+    val center: Vec2,
+    val maxRadius: Float,
+    var life: Float,
+    val maxLife: Float,
+    val color: Color,
+    val slowDurationOnTouch: Float = 0f,
+    val damagePerSecond: Float = 0f,
+    val stunDurationOnTouch: Float = 0f,
+    val sourceBossId: BossId? = null,
+    val persistentUntilBossDeath: Boolean = false,
+    var triggered: Boolean = false,
+)
+
+private data class BossAoeTelegraph(
+    val center: Vec2,
+    val radius: Float,
+    var delay: Float,
+    val maxDelay: Float,
+    val damage: Float,
+    val color: Color = Color(0xFFF43F5E),
+    val lingeringLife: Float = 0f,
+    val lingeringSlowDuration: Float = 0f,
+    val lingeringDamagePerSecond: Float = 0f,
+    val lingeringStunDuration: Float = 0f,
+    val sourceBossId: BossId? = null,
+    val stunDurationOnHit: Float = 0f,
+    val poisonPercentPerSecond: Float = 0f,
+    val poisonDuration: Float = 0f,
+    val criticalHit: Boolean = false,
+    val applyHuntersMark: Boolean = false,
+    val championCanHitSwampMatriarch: Boolean = false,
+    val persistentUntilBossDeath: Boolean = false,
+    val summonEliteCountOnHit: Int = 0,
+)
+
+private data class BossLineTelegraph(
+    var origin: Vec2,
+    var direction: Vec2,
+    val length: Float,
+    val halfWidth: Float,
+    var trackingTime: Float,
+    val maxTrackingTime: Float,
+    var lockedDelay: Float,
+    val maxLockedDelay: Float,
+    val damage: Float,
+    val sourceBossId: BossId,
+    val color: Color,
+    val bleedPercentPerSecond: Float = 0f,
+    val bleedDuration: Float = 0f,
+    val slowDuration: Float = 0f,
+    val destroysSoul: Boolean = false,
+    val bossDamagePercentOnSoul: Float = 0f,
+    val bossStunOnSoul: Float = 0f,
+)
+
+
+private enum class PlayerCastEffectType {
+    RIFT,
+    FIREBALL,
+    PUSH,
+}
+
+private data class PlayerCastEffect(
+    val type: PlayerCastEffectType,
+    val center: Vec2,
+    val direction: Vec2 = Vec2.Zero,
+    val target: Vec2? = null,
+    val radius: Float = 0f,
+    var life: Float,
+    val maxLife: Float,
+)
+
+private data class RunSummary(
+    val bestTimeSeconds: Int,
+    val kills: Int,
+    val crystals: Int,
+    val wave: Int,
+    val resources: ResourceBundle,
+    val ratLordDefeated: Boolean = false,
+    val moonfangHunterDefeated: Boolean = false,
+    val label: String,
+    val defeatedEchoId: String? = null,
+)
+
+private enum class UpgradeKind {
+    BLADE_PATH,
+    FIREBALL_PATH,
+    RIFT_PATH,
+    PULSE_PATH,
+    GUARDIAN_PATH,
+    BOSS_HUNTER_PATH,
+    SPIRIT_BOND_PATH,
+    FOX_AFTERIMAGE,
+    FOX_DOUBLE_DASH,
+    DRAGON_BURN,
+    DRAGON_SIDE_WAVE,
+    WUKONG_DOUBLE_STRIKE,
+    WUKONG_SPIN
+}
+
+private data class UpgradeOption(
+    val kind: UpgradeKind,
+    val pathName: String,
+    val level: Int,
+    val title: String,
+    val description: String,
+) {
+    val displayTitle: String
+        get() = "$pathName • Lv.$level"
+}
+
+private fun maxUpgradeLevel(kind: UpgradeKind): Int = when (kind) {
+    UpgradeKind.BLADE_PATH -> 6
+    UpgradeKind.FIREBALL_PATH -> 6
+    UpgradeKind.RIFT_PATH -> 6
+    UpgradeKind.PULSE_PATH -> 5
+    UpgradeKind.GUARDIAN_PATH -> 5
+    UpgradeKind.BOSS_HUNTER_PATH -> 4
+    UpgradeKind.SPIRIT_BOND_PATH -> 4
+    else -> 1
+}
+
+private fun upgradeOption(kind: UpgradeKind, currentLevel: Int): UpgradeOption? {
+    val nextLevel = currentLevel + 1
+    if (nextLevel > maxUpgradeLevel(kind)) return null
+    return when (kind) {
+        UpgradeKind.BLADE_PATH -> when (nextLevel) {
+            2 -> UpgradeOption(kind, "Moonblade Discipline", nextLevel, "Sharpened Edge", "Basic shots deal +16% damage.")
+            3 -> UpgradeOption(kind, "Moonblade Discipline", nextLevel, "Ricochet Edge", "Basic shots bounce to 1 nearby enemy at reduced damage.")
+            4 -> UpgradeOption(kind, "Moonblade Discipline", nextLevel, "Hunter's Focus", "Critical chance +7%.")
+            5 -> UpgradeOption(kind, "Moonblade Discipline", nextLevel, "Chain Moonlight", "Basic shots can bounce through 2 nearby enemies.")
+            6 -> UpgradeOption(kind, "Moonblade Discipline", nextLevel, "Lunar Execution", "Critical chance +8% and attack speed +10%.")
+            else -> null
+        }
+        UpgradeKind.FIREBALL_PATH -> when (nextLevel) {
+            2 -> UpgradeOption(kind, "Flame Sigil", nextLevel, "Quick Cast", "Fireball cooldown reduced.")
+            3 -> UpgradeOption(kind, "Flame Sigil", nextLevel, "Burning Core", "Fireball damage +25%.")
+            4 -> UpgradeOption(kind, "Flame Sigil", nextLevel, "Wide Explosion", "Fireball explosion radius +22%.")
+            5 -> UpgradeOption(kind, "Flame Sigil", nextLevel, "Twin Fireball", "Fireball creates a second blast beside the target.")
+            6 -> UpgradeOption(kind, "Flame Sigil", nextLevel, "Infernal Brand", "Fireball damage +30% and cooldown reduced again.")
+            else -> null
+        }
+        UpgradeKind.RIFT_PATH -> when (nextLevel) {
+            2 -> UpgradeOption(kind, "Rift Arts", nextLevel, "Rift Slash", "Rift damages every enemy crossed for 120% damage.")
+            3 -> UpgradeOption(kind, "Rift Arts", nextLevel, "Long Step", "Rift distance +18%.")
+            4 -> UpgradeOption(kind, "Rift Arts", nextLevel, "Rift Cut", "Rift damage +45%.")
+            5 -> UpgradeOption(kind, "Rift Arts", nextLevel, "Phase Guard", "Rift grants short damage resistance.")
+            6 -> UpgradeOption(kind, "Rift Arts", nextLevel, "Echo Rift", "Dash damage increases again and cooldown reduced.")
+            else -> null
+        }
+        UpgradeKind.PULSE_PATH -> when (nextLevel) {
+            2 -> UpgradeOption(kind, "Force Pulse", nextLevel, "Wider Circle", "Push radius +18%.")
+            3 -> UpgradeOption(kind, "Force Pulse", nextLevel, "Crushing Wave", "Push now damages nearby enemies.")
+            4 -> UpgradeOption(kind, "Force Pulse", nextLevel, "Rapid Pulse", "Push cooldown reduced.")
+            5 -> UpgradeOption(kind, "Force Pulse", nextLevel, "Boss Interrupt", "Push deals more damage and strongly disrupts close enemies.")
+            else -> null
+        }
+        UpgradeKind.GUARDIAN_PATH -> when (nextLevel) {
+            1 -> UpgradeOption(kind, "Guardian Ward", nextLevel, "Vital Shell", "+24 max HP and instant heal.")
+            2 -> UpgradeOption(kind, "Guardian Ward", nextLevel, "Iron Skin", "Incoming damage reduced by 8%.")
+            3 -> UpgradeOption(kind, "Guardian Ward", nextLevel, "Recovery Rune", "Regeneration increased.")
+            4 -> UpgradeOption(kind, "Guardian Ward", nextLevel, "Second Ward", "+28 max HP and more damage resistance.")
+            5 -> UpgradeOption(kind, "Guardian Ward", nextLevel, "Last Bastion", "Incoming damage reduced again and HP restored.")
+            else -> null
+        }
+        UpgradeKind.BOSS_HUNTER_PATH -> when (nextLevel) {
+            1 -> UpgradeOption(kind, "Boss Hunter Oath", nextLevel, "Marked Prey", "+18% damage against bosses.")
+            2 -> UpgradeOption(kind, "Boss Hunter Oath", nextLevel, "Breaker Sign", "Boss damage +20% more.")
+            3 -> UpgradeOption(kind, "Boss Hunter Oath", nextLevel, "Execution Mark", "Boss damage +25% more.")
+            4 -> UpgradeOption(kind, "Boss Hunter Oath", nextLevel, "Monster Slayer", "Huge boss damage boost.")
+            else -> null
+        }
+        UpgradeKind.SPIRIT_BOND_PATH -> when (nextLevel) {
+            1 -> UpgradeOption(kind, "Spirit Bond", nextLevel, "Shared Tempo", "Damage and attack speed slightly increase.")
+            2 -> UpgradeOption(kind, "Spirit Bond", nextLevel, "Hydration Guard", "Gain max HP and damage resistance.")
+            3 -> UpgradeOption(kind, "Spirit Bond", nextLevel, "Spirit Echo", "Damage, crit, and movement improve.")
+            4 -> UpgradeOption(kind, "Spirit Bond", nextLevel, "Nine-Tail Resonance", "Strong all-round combat boost.")
+            else -> null
+        }
+        UpgradeKind.FOX_AFTERIMAGE -> UpgradeOption(kind, "Fox Spirit Art", 1, "Afterimage Slash", "Rift leaves a damaging echo.")
+        UpgradeKind.FOX_DOUBLE_DASH -> UpgradeOption(kind, "Fox Spirit Art", 1, "Phase Echo", "Rift travels farther and hits harder.")
+        UpgradeKind.DRAGON_BURN -> UpgradeOption(kind, "Dragon Spirit Art", 1, "Scorch Core", "Spirit shots add burn damage.")
+        UpgradeKind.DRAGON_SIDE_WAVE -> UpgradeOption(kind, "Dragon Spirit Art", 1, "Dragon Pulse", "Unlocks side-wave pressure.")
+        UpgradeKind.WUKONG_DOUBLE_STRIKE -> UpgradeOption(kind, "Wukong Spirit Art", 1, "Monkey Fury", "Staff strike hits twice.")
+        UpgradeKind.WUKONG_SPIN -> UpgradeOption(kind, "Wukong Spirit Art", 1, "Cyclone Staff", "Gain rotating close-range hits.")
+    }
+}
+
+private fun buildUpgradeChoices(
+    spirit: SpiritType,
+    random: Random,
+    bladeLevel: Int,
+    fireballLevel: Int,
+    riftLevel: Int,
+    pulseLevel: Int,
+    guardianLevel: Int,
+    bossHunterLevel: Int,
+    spiritBondLevel: Int,
+    foxAfterimage: Boolean,
+    foxDoubleDash: Boolean,
+    dragonBurn: Boolean,
+    dragonSideWave: Boolean,
+    wukongDoubleStrike: Boolean,
+    wukongSpin: Boolean,
+): List<UpgradeOption> {
+    val pool = mutableListOf<UpgradeOption>()
+    listOf(
+        UpgradeKind.BLADE_PATH to bladeLevel,
+        UpgradeKind.FIREBALL_PATH to fireballLevel,
+        UpgradeKind.RIFT_PATH to riftLevel,
+        UpgradeKind.PULSE_PATH to pulseLevel,
+        UpgradeKind.GUARDIAN_PATH to guardianLevel,
+        UpgradeKind.BOSS_HUNTER_PATH to bossHunterLevel,
+        UpgradeKind.SPIRIT_BOND_PATH to spiritBondLevel,
+    ).forEach { (kind, level) -> upgradeOption(kind, level)?.let { pool += it } }
+
+    when (spirit) {
+        SpiritType.FOX -> {
+            if (!foxAfterimage) upgradeOption(UpgradeKind.FOX_AFTERIMAGE, 0)?.let { pool += it }
+            if (!foxDoubleDash) upgradeOption(UpgradeKind.FOX_DOUBLE_DASH, 0)?.let { pool += it }
+        }
+        SpiritType.DRAGON -> {
+            if (!dragonBurn) upgradeOption(UpgradeKind.DRAGON_BURN, 0)?.let { pool += it }
+            if (!dragonSideWave) upgradeOption(UpgradeKind.DRAGON_SIDE_WAVE, 0)?.let { pool += it }
+        }
+        SpiritType.WUKONG -> {
+            if (!wukongDoubleStrike) upgradeOption(UpgradeKind.WUKONG_DOUBLE_STRIKE, 0)?.let { pool += it }
+            if (!wukongSpin) upgradeOption(UpgradeKind.WUKONG_SPIN, 0)?.let { pool += it }
+        }
+    }
+
+    return pool.shuffled(random).take(3)
+}
+
+@Composable
+private fun RunBackgroundMusic() {
+    val context = LocalContext.current.applicationContext
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val player = remember(context) {
+        MediaPlayer.create(context, R.raw.rpg_run_theme)?.apply {
+            isLooping = true
+            setVolume(0.45f, 0.45f)
+        }
+    }
+
+    DisposableEffect(player, lifecycleOwner) {
+        fun startPlayback() {
+            player ?: return
+            runCatching {
+                if (!player.isPlaying) player.start()
+            }
+        }
+
+        fun pausePlayback() {
+            player ?: return
+            runCatching {
+                if (player.isPlaying) player.pause()
+            }
+        }
+
+        startPlayback()
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> startPlayback()
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> pausePlayback()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { player?.stop() }
+            runCatching { player?.release() }
+        }
+    }
+}
+
+@Composable
+fun SpiritSurvivorScreen(
+    engineResult: EngineResult,
+    meta: RpgMetaState,
+    onSelectSpirit: (SpiritType) -> Unit,
+    onSaveRun: (bestTimeSeconds: Int, kills: Int, crystals: Int, highestWave: Int, resources: ResourceBundle, ratLordDefeated: Boolean, moonfangHunterDefeated: Boolean, consumedPotionIds: List<String>, defeatedEchoId: String?) -> Unit,
+    onRunActiveChange: (Boolean) -> Unit = {},
+    startInRun: Boolean = false,
+    selectedMap: RpgMapSelection = RpgMapSelection.AUTO,
+    riftPactId: String = "druid_guidance",
+    testLabMode: Boolean = false,
+) {
+    val heroStats: HeroStats = remember(engineResult) { mapHeroStats(engineResult) }
+    var seed by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var inRun by remember { mutableStateOf(startInRun) }
+    var lastSummary by remember { mutableStateOf<String?>(null) }
+    var lastSavedRunKey by remember { mutableStateOf<String?>(null) }
+
+    // Tribe MVP: experimental equipment system.
+    // For now equipment affects only damage dealt to bosses.
+    var tribeForgeBuilt by remember { mutableStateOf(false) }
+    var bossHunterCharmEquipped by remember { mutableStateOf(false) }
+    var localTribeCrystalsSpent by remember { mutableIntStateOf(0) }
+    val tribeForgeCost = 120
+    val availableTribeCrystals = (meta.crystals - localTribeCrystalsSpent).coerceAtLeast(0)
+    val craftedForgeItemSet = remember(meta.craftedForgeItemIds) { meta.craftedForgeItemIds.toSet() }
+    val craftedBossHunterCharmActive = "boss_hunter_charm" in craftedForgeItemSet
+    val bossEquipmentDamageMultiplier = if (bossHunterCharmEquipped || craftedBossHunterCharmActive) 1.25f else 1f
+    val activeRunPotions = remember(seed, meta.brewedPotionIds) { activeRunPotionsFrom(meta) }
+    val consumedPotionIds = remember(seed, activeRunPotions) { activeRunPotions.map { it.id } }
+
+    val theme: BiomeTheme = remember(engineResult, seed, selectedMap) { chooseBiome(engineResult, seed, selectedMap) }
+    val mapBackground: ImageBitmap = ImageBitmap.imageResource(id = rpgRunBackgroundRes(selectedMap))
+
+    LaunchedEffect(inRun) {
+        onRunActiveChange(inRun)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onRunActiveChange(false) }
+    }
+
+    if (inRun) {
+        RunBackgroundMusic()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050A12))
+    ) {
+        if (!inRun) {
+            SpiritLobby(
+                engineResult = engineResult,
+                meta = meta,
+                heroStats = heroStats,
+                theme = theme,
+                onSelectSpirit = onSelectSpirit,
+                tribeForgeBuilt = tribeForgeBuilt,
+                bossHunterCharmEquipped = bossHunterCharmEquipped,
+                availableTribeCrystals = availableTribeCrystals,
+                tribeForgeCost = tribeForgeCost,
+                bossEquipmentDamageMultiplier = bossEquipmentDamageMultiplier,
+                onBuildForge = {
+                    if (!tribeForgeBuilt && availableTribeCrystals >= tribeForgeCost) {
+                        localTribeCrystalsSpent += tribeForgeCost
+                        tribeForgeBuilt = true
+                        bossHunterCharmEquipped = true
+                        lastSummary = "Tribe Forge built • Boss Hunter Charm equipped"
+                    } else if (!tribeForgeBuilt) {
+                        lastSummary = "Need ${tribeForgeCost - availableTribeCrystals} more crystals for Tribe Forge"
+                    }
+                },
+                onToggleBossHunterCharm = {
+                    if (tribeForgeBuilt) {
+                        bossHunterCharmEquipped = !bossHunterCharmEquipped
+                        lastSummary = if (bossHunterCharmEquipped) "Boss Hunter Charm equipped" else "Boss Hunter Charm unequipped"
+                    }
+                },
+                onStart = {
+                    lastSummary = null
+                    seed = System.currentTimeMillis()
+                    inRun = true
+                },
+                onReroll = { seed = System.currentTimeMillis() },
+            )
+        } else {
+            SpiritRunView(
+                spirit = meta.selectedSpirit,
+                stats = heroStats,
+                theme = theme,
+                mapBackground = mapBackground,
+                seed = seed,
+                bossDamageMultiplier = bossEquipmentDamageMultiplier,
+                runMaterialCapacity = when ((if (meta.storageBuilt) meta.storageLevel else 0).coerceIn(0, 7)) { 0 -> 25; 1 -> 100; 2 -> 250; 3 -> 500; 4 -> 1000; 5 -> 2000; 6 -> 4000; else -> 7500 },
+                activeCombatKit = meta.activeCombatKit,
+                activeRunPotions = activeRunPotions,
+                enchantedSkillIds = meta.enchantedSkillIds,
+                riftPactId = riftPactId,
+                hunterTrainingLevel = meta.hunterTrainingLevel,
+                hunterScoutBuffActive = meta.hunterScoutBuffActive,
+                craftedForgeItemIds = meta.craftedForgeItemIds,
+                testLabMode = testLabMode,
+                onExit = { summary: RunSummary ->
+                    val runKey = "${summary.bestTimeSeconds}:${summary.kills}:${summary.wave}:${summary.resources.summary()}:${summary.ratLordDefeated}:${summary.moonfangHunterDefeated}"
+                    if (lastSavedRunKey != runKey) {
+                        onSaveRun(summary.bestTimeSeconds, summary.kills, summary.crystals, summary.wave, summary.resources, summary.ratLordDefeated, summary.moonfangHunterDefeated, consumedPotionIds, summary.defeatedEchoId)
+                        lastSavedRunKey = runKey
+                    }
+                    if (startInRun) {
+                        // Runs opened from the Rift Gate return directly to the parent Tribe screen.
+                        // Do not reveal the legacy Spirit Survival lobby after a completed run.
+                        onRunActiveChange(false)
+                    } else {
+                        lastSummary = summary.label
+                        inRun = false
+                    }
+                },
+                onBackToLobby = {
+                    if (startInRun) onRunActiveChange(false) else inRun = false
+                }
+            )
+        }
+        if (!inRun) {
+            lastSummary?.let { message: String ->
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp),
+                    color = Color.Black.copy(alpha = 0.30f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = message,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = Color.White.copy(alpha = 0.86f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpiritLobby(
+    engineResult: EngineResult,
+    meta: RpgMetaState,
+    heroStats: HeroStats,
+    theme: BiomeTheme,
+    onSelectSpirit: (SpiritType) -> Unit,
+    tribeForgeBuilt: Boolean,
+    bossHunterCharmEquipped: Boolean,
+    availableTribeCrystals: Int,
+    tribeForgeCost: Int,
+    bossEquipmentDamageMultiplier: Float,
+    onBuildForge: () -> Unit,
+    onToggleBossHunterCharm: () -> Unit,
+    onStart: () -> Unit,
+    onReroll: () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    val spirit: SpiritType = meta.selectedSpirit
+    val kit: SpiritKit = spirit.kit()
+    val readiness = ((engineResult.scores.activityScore + engineResult.scores.hydrationScore + engineResult.scores.nutritionScore + engineResult.scores.sleepScore) / 4)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .verticalScroll(scroll)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(34.dp),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, kit.primaryColor.copy(alpha = 0.34f)),
+            shadowElevation = 18.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                kit.primaryColor.copy(alpha = 0.24f),
+                                Color(0xFF111A2D).copy(alpha = 0.98f),
+                                Color(0xFF070A14).copy(alpha = 0.98f)
+                            )
+                        )
+                    )
+                    .padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Spirit Survival", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                "One-hand rift run powered by today's real activity loop.",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = kit.primaryColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, kit.primaryColor.copy(alpha = 0.36f))
+                        ) {
+                            Text(
+                                text = "READY $readiness%",
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
+
+                    SpiritHeroConsole(kit = kit, meta = meta, heroStats = heroStats, theme = theme)
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        HudPill("Best ${meta.bestTimeSeconds}s")
+                        HudPill("Wave ${meta.highestWave}")
+                        HudPill("Runs ${meta.totalRuns}")
+                    }
+                }
+            }
+        }
+
+        SpiritSelectorCard(
+            selectedSpirit = spirit,
+            onSelectSpirit = onSelectSpirit
+        )
+
+        BiomeIntelCard(
+            theme = theme,
+            onReroll = onReroll
+        )
+
+        TribeMvpCard(
+            accent = kit.primaryColor,
+            forgeBuilt = tribeForgeBuilt,
+            bossHunterCharmEquipped = bossHunterCharmEquipped,
+            availableCrystals = availableTribeCrystals,
+            forgeCost = tribeForgeCost,
+            bossDamageMultiplier = bossEquipmentDamageMultiplier,
+            onBuildForge = onBuildForge,
+            onToggleBossHunterCharm = onToggleBossHunterCharm
+        )
+
+        CombatMatrixCard(
+            engineResult = engineResult,
+            heroStats = heroStats,
+            accent = kit.primaryColor
+        )
+
+        RiftButton(
+            text = "Start Rift Run",
+            modifier = Modifier.fillMaxWidth(),
+            accent = kit.primaryColor,
+            onClick = onStart
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+
+@Composable
+private fun TribeMvpCard(
+    accent: Color,
+    forgeBuilt: Boolean,
+    bossHunterCharmEquipped: Boolean,
+    availableCrystals: Int,
+    forgeCost: Int,
+    bossDamageMultiplier: Float,
+    onBuildForge: () -> Unit,
+    onToggleBossHunterCharm: () -> Unit,
+) {
+    val bonusPercent = ((bossDamageMultiplier - 1f) * 100f).toInt().coerceAtLeast(0)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = Color.Black.copy(alpha = 0.28f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tribe Forge • MVP", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        "Experimental equipment. For now it affects only boss damage.",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                HudPill("Crystals $availableCrystals")
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = accent.copy(alpha = if (forgeBuilt) 0.16f else 0.10f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Boss Hunter Charm", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            if (forgeBuilt) "+$bonusPercent% damage only against bosses" else "Build Tribe Forge to unlock boss-only equipment",
+                            color = Color.White.copy(alpha = 0.62f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.clickable(
+                            enabled = forgeBuilt || availableCrystals >= forgeCost,
+                            onClick = if (forgeBuilt) onToggleBossHunterCharm else onBuildForge
+                        ),
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (forgeBuilt && bossHunterCharmEquipped) accent.copy(alpha = 0.50f) else Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                    ) {
+                        Text(
+                            text = when {
+                                forgeBuilt && bossHunterCharmEquipped -> "Equipped"
+                                forgeBuilt -> "Equip"
+                                else -> "Build $forgeCost"
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SpiritHeroConsole(
+    kit: SpiritKit,
+    meta: RpgMetaState,
+    heroStats: HeroStats,
+    theme: BiomeTheme,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = Color.Black.copy(alpha = 0.20f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(92.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                kit.primaryColor.copy(alpha = 0.42f),
+                                kit.secondaryColor.copy(alpha = 0.16f),
+                                Color.Transparent
+                            )
+                        ),
+                        RoundedCornerShape(28.dp)
+                    )
+                    .border(1.dp, kit.primaryColor.copy(alpha = 0.35f), RoundedCornerShape(28.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(kit.emoji, fontSize = 44.sp)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(kit.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                Text(theme.title, color = theme.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "${heroStats.bondName} • ${heroStats.bondScore}% bond",
+                    color = Color(0xFFE0F2FE),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniStatChip("HP", heroStats.maxHp.toInt().toString(), ArcaneColors.Food)
+                    MiniStatChip("DMG", heroStats.damage.toInt().toString(), kit.bulletColor)
+                    MiniStatChip("SPD", heroStats.moveSpeed.toInt().toString(), ArcaneColors.Mood)
+                }
+                Text(
+                    "Total kills ${meta.totalKills} • Crystals ${meta.crystals}",
+                    color = Color.White.copy(alpha = 0.60f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpiritSelectorCard(
+    selectedSpirit: SpiritType,
+    onSelectSpirit: (SpiritType) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.Transparent,
+        shape = RoundedCornerShape(30.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)),
+        shadowElevation = 10.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF1A2442).copy(alpha = 0.98f),
+                            Color(0xFF0D1324).copy(alpha = 0.98f)
+                        )
+                    )
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Choose Spirit", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            SpiritType.values().toList().forEach { candidate: SpiritType ->
+                val candidateKit: SpiritKit = candidate.kit()
+                SpiritChoiceRow(
+                    candidate = candidate,
+                    kit = candidateKit,
+                    selected = candidate == selectedSpirit,
+                    onClick = { onSelectSpirit(candidate) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpiritChoiceRow(
+    candidate: SpiritType,
+    kit: SpiritKit,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = shape,
+        color = if (selected) kit.primaryColor.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.18f),
+        border = BorderStroke(1.dp, if (selected) kit.primaryColor.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.08f))
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .background(kit.primaryColor.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                    .border(1.dp, kit.primaryColor.copy(alpha = 0.28f), RoundedCornerShape(18.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(kit.emoji, fontSize = 25.sp)
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(kit.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                Text(kit.blurb, color = Color.White.copy(alpha = 0.66f), fontSize = 12.sp, lineHeight = 16.sp)
+            }
+            Text(
+                text = if (selected) "ACTIVE" else "OPEN",
+                color = if (selected) kit.primaryColor else Color.White.copy(alpha = 0.38f),
+                fontWeight = FontWeight.Black,
+                fontSize = 10.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun BiomeIntelCard(
+    theme: BiomeTheme,
+    onReroll: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.Transparent,
+        shape = RoundedCornerShape(30.dp),
+        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.32f)),
+        shadowElevation = 10.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            theme.accent.copy(alpha = 0.16f),
+                            Color(0xFF111A2D).copy(alpha = 0.98f),
+                            Color(0xFF090E1C).copy(alpha = 0.98f)
+                        )
+                    )
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                    Text(theme.title, color = theme.accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text(theme.subtitle, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+                Surface(
+                    modifier = Modifier.clickable(onClick = onReroll),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Text(
+                        "Reroll",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
+            BiomePreview(theme = theme)
+            Text(theme.description, color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp, lineHeight = 18.sp)
+            theme.mutators.forEach { line: String ->
+                Text("• $line", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp, lineHeight = 18.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CombatMatrixCard(
+    engineResult: EngineResult,
+    heroStats: HeroStats,
+    accent: Color,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.Transparent,
+        shape = RoundedCornerShape(30.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)),
+        shadowElevation = 10.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .background(Brush.verticalGradient(listOf(Color(0xFF17203A), Color(0xFF0B1020))))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("Today → Combat Matrix", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text("Pet condition now directly changes combat feel", color = Color.White.copy(alpha = 0.58f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text("LIVE", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            }
+            StatRow("Mood → speed / crit", engineResult.scores.activityScore, ArcaneColors.Mood)
+            StatRow("Hydration → regen / defense", engineResult.scores.hydrationScore, ArcaneColors.Hydration)
+            StatRow("Food → HP / damage", engineResult.scores.nutritionScore, ArcaneColors.Food)
+            StatRow("Energy → attack speed / cooldown", engineResult.scores.sleepScore, ArcaneColors.Energy)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = accent.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.22f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Pet Bond: ${heroStats.bondName} (${heroStats.bondScore}%)",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        text = heroStats.bondTagline,
+                        color = Color.White.copy(alpha = 0.70f),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                    Text(
+                        text = "Enemy speed x${"%.2f".format(heroStats.enemyChallengeSpeedMultiplier)} • Sanctuary x${"%.2f".format(heroStats.sanctuaryHealMultiplier)} • Swamp ${"%.0f".format(heroStats.swampMoveFactor * 100f)}% speed",
+                        color = Color.White.copy(alpha = 0.76f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = Color.White.copy(alpha = 0.06f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+            ) {
+                Text(
+                    text = "HP ${heroStats.maxHp.toInt()}  •  DMG ${heroStats.damage.toInt()}  •  SPD ${heroStats.moveSpeed.toInt()}  •  CDR x${"%.2f".format(heroStats.cooldownFactor)}",
+                    modifier = Modifier.padding(14.dp),
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStatChip(label: String, value: String, accent: Color) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.26f))
+    ) {
+        Text(
+            text = "$label $value",
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black
+        )
+    }
+}
+
+@Composable
+private fun BiomePreview(theme: BiomeTheme) {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(180.dp)
+            .background(Color.Black.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+    ) {
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(theme.skyTop, theme.skyBottom)),
+            size = size,
+            cornerRadius = CornerRadius(40f, 40f)
+        )
+        val horizon = size.height * 0.62f
+        var x = -80f
+        while (x < size.width + 100f) {
+            val bandHeight = 28f + ((x / 60f).toInt() % 3) * 10f
+            drawRoundRect(
+                color = if (((x / 60f).toInt() % 2) == 0) theme.groundA else theme.groundB,
+                topLeft = Offset(x, horizon - bandHeight),
+                size = Size(76f, size.height - horizon + bandHeight),
+                cornerRadius = CornerRadius(18f, 18f)
+            )
+            x += 62f
+        }
+        repeat(5) { index ->
+            val cx = 50f + index * (size.width - 100f) / 4f
+            val h = 20f + (index % 3) * 18f
+            drawCircle(theme.haze.copy(alpha = 0.22f), radius = 16f + h, center = Offset(cx, horizon - h))
+            drawRoundRect(
+                color = theme.accent.copy(alpha = 0.28f),
+                topLeft = Offset(cx - 8f, horizon - h - 28f),
+                size = Size(16f, 32f + h),
+                cornerRadius = CornerRadius(12f, 12f)
+            )
+        }
+        drawCircle(theme.accent.copy(alpha = 0.18f), radius = 54f, center = Offset(size.width * 0.84f, size.height * 0.24f))
+        drawCircle(Color.White.copy(alpha = 0.10f), radius = 24f, center = Offset(size.width * 0.82f, size.height * 0.22f))
+    }
+}
+
+@Composable
+private fun StatRow(label: String, score: Int, accent: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+            Text("$score", color = accent, fontWeight = FontWeight.Black, fontSize = 12.sp)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth((score / 100f).coerceIn(0f, 1f))
+                    .height(10.dp)
+                    .background(accent, RoundedCornerShape(999.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpiritRunView(
+    spirit: SpiritType,
+    stats: HeroStats,
+    theme: BiomeTheme,
+    mapBackground: ImageBitmap,
+    seed: Long,
+    bossDamageMultiplier: Float,
+    runMaterialCapacity: Int,
+    activeCombatKit: CombatKit,
+    activeRunPotions: List<ActiveRunPotion>,
+    enchantedSkillIds: List<String>,
+    riftPactId: String,
+    hunterTrainingLevel: Int,
+    hunterScoutBuffActive: Boolean,
+    craftedForgeItemIds: List<String>,
+    testLabMode: Boolean,
+    onExit: (RunSummary) -> Unit,
+    onBackToLobby: () -> Unit,
+) {
+    val legacyContext = LocalContext.current
+    val legacyStore = remember { SurvivorLegacyStore(legacyContext) }
+    val previousHero = remember(seed) { legacyStore.load() }
+    var previousHeroSpawned by remember(seed) { mutableStateOf(false) }
+    val runLifecycle = LocalLifecycleOwner.current
+    var lifecycleActive by remember { mutableStateOf(runLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(runLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            lifecycleActive = event == Lifecycle.Event.ON_RESUME ||
+                (event != Lifecycle.Event.ON_PAUSE && event != Lifecycle.Event.ON_STOP && runLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        }
+        runLifecycle.lifecycle.addObserver(observer)
+        onDispose { runLifecycle.lifecycle.removeObserver(observer) }
+    }
+    val kit: SpiritKit = spirit.kit()
+    val isMageCaster = activeCombatKit == CombatKit.MAGE_CASTER
+    val hasHealingFlask = hasActivePotion(activeRunPotions, "minor_healing_flask")
+    val hasSwampWalkerElixir = hasActivePotion(activeRunPotions, "swamp_walker_elixir")
+    val hasThornGuardDraught = hasActivePotion(activeRunPotions, "thorn_guard_draught")
+    val hasHuntersBrew = hasActivePotion(activeRunPotions, "hunters_brew")
+    val hasFocusPotion = hasActivePotion(activeRunPotions, "focus_potion")
+    val activeSkillEnchantments = remember(enchantedSkillIds) { enchantedSkillIds.toSet() }
+    val hasSpiritSkillEcho = hasSkillEnchant(activeSkillEnchantments, "spirit_skill_echo")
+    val hasFlameRuneAmplifier = hasSkillEnchant(activeSkillEnchantments, "flame_rune_amplifier")
+    val hasFrostRuneBinding = hasSkillEnchant(activeSkillEnchantments, "frost_rune_binding")
+    val hasFocusChannel = hasSkillEnchant(activeSkillEnchantments, "focus_channel")
+    val hasArcaneOverload = hasSkillEnchant(activeSkillEnchantments, "arcane_overload")
+    val potionMoveSpeedMul = if (hasHuntersBrew) 1.10f else 1f
+    val potionHazardDamageMul = if (hasThornGuardDraught) 0.72f else 1f
+    val pactMoveSpeedMul = druidPactMoveSpeedMultiplier(riftPactId)
+    val pactHazardDamageMul = druidPactHazardDamageMultiplier(riftPactId)
+    val pactDamageTakenMul = druidPactDamageTakenMultiplier(riftPactId)
+    val pactSpawnPressureMul = druidPactSpawnMultiplier(riftPactId)
+    val pactLootChanceMul = druidPactLootMultiplier(riftPactId)
+    val hunterLevel = hunterTrainingLevel.coerceIn(0, 5)
+    val hunterScoutLootMul = if (hunterScoutBuffActive) 1.25f else 1f
+    val hunterLootChanceMul = (1f + hunterLevel * 0.08f) * hunterScoutLootMul
+    val hunterBossBonus = if (hunterLevel >= 3) 1 else 0
+    val hunterNatureBonus = if (hunterLevel >= 4) 1 else 0
+    val hunterRareBonus = if (hunterLevel >= 5) 1 else 0
+    val activeForgeItems = remember(craftedForgeItemIds) { craftedForgeItemIds.toSet() }
+    val forgeHeroDamageMultiplier = if ("iron_fang_ring" in activeForgeItems) 1.10f else 1f
+    val forgeIncomingDamageMultiplier = if ("guardian_plate" in activeForgeItems) 0.90f else 1f
+    val forgeChampionDamageMultiplier = if ("champion_mark" in activeForgeItems) 1.15f else 1f
+    val forgeWardenDamageMultiplier = if ("warden_breaker" in activeForgeItems) 1.20f else 1f
+    val enchantCooldownMul = if (hasFocusChannel) 0.92f else 1f
+    val effectiveCooldownFactor = stats.cooldownFactor * (if (hasFocusPotion) 0.86f else 1f) * enchantCooldownMul
+    val spiritSkillDamageMul = when {
+        hasSpiritSkillEcho && hasArcaneOverload -> 1.18f
+        hasSpiritSkillEcho -> 1.10f
+        else -> 1f
+    }
+    val flameRuneDamageMul = when {
+        hasFlameRuneAmplifier && hasArcaneOverload -> 1.22f
+        hasFlameRuneAmplifier -> 1.14f
+        else -> 1f
+    }
+    val frostRuneDamageMul = if (hasFrostRuneBinding) 1.08f else 1f
+    val frostRuneControlMul = if (hasFrostRuneBinding) 1.28f else 1f
+    val arcaneOverloadDamageMul = if (hasArcaneOverload) 1.12f else 1f
+    val skill1Title = if (isMageCaster) "Flame Rune" else "Rift"
+    val skill2Title = if (isMageCaster) "Frost Rune" else "Fireball"
+    val skill3Title = if (isMageCaster) "Cast Spell" else "Push"
+    val kitStatusText = if (isMageCaster) "Mage Caster kit active" else null
+    val worldWidth = 2816f
+    val worldHeight = 4224f
+    val random = remember(seed) { Random(seed) }
+    val context = LocalContext.current
+    val isDeadLake = theme.type == BiomeType.DEAD_LAKE
+    val groundTexture = remember(theme.type) {
+        loadGroundTexture(context, if (isDeadLake) "maps/dead_lake.png" else "maps/grass.png")
+    }
+    val tmxGroundMap = remember(theme.type) {
+        if (isDeadLake) null else loadGroundMap(context)
+    }
+    val foxWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.fox_walk_down,
+        downLeft = R.drawable.fox_walk_down_left,
+        downRight = R.drawable.fox_walk_down_right,
+        left = R.drawable.fox_walk_left,
+        right = R.drawable.fox_walk_right,
+        up = R.drawable.fox_walk_up,
+        upLeft = R.drawable.fox_walk_up_left,
+        upRight = R.drawable.fox_walk_up_right,
+    )
+    val casterWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.caster_walk_down,
+        downLeft = R.drawable.caster_walk_down_left,
+        downRight = R.drawable.caster_walk_down_right,
+        left = R.drawable.caster_walk_left,
+        right = R.drawable.caster_walk_right,
+        up = R.drawable.caster_walk_up,
+        upLeft = R.drawable.caster_walk_up_left,
+        upRight = R.drawable.caster_walk_up_right,
+    )
+    val eliteWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.elite_walk_down,
+        downLeft = R.drawable.elite_walk_down_left,
+        downRight = R.drawable.elite_walk_down_right,
+        left = R.drawable.elite_walk_left,
+        right = R.drawable.elite_walk_right,
+        up = R.drawable.elite_walk_up,
+        upLeft = R.drawable.elite_walk_up_left,
+        upRight = R.drawable.elite_walk_up_right,
+    )
+    val bossWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.boss_walk_down,
+        downLeft = R.drawable.boss_walk_down_left,
+        downRight = R.drawable.boss_walk_down_right,
+        left = R.drawable.boss_walk_left,
+        right = R.drawable.boss_walk_right,
+        up = R.drawable.boss_walk_up,
+        upLeft = R.drawable.boss_walk_up_left,
+        upRight = R.drawable.boss_walk_up_right,
+    )
+    val graveWardenWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.grave_warden_walk_down,
+        downLeft = R.drawable.grave_warden_walk_down_left,
+        downRight = R.drawable.grave_warden_walk_down_right,
+        left = R.drawable.grave_warden_walk_left,
+        right = R.drawable.grave_warden_walk_right,
+        up = R.drawable.grave_warden_walk_up,
+        upLeft = R.drawable.grave_warden_walk_up_left,
+        upRight = R.drawable.grave_warden_walk_up_right,
+    )
+    val swampMatriarchWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.swamp_matriarch_walk_down,
+        downLeft = R.drawable.swamp_matriarch_walk_down_left,
+        downRight = R.drawable.swamp_matriarch_walk_down_right,
+        left = R.drawable.swamp_matriarch_walk_left,
+        right = R.drawable.swamp_matriarch_walk_right,
+        up = R.drawable.swamp_matriarch_walk_up,
+        upLeft = R.drawable.swamp_matriarch_walk_up_left,
+        upRight = R.drawable.swamp_matriarch_walk_up_right,
+    )
+    val ratLordWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.rat_lord_walk_down,
+        downLeft = R.drawable.rat_lord_walk_down_left,
+        downRight = R.drawable.rat_lord_walk_down_right,
+        left = R.drawable.rat_lord_walk_left,
+        right = R.drawable.rat_lord_walk_right,
+        up = R.drawable.rat_lord_walk_up,
+        upLeft = R.drawable.rat_lord_walk_up_left,
+        upRight = R.drawable.rat_lord_walk_up_right,
+    )
+    val runeLichWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.rune_lich_walk_down,
+        downLeft = R.drawable.rune_lich_walk_down_left,
+        downRight = R.drawable.rune_lich_walk_down_right,
+        left = R.drawable.rune_lich_walk_left,
+        right = R.drawable.rune_lich_walk_right,
+        up = R.drawable.rune_lich_walk_up,
+        upLeft = R.drawable.rune_lich_walk_up_left,
+        upRight = R.drawable.rune_lich_walk_up_right,
+    )
+    val banshiWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.banshi_walk_down,
+        downLeft = R.drawable.banshi_walk_down_left,
+        downRight = R.drawable.banshi_walk_down_right,
+        left = R.drawable.banshi_walk_left,
+        right = R.drawable.banshi_walk_right,
+        up = R.drawable.banshi_walk_up,
+        upLeft = R.drawable.banshi_walk_up_left,
+        upRight = R.drawable.banshi_walk_up_right,
+    )
+    val moonfangHunterWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.moonfang_hunter_walk_down,
+        downLeft = R.drawable.moonfang_hunter_walk_down_left,
+        downRight = R.drawable.moonfang_hunter_walk_down_right,
+        left = R.drawable.moonfang_hunter_walk_left,
+        right = R.drawable.moonfang_hunter_walk_right,
+        up = R.drawable.moonfang_hunter_walk_up,
+        upLeft = R.drawable.moonfang_hunter_walk_up_left,
+        upRight = R.drawable.moonfang_hunter_walk_up_right,
+    )
+    val scoutWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.scout_walk_down,
+        downLeft = R.drawable.scout_walk_down_left,
+        downRight = R.drawable.scout_walk_down_right,
+        left = R.drawable.scout_walk_left,
+        right = R.drawable.scout_walk_right,
+        up = R.drawable.scout_walk_up,
+        upLeft = R.drawable.scout_walk_up_left,
+        upRight = R.drawable.scout_walk_up_right,
+    )
+    val tankWalkSprites = rememberFoxWalkSprites(
+        down = R.drawable.tank_walk_down,
+        downLeft = R.drawable.tank_walk_down_left,
+        downRight = R.drawable.tank_walk_down_right,
+        left = R.drawable.tank_walk_left,
+        right = R.drawable.tank_walk_right,
+        up = R.drawable.tank_walk_up,
+        upLeft = R.drawable.tank_walk_up_left,
+        upRight = R.drawable.tank_walk_up_right,
+    )
+    val decorSprites = remember(theme.type) {
+        loadDecorSprites(context, if (theme.type == BiomeType.DEAD_LAKE) "decor/dead_lake" else "decor/items")
+    }
+    val obstacleSprites = remember { loadObstacleSprites(context) }
+    val terrainSprites = remember { loadTerrainSprites(context) }
+    val sanctuarySprites = remember { loadSanctuarySprites(context) }
+    val obstacles = remember(seed, theme.type) { generateObstacles(seed, worldWidth, worldHeight, theme) }
+    val terrainZones = remember(seed, theme.type) { generateTerrainZones(seed, worldWidth, worldHeight, theme, obstacles) }
+    val hazards = remember(seed, theme.type) { generateHazards(seed, worldWidth, worldHeight, theme) }
+    val shrines = remember(seed, theme.type, sanctuarySprites.size) { generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size) }
+    val decor = remember(seed, theme.type, decorSprites.size) {
+        generateDecor(seed, worldWidth, worldHeight, theme, decorSprites, obstacles, hazards, shrines)
+    }
+
+    var player by remember { mutableStateOf(Vec2(worldWidth / 2f, worldHeight / 2f)) }
+    var dragVector by remember { mutableStateOf(Vec2.Zero) }
+    var hp by remember { mutableFloatStateOf(stats.maxHp) }
+    var emergencyFlaskAvailable by remember(seed, hasHealingFlask) { mutableStateOf(hasHealingFlask) }
+    var elapsed by remember { mutableFloatStateOf(0f) }
+    var wave by remember { mutableIntStateOf(1) }
+    var banshiSpawned by remember { mutableStateOf(false) }
+    var graveWardenSpawned by remember { mutableStateOf(false) }
+    var swampMatriarchSpawned by remember { mutableStateOf(false) }
+    var ratLordSpawned by remember { mutableStateOf(false) }
+    var runeLichSpawned by remember { mutableStateOf(false) }
+    var moonfangHunterSpawned by remember { mutableStateOf(false) }
+    var banshiDefeatedAsBoss by remember { mutableStateOf(false) }
+    var graveWardenDefeatedAsBoss by remember { mutableStateOf(false) }
+    var swampMatriarchDefeatedAsBoss by remember { mutableStateOf(false) }
+    var ratLordDefeatedAsBoss by remember { mutableStateOf(false) }
+    var runeLichDefeatedAsBoss by remember { mutableStateOf(false) }
+    var moonfangHunterDefeatedAsBoss by remember { mutableStateOf(false) }
+    var lastChampionSpawnWave by remember { mutableIntStateOf(0) }
+    var lastFallenBossSpawnWave by remember { mutableIntStateOf(0) }
+    var bossBanner by remember { mutableStateOf<String?>(null) }
+    var bossBannerTimer by remember { mutableFloatStateOf(0f) }
+    var rpgToast by remember { mutableStateOf<String?>(null) }
+    var rpgToastTimer by remember { mutableFloatStateOf(0f) }
+    var level by remember { mutableIntStateOf(1) }
+    var xp by remember { mutableIntStateOf(0) }
+    var xpToNext by remember { mutableIntStateOf(20) }
+    var kills by remember { mutableIntStateOf(0) }
+    var defeatedEchoId by remember(seed) { mutableStateOf<String?>(null) }
+    var crystals by remember { mutableIntStateOf(0) }
+    var runResources by remember { mutableStateOf(ResourceBundle()) }
+    var paused by remember { mutableStateOf(false) }
+    BackHandler { paused = true }
+    var runFinished by remember { mutableStateOf(false) }
+    var exitSubmitted by remember { mutableStateOf(false) }
+    var deathSummary by remember { mutableStateOf<RunSummary?>(null) }
+    var riftCooldown by remember { mutableFloatStateOf(0f) }
+    var fireballCooldown by remember { mutableFloatStateOf(0f) }
+    var pulseCooldown by remember { mutableFloatStateOf(0f) }
+    var riftCooldownBonus by remember { mutableFloatStateOf(0f) }
+    var fireballCooldownBonus by remember { mutableFloatStateOf(0f) }
+    var pulseCooldownBonus by remember { mutableFloatStateOf(0f) }
+    var fireballDamageMul by remember { mutableFloatStateOf(1f) }
+    var fireballRadiusMul by remember { mutableFloatStateOf(1f) }
+    var twinFireball by remember { mutableStateOf(false) }
+    var riftDamageMul by remember { mutableFloatStateOf(1f) }
+    var riftDistanceMul by remember { mutableFloatStateOf(1f) }
+    var pulseDamageMul by remember { mutableFloatStateOf(0f) }
+    var pulseRadiusMul by remember { mutableFloatStateOf(1f) }
+    var runRegenBonus by remember { mutableFloatStateOf(0f) }
+    var damageTakenMul by remember(forgeIncomingDamageMultiplier) { mutableFloatStateOf(forgeIncomingDamageMultiplier) }
+    var bossHunterDamageMul by remember { mutableFloatStateOf(1f) }
+    var riftShieldTimer by remember { mutableFloatStateOf(0f) }
+    var bladeLevel by remember { mutableIntStateOf(1) }
+    var fireballLevel by remember { mutableIntStateOf(1) }
+    var riftLevel by remember { mutableIntStateOf(1) }
+    var pulseLevel by remember { mutableIntStateOf(1) }
+    var guardianLevel by remember { mutableIntStateOf(0) }
+    var bossHunterLevel by remember { mutableIntStateOf(0) }
+    var spiritBondLevel by remember { mutableIntStateOf(0) }
+    var fireballAimMode by remember { mutableStateOf(false) }
+    var fireballRequest by remember { mutableStateOf<Vec2?>(null) }
+    var mageRuneSequence by remember { mutableStateOf<List<MageRune>>(emptyList()) }
+    var lastMoveDir by remember { mutableStateOf(Vec2(1f, 0f)) }
+    var playerSlowTimer by remember { mutableFloatStateOf(0f) }
+    var playerHeavySlowTimer by remember { mutableFloatStateOf(0f) }
+    var playerBanshiSlowTimer by remember { mutableFloatStateOf(0f) }
+    var banshiAutoFocusTimer by remember { mutableFloatStateOf(0f) }
+    var playerStunTimer by remember { mutableFloatStateOf(0f) }
+    var playerRootTimer by remember { mutableFloatStateOf(0f) }
+    var playerRootDamageAccum by remember { mutableFloatStateOf(0f) }
+    var playerRootBreakDamageThreshold by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+    var matriarchProximityTimer by remember { mutableFloatStateOf(0f) }
+    var persistentPoisonActive by remember { mutableStateOf(false) }
+    var timedPoisonTimer by remember { mutableFloatStateOf(0f) }
+    var timedPoisonPercentPerSecond by remember { mutableFloatStateOf(0f) }
+    var playerBleedTimer by remember { mutableFloatStateOf(0f) }
+    var playerBleedPercentPerSecond by remember { mutableFloatStateOf(0f) }
+    var huntersMarkTimer by remember { mutableFloatStateOf(0f) }
+    var huntersMarkConsumed by remember { mutableStateOf(false) }
+    val testBossChain = remember {
+        listOf(
+            BossId.SWAMP_MATRIARCH,
+            BossId.RAT_LORD,
+            BossId.MOONFANG_HUNTER,
+            BossId.GRAVE_WARDEN,
+            BossId.BANSHI,
+            BossId.RUNE_LICH,
+        )
+    }
+    var testBossChainIndex by remember(seed) { mutableIntStateOf(0) }
+    var testGodMode by remember(seed) { mutableStateOf(false) }
+    var testChainInitialized by remember(seed) { mutableStateOf(false) }
+    var playerCastGlow by remember { mutableFloatStateOf(0f) }
+    var attackCooldown by remember { mutableFloatStateOf(0f) }
+    var bonusHp by remember { mutableFloatStateOf(0f) }
+    var damageMul by remember { mutableFloatStateOf(1f) }
+    var attackSpeedMul by remember { mutableFloatStateOf(1f) }
+    var moveSpeedMul by remember { mutableFloatStateOf(1f) }
+    var critBonus by remember { mutableFloatStateOf(0f) }
+    var foxAfterimage by remember { mutableStateOf(false) }
+    var foxDoubleDash by remember { mutableStateOf(false) }
+    var dragonBurn by remember { mutableStateOf(false) }
+    var dragonSideWave by remember { mutableStateOf(false) }
+    var wukongDoubleStrike by remember { mutableStateOf(false) }
+    var wukongSpin by remember { mutableStateOf(false) }
+    var levelUpChoices by remember { mutableStateOf<List<UpgradeOption>>(emptyList()) }
+    var pendingLevelUps by remember { mutableIntStateOf(0) }
+    var screenShake by remember { mutableFloatStateOf(0f) }
+    val playerTrail = remember { mutableStateListOf<Pair<Vec2, Float>>() }
+    val enemies = remember { mutableStateListOf<Enemy>() }
+    val pendingEnemySpawns = remember { mutableListOf<Enemy>() }
+    val projectiles = remember { mutableStateListOf<Projectile>() }
+    val enemySkillShots = remember { mutableStateListOf<EnemySkillShot>() }
+    val pickups = remember { mutableStateListOf<Pickup>() }
+    val particles = remember { mutableStateListOf<Particle>() }
+    val damageNumbers = remember { mutableStateListOf<FloatingDamageNumber>() }
+    val areaEffects = remember { mutableStateListOf<SkillAreaEffect>() }
+    val bossTelegraphs = remember { mutableStateListOf<BossAoeTelegraph>() }
+    val bossLineTelegraphs = remember { mutableStateListOf<BossLineTelegraph>() }
+    val bossArcWaves = remember { mutableStateListOf<BossArcWave>() }
+    val bossHomingChains = remember { mutableStateListOf<BossHomingChain>() }
+    val bossGroundWaves = remember { mutableStateListOf<BossGroundWave>() }
+    val destroyedSoulDecorIndices = remember(seed) { mutableStateListOf<Int>() }
+    val playerCastEffects = remember { mutableStateListOf<PlayerCastEffect>() }
+
+    // Performance guard: teleporting many enemies in one frame can create a main-thread spike.
+    // This local budget is reset every simulation tick.
+    var catchUpTeleportsThisFrame = 0
+
+    fun isInsideObstacle(position: Vec2): Boolean {
+        return isInsideBlockingObstacleByMask(position, obstacles, obstacleSprites)
+    }
+
+    fun terrainAt(position: Vec2): TerrainKind? {
+        return terrainZones.firstOrNull { zone ->
+            isInsideTerrainByMask(position, zone, terrainSprites[zone.kind])
+        }?.kind
+    }
+
+    fun terrainCircleIntersects(center: Vec2, radius: Float, kind: TerrainKind): Boolean {
+        return terrainZones.any { zone ->
+            zone.kind == kind && (zone.center - center).length() <= zone.radius + radius
+        }
+    }
+
+    fun surroundTeleportPosition(enemyKind: EnemyKind): Vec2 {
+        val forward = if (lastMoveDir.length() > 0.08f) lastMoveDir.normalized() else Vec2(0f, 1f)
+        val side = Vec2(-forward.y, forward.x)
+        repeat(14) {
+            val roll = random.nextFloat()
+            val sideSign = if (random.nextBoolean()) 1f else -1f
+            val frontDistance: Float
+            val sideOffset: Float
+            when {
+                roll < 0.56f -> {
+                    // Front / front-diagonal spawn: farther away to preserve maneuvering space.
+                    frontDistance = 1350f + random.nextFloat() * 320f
+                    sideOffset = (random.nextFloat() * 2f - 1f) * 620f
+                }
+                roll < 0.88f -> {
+                    // Side pressure with a forward bias, not directly behind the player.
+                    frontDistance = 480f + random.nextFloat() * 520f
+                    sideOffset = sideSign * (920f + random.nextFloat() * 380f)
+                }
+                else -> {
+                    // Wider diagonal ring to create encirclement without unfair close spawns.
+                    frontDistance = 1120f + random.nextFloat() * 360f
+                    sideOffset = sideSign * (720f + random.nextFloat() * 520f)
+                }
+            }
+
+            val candidate = clampInsideWorld(player + forward * frontDistance + side * sideOffset, worldWidth, worldHeight)
+            val distanceFromPlayer = (candidate - player).length()
+            if (distanceFromPlayer > 760f && !isInsideObstacle(candidate)) return candidate
+        }
+
+        val fallback = clampInsideWorld(player + forward * 1480f + side * ((random.nextFloat() * 2f - 1f) * 560f), worldWidth, worldHeight)
+        return if (!isInsideObstacle(fallback)) fallback else clampInsideWorld(player + forward * 1380f, worldWidth, worldHeight)
+    }
+
+    fun burst(center: Vec2, color: Color, amount: Int, base: Float) {
+        val maxParticles = 180
+        val safeAmount = (maxParticles - particles.size).coerceIn(0, amount)
+        repeat(safeAmount) {
+            val angle = random.nextFloat() * 2f * PI.toFloat()
+            val speed = base * (0.4f + random.nextFloat() * 0.8f)
+            val life = 0.25f + random.nextFloat() * 0.35f
+            particles += Particle(
+                position = center,
+                velocity = Vec2(cos(angle) * speed, sin(angle) * speed),
+                color = color,
+                size = 4f + random.nextFloat() * 8f,
+                life = life,
+                maxLife = life
+            )
+        }
+    }
+
+    fun dealDamageToEnemy(enemy: Enemy, rawDamage: Float) {
+        var equipmentAndUpgradeMultiplier = forgeHeroDamageMultiplier
+        if (enemy.kind == EnemyKind.BOSS) {
+            equipmentAndUpgradeMultiplier *= bossDamageMultiplier * bossHunterDamageMul
+        }
+        if (enemy.kind == EnemyKind.CHAMPION) {
+            equipmentAndUpgradeMultiplier *= forgeChampionDamageMultiplier
+        }
+        if (enemy.bossId == BossId.GRAVE_WARDEN) {
+            equipmentAndUpgradeMultiplier *= forgeWardenDamageMultiplier
+        }
+        val activeResistance = when {
+            enemy.kind != EnemyKind.BOSS -> 0f
+            enemy.temporaryResistanceZeroTimer > 0f -> 0f
+            else -> enemy.baseDamageResistance.coerceIn(0f, 0.95f)
+        }
+        val finalDamage = rawDamage * equipmentAndUpgradeMultiplier * (1f - activeResistance)
+        enemy.hp -= finalDamage
+        if (damageNumbers.size < 70 && finalDamage >= 0.8f) {
+            val jitter = Vec2((random.nextFloat() - 0.5f) * 26f, -enemy.radius * 0.82f)
+            val color = when (enemy.kind) {
+                EnemyKind.BOSS -> Color(0xFFFBBF24)
+                EnemyKind.ELITE, EnemyKind.CHAMPION -> Color(0xFFFF8A3D)
+                else -> Color.White
+            }
+            damageNumbers += FloatingDamageNumber(
+                position = enemy.position + jitter,
+                velocity = Vec2((random.nextFloat() - 0.5f) * 18f, -48f - random.nextFloat() * 18f),
+                text = finalDamage.roundToInt().coerceAtLeast(1).toString(),
+                color = color,
+                isBossHit = enemy.kind == EnemyKind.BOSS,
+                life = 0.74f,
+                maxLife = 0.74f
+            )
+        }
+    }
+
+    fun catchUpTeleportIfNeeded(enemy: Enemy) {
+        if (catchUpTeleportsThisFrame >= 6) return
+
+        val distanceFromPlayer = (enemy.position - player).length()
+        val threshold = when (enemy.kind) {
+            EnemyKind.BOSS -> 2300f
+            EnemyKind.CHAMPION -> 2200f
+            EnemyKind.ELITE -> 2050f
+            else -> 1750f
+        }
+        if (distanceFromPlayer <= threshold) return
+
+        enemy.position = surroundTeleportPosition(enemy.kind)
+        enemy.facing = (player - enemy.position).normalized()
+        enemy.dashWarmup = 0f
+        enemy.dashTime = 0f
+        enemy.dashDir = Vec2.Zero
+        catchUpTeleportsThisFrame += 1
+    }
+
+    fun pushPlayerOutOfObstacle(position: Vec2): Vec2 {
+        if (!isInsideObstacle(position)) return position
+
+        val radii = floatArrayOf(8f, 14f, 22f, 32f, 46f, 64f, 88f)
+        val directions = arrayOf(
+            Vec2(1f, 0f),
+            Vec2(-1f, 0f),
+            Vec2(0f, 1f),
+            Vec2(0f, -1f),
+            Vec2(0.707f, 0.707f),
+            Vec2(-0.707f, 0.707f),
+            Vec2(0.707f, -0.707f),
+            Vec2(-0.707f, -0.707f),
+        )
+
+        for (radius in radii) {
+            for (direction in directions) {
+                val candidate = clampInsideWorld(position + direction * radius, worldWidth, worldHeight)
+                if (!isInsideObstacle(candidate)) return candidate
+            }
+        }
+
+        return position
+    }
+
+
+    fun moveWithCollision(current: Vec2, desired: Vec2): Vec2 {
+        val target = clampInsideWorld(desired, worldWidth, worldHeight)
+        if (!isInsideObstacle(target)) return target
+
+        val movement = target - current
+        val movementLength = movement.length()
+        if (movementLength < 0.001f) return pushPlayerOutOfObstacle(current)
+
+        val dir = movement.normalized()
+        val tangent = Vec2(-dir.y, dir.x)
+
+        // If the player is already inside a blocking mask, first nudge them out.
+        // This prevents getting stuck inside irregular masks after dash/edge cases.
+        val safeCurrent = pushPlayerOutOfObstacle(current)
+
+        // Try axis-based sliding first.
+        val xOnly = Vec2(target.x, safeCurrent.y)
+        if (!isInsideObstacle(xOnly)) return xOnly
+
+        val yOnly = Vec2(safeCurrent.x, target.y)
+        if (!isInsideObstacle(yOnly)) return yOnly
+
+        // Then try tangent sliding along the obstacle surface.
+        val slideDistances = floatArrayOf(
+            movementLength,
+            movementLength * 0.72f,
+            movementLength * 0.48f,
+            movementLength * 0.28f,
+            8f,
+            4f,
+        )
+        for (distance in slideDistances) {
+            val slideA = clampInsideWorld(safeCurrent + tangent * distance, worldWidth, worldHeight)
+            if (!isInsideObstacle(slideA)) return slideA
+
+            val slideB = clampInsideWorld(safeCurrent - tangent * distance, worldWidth, worldHeight)
+            if (!isInsideObstacle(slideB)) return slideB
+        }
+
+        // Last resort: stay at a safe non-blocking point instead of trapping the player.
+        return safeCurrent
+    }
+
+
+    fun bossDisplayName(bossId: BossId?): String = when (bossId) {
+        BossId.BANSHI -> "Banshi"
+        BossId.GRAVE_WARDEN -> "Grave Warden"
+        BossId.SWAMP_MATRIARCH -> "Swamp Matriarch"
+        BossId.RAT_LORD -> "Rat Lord"
+        BossId.RUNE_LICH -> "Rune Lich"
+        BossId.MOONFANG_HUNTER -> "Moonfang Hunter"
+        else -> "Boss"
+    }
+
+    fun offscreenSpawnPosition(distance: Float = 980f): Vec2 {
+        val centerBias = player + Vec2(random.nextFloat() * 900f - 450f, random.nextFloat() * 900f - 450f)
+        val side = random.nextInt(4)
+        return when (side) {
+            0 -> Vec2((centerBias.x).coerceIn(40f, worldWidth - 40f), (player.y - distance).coerceAtLeast(40f))
+            1 -> Vec2((player.x + distance).coerceAtMost(worldWidth - 40f), (centerBias.y).coerceIn(40f, worldHeight - 40f))
+            2 -> Vec2((centerBias.x).coerceIn(40f, worldWidth - 40f), (player.y + distance).coerceAtMost(worldHeight - 40f))
+            else -> Vec2((player.x - distance).coerceAtLeast(40f), (centerBias.y).coerceIn(40f, worldHeight - 40f))
+        }
+    }
+
+    fun scoutTargetSpeedForWave(currentWave: Int): Float {
+        return when {
+            currentWave <= 15 -> 120f + (currentWave - 1).coerceAtLeast(0) * (35f / 14f)
+            currentWave <= 30 -> 155f + (currentWave - 15) * (45f / 15f)
+            currentWave <= 50 -> 200f + (currentWave - 30) * (10f / 20f)
+            else -> 210f
+        }
+    }
+
+    fun createNormalEnemy(kind: EnemyKind, pos: Vec2): Enemy {
+        val petChallengeSpeed = stats.enemyChallengeSpeedMultiplier
+        val enemy = when (kind) {
+            EnemyKind.SCOUT -> {
+                val scoutHp = 16f * theme.enemyHpFactor + wave * 5f
+                Enemy(pos, hp = scoutHp, maxHp = scoutHp, radius = 22f, speed = scoutTargetSpeedForWave(wave) * theme.enemySpeedFactor, color = Color(0xFF8B5CF6), kind = kind)
+            }
+            EnemyKind.CASTER -> Enemy(pos, hp = 24f * theme.enemyHpFactor + wave * 6f, maxHp = 24f * theme.enemyHpFactor + wave * 6f, radius = 24f, speed = ((64f + wave * 2f) * 1.4f) * theme.enemySpeedFactor * petChallengeSpeed, color = Color(0xFF22D3EE), kind = kind, attackCooldown = 1.2f + random.nextFloat() * 0.8f)
+            EnemyKind.TANK -> Enemy(pos, hp = 40f * theme.enemyHpFactor + wave * 8f, maxHp = 40f * theme.enemyHpFactor + wave * 8f, radius = 32f, speed = ((45f + wave) * 1.4f) * theme.enemySpeedFactor * petChallengeSpeed, color = Color(0xFFF97316), kind = kind)
+            EnemyKind.ELITE -> Enemy(pos, hp = 72f * theme.enemyHpFactor + wave * 12f, maxHp = 72f * theme.enemyHpFactor + wave * 12f, radius = 38f, speed = ((58f + wave * 1.5f) * 1.4f) * theme.enemySpeedFactor * petChallengeSpeed, color = theme.accent, kind = kind, dashCooldown = 1.2f + random.nextFloat() * 1.5f)
+            EnemyKind.CHAMPION -> {
+                val championHp = 115f * theme.enemyHpFactor + wave * 14f
+                Enemy(pos, hp = championHp, maxHp = championHp, radius = 44f, speed = (78f + wave * 1.1f) * theme.enemySpeedFactor * petChallengeSpeed, color = Color(0xFFF43F5E), kind = kind, attackCooldown = 1.6f)
+            }
+            EnemyKind.BOSS -> Enemy(pos, hp = 160f * theme.enemyHpFactor + wave * 18f, maxHp = 160f * theme.enemyHpFactor + wave * 18f, radius = 48f, speed = ((42f + wave * 0.8f) * 1.15f) * theme.enemySpeedFactor * 3f, color = Color(0xFFF43F5E), kind = kind, attackCooldown = 1.6f)
+        }
+
+        if (kind != EnemyKind.BOSS) {
+            val roll = random.nextFloat()
+            enemy.surroundRole = when (kind) {
+                EnemyKind.TANK -> when {
+                    roll < 0.52f -> 0
+                    roll < 0.68f -> 1
+                    roll < 0.84f -> 2
+                    else -> 3
+                }
+                EnemyKind.SCOUT -> when {
+                    roll < 0.18f -> 0
+                    roll < 0.48f -> 1
+                    roll < 0.78f -> 2
+                    else -> 3
+                }
+                EnemyKind.CASTER -> when {
+                    roll < 0.20f -> 0
+                    roll < 0.55f -> 1
+                    roll < 0.90f -> 2
+                    else -> 3
+                }
+                EnemyKind.ELITE, EnemyKind.CHAMPION -> when {
+                    roll < 0.30f -> 0
+                    roll < 0.55f -> 1
+                    roll < 0.80f -> 2
+                    else -> 3
+                }
+                EnemyKind.BOSS -> 0
+            }
+            enemy.surroundOffsetScale = 0.86f + random.nextFloat() * 0.28f
+        }
+        return enemy
+    }
+
+    fun createBoss(bossId: BossId, pos: Vec2): Enemy {
+        return when (bossId) {
+            BossId.BANSHI -> {
+                val hpValue = 980f * theme.enemyHpFactor + wave * 60f
+                Enemy(
+                    position = pos,
+                    hp = hpValue,
+                    maxHp = hpValue,
+                    radius = 56f,
+                    speed = (54f + wave * 0.52f) * theme.enemySpeedFactor * 3f,
+                    color = Color(0xFF22D3EE),
+                    kind = EnemyKind.BOSS,
+                    bossId = bossId,
+                    attackCooldown = 1.0f,
+                    skillACooldown = 1.0f,
+                    skillBCooldown = 2.8f,
+                    skillCCooldown = 5.2f,
+                    skillDCooldown = 6.6f
+                )
+            }
+            BossId.GRAVE_WARDEN -> {
+                val hpValue = 900f * theme.enemyHpFactor + wave * 55f
+                Enemy(
+                    position = pos,
+                    hp = hpValue,
+                    maxHp = hpValue,
+                    radius = 58f,
+                    speed = (44f + wave * 0.45f) * theme.enemySpeedFactor * 3f,
+                    color = Color(0xFFB7A17A),
+                    kind = EnemyKind.BOSS,
+                    bossId = bossId,
+                    attackCooldown = 1.0f,
+                    skillACooldown = 1.2f,
+                    skillBCooldown = 3.0f,
+                    skillCCooldown = 5.0f,
+                    skillDCooldown = 7.0f
+                )
+            }
+            BossId.SWAMP_MATRIARCH -> {
+                val hpValue = 1450f * theme.enemyHpFactor + wave * 70f
+                Enemy(
+                    position = pos,
+                    hp = hpValue,
+                    maxHp = hpValue,
+                    radius = 66f,
+                    speed = (38f + wave * 0.38f) * theme.enemySpeedFactor * 3f,
+                    color = Color(0xFF22C55E),
+                    kind = EnemyKind.BOSS,
+                    bossId = bossId,
+                    attackCooldown = 1.0f,
+                    skillACooldown = 1.0f,
+                    skillBCooldown = 3.2f,
+                    skillCCooldown = 5.4f,
+                    skillDCooldown = 8.0f
+                )
+            }
+            BossId.RAT_LORD -> {
+                val hpValue = 1320f * theme.enemyHpFactor + wave * 66f
+                Enemy(
+                    position = pos,
+                    hp = hpValue,
+                    maxHp = hpValue,
+                    radius = 60f,
+                    speed = (52f + wave * 0.52f) * theme.enemySpeedFactor * 3f,
+                    color = Color(0xFFA3E635),
+                    kind = EnemyKind.BOSS,
+                    bossId = bossId,
+                    attackCooldown = 1.0f,
+                    skillACooldown = 1.0f,
+                    skillBCooldown = 2.6f,
+                    skillCCooldown = 4.8f,
+                    skillDCooldown = 6.2f,
+                    baseDamageResistance = 0.20f
+                )
+            }
+            BossId.RUNE_LICH -> {
+                val hpValue = 1780f * theme.enemyHpFactor + wave * 82f
+                Enemy(
+                    position = pos,
+                    hp = hpValue,
+                    maxHp = hpValue,
+                    radius = 62f,
+                    speed = (40f + wave * 0.40f) * theme.enemySpeedFactor * 3f,
+                    color = Color(0xFF7C83FF),
+                    kind = EnemyKind.BOSS,
+                    bossId = bossId,
+                    attackCooldown = 1.0f,
+                    skillACooldown = 1.1f,
+                    skillBCooldown = 2.8f,
+                    skillCCooldown = 5.2f,
+                    skillDCooldown = 7.4f
+                )
+            }
+            BossId.MOONFANG_HUNTER -> {
+                val hpValue = 2200f * theme.enemyHpFactor + wave * 92f
+                Enemy(
+                    position = pos,
+                    hp = hpValue,
+                    maxHp = hpValue,
+                    radius = 58f,
+                    speed = (68f + wave * 0.62f) * theme.enemySpeedFactor * 3f,
+                    color = Color(0xFF9CA3AF),
+                    kind = EnemyKind.BOSS,
+                    bossId = bossId,
+                    attackCooldown = 1.0f,
+                    skillACooldown = 0.9f,
+                    skillBCooldown = 2.4f,
+                    skillCCooldown = 4.8f,
+                    skillDCooldown = 6.4f
+                )
+            }
+        }
+    }
+
+    fun activeBossExists(): Boolean = enemies.any { it.kind == EnemyKind.BOSS }
+
+    fun clearBossEffects(bossId: BossId?) {
+        if (bossId == null) return
+        areaEffects.removeAll { it.sourceBossId == bossId }
+        bossTelegraphs.removeAll { it.sourceBossId == bossId }
+        bossLineTelegraphs.removeAll { it.sourceBossId == bossId }
+        bossArcWaves.removeAll { it.sourceBossId == bossId }
+        bossHomingChains.removeAll { it.sourceBossId == bossId }
+        bossGroundWaves.removeAll { it.sourceBossId == bossId }
+        enemySkillShots.removeAll { it.sourceBossId == bossId }
+    }
+
+    fun testBossSpawnPosition(): Vec2 {
+        val candidates = listOf(
+            player + Vec2(0f, -430f),
+            player + Vec2(430f, 0f),
+            player + Vec2(0f, 430f),
+            player + Vec2(-430f, 0f),
+        )
+        return candidates
+            .map { clampInsideWorld(it, worldWidth, worldHeight) }
+            .firstOrNull { !isInsideObstacle(it) } ?: offscreenSpawnPosition(520f)
+    }
+
+    fun createTestMatriarchChampion(): Enemy {
+        val candidates = listOf(
+            player + Vec2(360f, 0f),
+            player + Vec2(-360f, 0f),
+            player + Vec2(0f, 360f),
+            player + Vec2(0f, -360f),
+        )
+        val pos = candidates
+            .map { clampInsideWorld(it, worldWidth, worldHeight) }
+            .firstOrNull { !isInsideObstacle(it) } ?: offscreenSpawnPosition(520f)
+        return createNormalEnemy(EnemyKind.CHAMPION, pos).also { champion ->
+            champion.summonOwnerBossId = BossId.SWAMP_MATRIARCH
+            champion.testLabMechanicUnit = true
+            champion.attackCooldown = 1.2f
+        }
+    }
+
+    fun switchTestBoss(targetIndex: Int, resetChain: Boolean = false) {
+        if (!testLabMode || testBossChain.isEmpty()) return
+        val normalizedIndex = ((targetIndex % testBossChain.size) + testBossChain.size) % testBossChain.size
+        enemies.filter { it.kind == EnemyKind.BOSS }.mapNotNull { it.bossId }.distinct().forEach(::clearBossEffects)
+        enemies.removeAll { it.kind == EnemyKind.BOSS || it.summonOwnerBossId != null || it.testLabMechanicUnit }
+        pendingEnemySpawns.removeAll { it.kind == EnemyKind.BOSS || it.summonOwnerBossId != null || it.testLabMechanicUnit }
+        playerSlowTimer = 0f
+        playerHeavySlowTimer = 0f
+        playerBanshiSlowTimer = 0f
+        banshiAutoFocusTimer = 0f
+        playerStunTimer = 0f
+        playerRootTimer = 0f
+        playerRootDamageAccum = 0f
+        playerRootBreakDamageThreshold = Float.POSITIVE_INFINITY
+        matriarchProximityTimer = 0f
+        persistentPoisonActive = false
+        timedPoisonTimer = 0f
+        timedPoisonPercentPerSecond = 0f
+        playerBleedTimer = 0f
+        playerBleedPercentPerSecond = 0f
+        huntersMarkTimer = 0f
+        huntersMarkConsumed = false
+        if (resetChain) {
+            banshiDefeatedAsBoss = false
+            graveWardenDefeatedAsBoss = false
+            swampMatriarchDefeatedAsBoss = false
+            ratLordDefeatedAsBoss = false
+            runeLichDefeatedAsBoss = false
+            moonfangHunterDefeatedAsBoss = false
+        }
+        testBossChainIndex = normalizedIndex
+        val bossId = testBossChain[normalizedIndex]
+        enemies += createBoss(bossId, testBossSpawnPosition())
+        if (bossId == BossId.SWAMP_MATRIARCH) {
+            enemies += createTestMatriarchChampion()
+        }
+        bossBanner = "TEST LAB • ${bossDisplayName(bossId)}"
+        bossBannerTimer = 3f
+        matriarchProximityTimer = 0f
+        huntersMarkTimer = 0f
+        huntersMarkConsumed = false
+        testChainInitialized = true
+    }
+
+    fun createFallenBossMob(bossId: BossId, pos: Vec2): Enemy {
+        val tankHpAtWave = 40f * theme.enemyHpFactor + wave * 8f
+        val hpValue = tankHpAtWave * 3f
+        val speedValue = when (bossId) {
+            BossId.BANSHI -> (68f + wave * 0.78f) * theme.enemySpeedFactor * stats.enemyChallengeSpeedMultiplier
+            BossId.GRAVE_WARDEN -> (58f + wave * 0.75f) * theme.enemySpeedFactor * stats.enemyChallengeSpeedMultiplier
+            BossId.SWAMP_MATRIARCH -> (54f + wave * 0.70f) * theme.enemySpeedFactor * stats.enemyChallengeSpeedMultiplier
+            BossId.RAT_LORD -> (66f + wave * 0.76f) * theme.enemySpeedFactor * stats.enemyChallengeSpeedMultiplier
+            BossId.RUNE_LICH -> (56f + wave * 0.72f) * theme.enemySpeedFactor * stats.enemyChallengeSpeedMultiplier
+            BossId.MOONFANG_HUNTER -> (78f + wave * 0.86f) * theme.enemySpeedFactor * stats.enemyChallengeSpeedMultiplier
+        }
+        val colorValue = when (bossId) {
+            BossId.BANSHI -> Color(0xFF22D3EE)
+            BossId.GRAVE_WARDEN -> Color(0xFFB7A17A)
+            BossId.SWAMP_MATRIARCH -> Color(0xFF22C55E)
+            BossId.RAT_LORD -> Color(0xFFA3E635)
+            BossId.RUNE_LICH -> Color(0xFF7C83FF)
+            BossId.MOONFANG_HUNTER -> Color(0xFF9CA3AF)
+        }
+        return Enemy(
+            position = pos,
+            hp = hpValue,
+            maxHp = hpValue,
+            radius = 48f,
+            speed = speedValue,
+            color = colorValue,
+            kind = EnemyKind.CHAMPION,
+            bossId = bossId,
+            attackCooldown = 999f
+        )
+    }
+
+    fun defeatedBossMobPool(): List<BossId> = buildList {
+        if (banshiDefeatedAsBoss) add(BossId.BANSHI)
+        if (swampMatriarchDefeatedAsBoss) add(BossId.SWAMP_MATRIARCH)
+        if (ratLordDefeatedAsBoss) add(BossId.RAT_LORD)
+        if (graveWardenDefeatedAsBoss) add(BossId.GRAVE_WARDEN)
+        if (runeLichDefeatedAsBoss) add(BossId.RUNE_LICH)
+        if (moonfangHunterDefeatedAsBoss) add(BossId.MOONFANG_HUNTER)
+    }
+
+    fun spawnFallenBossMob() {
+        if (activeBossExists()) return
+        val pool = defeatedBossMobPool()
+        if (pool.isEmpty()) return
+        val index = ((wave / 5).coerceAtLeast(0)) % pool.size
+        val bossId = pool[index]
+        val pos = offscreenSpawnPosition(distance = 1060f)
+        val fallen = createFallenBossMob(bossId, pos)
+        enemies += fallen
+        bossBanner = "Fallen ${bossDisplayName(bossId)} returns"
+        bossBannerTimer = 2.6f
+        burst(pos, fallen.color.copy(alpha = 0.70f), 14, 105f)
+    }
+
+    fun nonBossEnemyCount(): Int = enemies.count { it.kind != EnemyKind.BOSS }
+
+    fun trimNonBossEnemiesForBossFight(limit: Int = 24) {
+        val extraEnemies = enemies
+            .filter { it.kind != EnemyKind.BOSS }
+            .sortedByDescending { (it.position - player).length() }
+            .drop(limit)
+        extraEnemies.forEach { enemies.remove(it) }
+    }
+
+    fun bossMinionBudget(): Int = when {
+        wave >= 30 -> 44
+        wave >= 20 -> 40
+        else -> 36
+    }
+
+    fun spawnScheduledBoss(bossId: BossId): Boolean {
+        // Only one boss should be active at a time. If a previous boss is still alive,
+        // keep this boss pending instead of marking it as already spawned.
+        if (activeBossExists()) return false
+        trimNonBossEnemiesForBossFight(limit = 32)
+        val boss = createBoss(bossId, offscreenSpawnPosition(distance = 1180f))
+        enemies += boss
+        bossBanner = "${bossDisplayName(bossId)} awakened"
+        bossBannerTimer = 4.0f
+        burst(boss.position, boss.color.copy(alpha = 0.95f), 24, 140f)
+        screenShake = max(screenShake, 0.55f)
+        return true
+    }
+
+    fun spawnWaveChampion() {
+        if (wave <= 3 || activeBossExists()) return
+        val pos = offscreenSpawnPosition(distance = 1040f)
+        val champion = createNormalEnemy(EnemyKind.CHAMPION, pos).copy(attackCooldown = 1.2f)
+        enemies += champion
+        burst(pos, champion.color.copy(alpha = 0.75f), 10, 95f)
+    }
+
+    fun spawnEnemy() {
+        val bossFight = activeBossExists()
+        val enemyLimit = if (bossFight) {
+            when {
+                wave >= 30 -> 40
+                wave >= 20 -> 36
+                else -> 32
+            }
+        } else {
+            when {
+                wave >= 40 -> 150
+                wave >= 20 -> 120
+                else -> 78
+            }
+        }
+        if (nonBossEnemyCount() > enemyLimit) return
+
+        val pos = offscreenSpawnPosition()
+        val eliteChance = min(18, 4 + wave)
+        val roll = random.nextInt(100)
+        val kind = when {
+            roll < eliteChance -> EnemyKind.ELITE
+            roll < 56 -> EnemyKind.SCOUT
+            roll < 82 -> EnemyKind.CASTER
+            else -> EnemyKind.TANK
+        }
+        val enemy = createNormalEnemy(kind, pos)
+        enemies += enemy
+        if (!bossFight) burst(pos, enemy.color.copy(alpha = 0.8f), 6, 75f)
+    }
+
+
+
+    fun castRift() {
+        if (paused || levelUpChoices.isNotEmpty() || riftCooldown > 0f) return
+        val dashDistance = (if (foxDoubleDash) 300f else 220f) * riftDistanceMul
+        val dashDir = if (dragVector.length() > 0.1f) dragVector.normalized() else lastMoveDir
+        val startPosition = player
+        playerTrail += player to 0.35f
+        player = moveWithCollision(player, player + dashDir * dashDistance)
+        if (riftLevel >= 2) {
+            enemies.forEach { enemy ->
+                if (
+                    enemy.hp > 0f &&
+                    distanceToSegment(enemy.position, startPosition, player) <= enemy.radius + 26f
+                ) {
+                    dealDamageToEnemy(
+                        enemy,
+                        stats.damage * damageMul * 1.20f * riftDamageMul * spiritSkillDamageMul
+                    )
+                    enemy.hitFlash = max(enemy.hitFlash, 0.16f)
+                    burst(enemy.position, Color(0xFF57B8FF), 6, 78f)
+                }
+            }
+        }
+        playerCastEffects += PlayerCastEffect(
+            type = PlayerCastEffectType.RIFT,
+            center = startPosition,
+            direction = dashDir,
+            radius = dashDistance,
+            life = 0.15f,
+            maxLife = 0.15f,
+        )
+        playerCastGlow = 0.15f
+        if (riftLevel >= 5) riftShieldTimer = max(riftShieldTimer, 1.4f)
+        if (foxAfterimage) {
+            enemies.forEach { enemy: Enemy ->
+                if ((enemy.position - player).length() < 105f) {
+                    dealDamageToEnemy(enemy, stats.damage * damageMul * 0.95f * riftDamageMul * spiritSkillDamageMul)
+                    enemy.hitFlash = 0.16f
+                }
+            }
+        }
+        burst(player, Color(0xFF57B8FF), 18, 130f)
+        screenShake = max(screenShake, 0.35f)
+        val baseRiftCooldown = ((if (foxDoubleDash) 4.0f else 4.6f) - riftCooldownBonus).coerceAtLeast(2.0f)
+        riftCooldown = baseRiftCooldown * effectiveCooldownFactor
+    }
+
+    fun castFireball(target: Vec2) {
+        if (paused || levelUpChoices.isNotEmpty() || fireballCooldown > 0f) return
+        val radius = 145f * fireballRadiusMul
+        val blastTargets = if (twinFireball) {
+            val side = Vec2(-lastMoveDir.y, lastMoveDir.x).normalized()
+            listOf(target, clampInsideWorld(target + side * 92f, worldWidth, worldHeight))
+        } else {
+            listOf(target)
+        }
+        blastTargets.forEachIndexed { index, blastTarget ->
+            val damageFactor = if (index == 0) 1.85f else 1.35f
+            areaEffects += SkillAreaEffect(blastTarget, radius, 0.18f, 0.18f, Color(0xFF4FA8FF))
+            playerCastEffects += PlayerCastEffect(
+                type = PlayerCastEffectType.FIREBALL,
+                center = player,
+                target = blastTarget,
+                radius = radius,
+                life = 0.15f,
+                maxLife = 0.15f,
+            )
+            enemies.forEach { enemy: Enemy ->
+                if ((enemy.position - blastTarget).length() < radius) {
+                    if (
+                        enemy.kind == EnemyKind.BOSS &&
+                        enemy.bossId == BossId.BANSHI &&
+                        enemy.banshiSoulWailCastTimer > 0f
+                    ) {
+                        enemy.banshiSoulWailCastTimer = 0f
+                        enemy.banshiSoulWailShotsRemaining = 0
+                        enemy.banshiSoulWailShotTimer = 0f
+                        enemy.skillACooldown = 10f
+                        rpgToast = "SOUL WAIL INTERRUPTED • cooldown started"
+                        rpgToastTimer = 2f
+                        burst(enemy.position, Color(0xFFFFB020), 20, 135f)
+                    }
+                    dealDamageToEnemy(enemy, stats.damage * damageMul * damageFactor * fireballDamageMul * spiritSkillDamageMul)
+                    enemy.hitFlash = 0.24f
+                }
+            }
+            burst(blastTarget, Color(0xFF79C3FF), if (index == 0) 24 else 16, 180f)
+        }
+        playerCastGlow = 0.15f
+        screenShake = max(screenShake, 0.55f)
+        val baseFireballCooldown = (7.0f - fireballCooldownBonus).coerceAtLeast(3.4f)
+        fireballCooldown = baseFireballCooldown * effectiveCooldownFactor
+    }
+
+    fun castRepulse() {
+        if (paused || levelUpChoices.isNotEmpty() || pulseCooldown > 0f) return
+        val center = player
+        val radius = 170f * pulseRadiusMul
+        areaEffects += SkillAreaEffect(center, radius, 0.15f, 0.15f, Color(0xFF70D9FF))
+        playerCastEffects += PlayerCastEffect(
+            type = PlayerCastEffectType.PUSH,
+            center = center,
+            radius = radius,
+            life = 0.15f,
+            maxLife = 0.15f,
+        )
+        playerCastGlow = 0.15f
+        enemies.forEach { enemy: Enemy ->
+            val delta = enemy.position - center
+            val distance = delta.length()
+            if (distance < radius) {
+                val dir = if (distance < 0.001f) Vec2(1f, 0f) else delta.normalized()
+                val push = 180f + (1f - distance / radius) * 120f
+                val repelledIncorporealBanshi =
+                    enemy.kind == EnemyKind.BOSS &&
+                    enemy.bossId == BossId.BANSHI &&
+                    (enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f)
+                enemy.position = clampInsideWorld(enemy.position + dir * push, worldWidth, worldHeight)
+                if (repelledIncorporealBanshi) {
+                    enemy.banshiChaseTimer = 0f
+                    enemy.banshiChokeTimer = 0f
+                    enemy.stunTimer = max(enemy.stunTimer, 3f)
+                    enemy.hp -= enemy.maxHp * 0.05f
+                    enemy.hitFlash = 0.45f
+                    banshiAutoFocusTimer = 3f
+                    rpgToast = "BANSHI REPELLED • stunned 3s • -5% max HP"
+                    rpgToastTimer = 2.2f
+                    burst(enemy.position, Color(0xFFBAE6FD), 24, 160f)
+                }
+                if (pulseDamageMul > 0f) dealDamageToEnemy(enemy, stats.damage * damageMul * pulseDamageMul * spiritSkillDamageMul)
+                enemy.hitFlash = max(enemy.hitFlash, 0.12f)
+            }
+        }
+        burst(center, Color(0xFF8BE5FF), 18, 140f)
+        screenShake = max(screenShake, 0.30f)
+        pulseCooldown = (8.0f - pulseCooldownBonus).coerceAtLeast(4.8f) * effectiveCooldownFactor
+    }
+
+
+    fun mageComboName(sequence: List<MageRune>): String = when (sequence) {
+        emptyList<MageRune>() -> "Arcane Spark"
+        listOf(MageRune.FLAME) -> "Fire Bolt"
+        listOf(MageRune.FROST) -> "Frost Bolt"
+        listOf(MageRune.FLAME, MageRune.FLAME) -> "Flame Lance"
+        listOf(MageRune.FROST, MageRune.FROST) -> "Ice Prison"
+        listOf(MageRune.FLAME, MageRune.FROST) -> "Steam Burst"
+        listOf(MageRune.FROST, MageRune.FLAME) -> "Shatter Bolt"
+        else -> "Arcane Spark"
+    }
+
+    fun mageRuneText(sequence: List<MageRune>): String =
+        sequence.joinToString(" + ") { if (it == MageRune.FLAME) "Flame" else "Frost" }.ifBlank { "No runes" }
+
+    fun addMageRune(rune: MageRune) {
+        if (!isMageCaster || paused || levelUpChoices.isNotEmpty()) return
+        mageRuneSequence = (mageRuneSequence + rune).takeLast(2)
+        playerCastGlow = 0.12f
+        val color = if (rune == MageRune.FLAME) Color(0xFFFF7A3D) else Color(0xFF67E8F9)
+        burst(player, color, 8, 55f)
+    }
+
+    fun nearestMageTarget(): Vec2 {
+        val nearest = enemies.minByOrNull { (it.position - player).length() }
+        return nearest?.position ?: clampInsideWorld(player + lastMoveDir.normalized() * 420f, worldWidth, worldHeight)
+    }
+
+    fun castMageProjectile(target: Vec2, damageFactor: Float, speed: Float, radius: Float, color: Color, slowDuration: Float = 0f, life: Float = 1.35f) {
+        val dir = (target - player).normalized()
+        projectiles += Projectile(
+            position = player,
+            velocity = dir * speed,
+            damage = stats.damage * damageMul * damageFactor,
+            radius = radius,
+            color = color,
+            life = life,
+            slowDuration = slowDuration,
+        )
+        playerCastEffects += PlayerCastEffect(
+            type = PlayerCastEffectType.FIREBALL,
+            center = player,
+            target = target,
+            radius = 80f,
+            life = 0.12f,
+            maxLife = 0.12f,
+        )
+        burst(player, color, 10, 72f)
+    }
+
+    fun castMageSpell() {
+        if (!isMageCaster || paused || levelUpChoices.isNotEmpty() || fireballCooldown > 0f) return
+        val sequence = mageRuneSequence
+        val target = nearestMageTarget()
+        val spellName = mageComboName(sequence)
+        when (sequence) {
+            emptyList<MageRune>() -> {
+                castMageProjectile(target, damageFactor = 0.95f * arcaneOverloadDamageMul, speed = 650f, radius = 8f, color = Color(0xFFA78BFA), life = 1.15f)
+                fireballCooldown = 1.15f * effectiveCooldownFactor
+            }
+            listOf(MageRune.FLAME) -> {
+                castMageProjectile(target, damageFactor = 1.35f * flameRuneDamageMul, speed = 690f, radius = 9f, color = Color(0xFFFF7A3D))
+                fireballCooldown = 1.65f * effectiveCooldownFactor
+            }
+            listOf(MageRune.FROST) -> {
+                castMageProjectile(target, damageFactor = 1.05f * frostRuneDamageMul, speed = 620f, radius = 10f, color = Color(0xFF67E8F9), slowDuration = 1.5f * frostRuneControlMul)
+                fireballCooldown = 1.75f * effectiveCooldownFactor
+            }
+            listOf(MageRune.FLAME, MageRune.FLAME) -> {
+                castMageProjectile(target, damageFactor = 2.25f * flameRuneDamageMul * arcaneOverloadDamageMul, speed = 760f, radius = 13f, color = Color(0xFFFFB020), life = 1.45f)
+                fireballCooldown = 2.65f * effectiveCooldownFactor
+            }
+            listOf(MageRune.FROST, MageRune.FROST) -> {
+                val radius = 145f
+                areaEffects += SkillAreaEffect(target, radius, 0.85f, 0.85f, Color(0xFF7DD3FC))
+                enemies.forEach { enemy ->
+                    if ((enemy.position - target).length() < radius) {
+                        dealDamageToEnemy(enemy, stats.damage * damageMul * 1.15f * frostRuneDamageMul * arcaneOverloadDamageMul)
+                        enemy.slowTimer = max(enemy.slowTimer, 2.25f * frostRuneControlMul)
+                        enemy.hitFlash = 0.18f
+                    }
+                }
+                burst(target, Color(0xFF7DD3FC), 22, 145f)
+                screenShake = max(screenShake, 0.30f)
+                fireballCooldown = 3.20f * effectiveCooldownFactor
+            }
+            listOf(MageRune.FLAME, MageRune.FROST) -> {
+                val radius = 155f
+                areaEffects += SkillAreaEffect(target, radius, 0.36f, 0.36f, Color(0xFFFFD166))
+                enemies.forEach { enemy ->
+                    if ((enemy.position - target).length() < radius) {
+                        dealDamageToEnemy(enemy, stats.damage * damageMul * 1.65f * flameRuneDamageMul * arcaneOverloadDamageMul)
+                        enemy.hitFlash = 0.22f
+                    }
+                }
+                burst(target, Color(0xFFFFD166), 24, 175f)
+                screenShake = max(screenShake, 0.45f)
+                fireballCooldown = 2.85f * effectiveCooldownFactor
+            }
+            listOf(MageRune.FROST, MageRune.FLAME) -> {
+                castMageProjectile(target, damageFactor = 1.75f * frostRuneDamageMul * flameRuneDamageMul, speed = 700f, radius = 12f, color = Color(0xFFBAE6FD), slowDuration = 1.8f * frostRuneControlMul, life = 1.35f)
+                fireballCooldown = 2.35f * effectiveCooldownFactor
+            }
+            else -> {
+                castMageProjectile(target, damageFactor = 0.95f * arcaneOverloadDamageMul, speed = 650f, radius = 8f, color = Color(0xFFA78BFA), life = 1.15f)
+                fireballCooldown = 1.15f * effectiveCooldownFactor
+            }
+        }
+        bossBanner = spellName
+        bossBannerTimer = max(bossBannerTimer, 1.1f)
+        mageRuneSequence = emptyList()
+        playerCastGlow = 0.18f
+    }
+
+
+
+    fun resourceDropForEnemy(enemy: Enemy): ResourceBundle {
+        fun roll(chance: Float): Boolean = random.nextFloat() < (chance * pactLootChanceMul * hunterLootChanceMul).coerceAtMost(0.85f)
+        return when (enemy.kind) {
+            EnemyKind.SCOUT -> ResourceBundle(
+                wood = if (roll(0.0125f)) 1 else 0,
+                slime = if (roll(0.0100f)) 1 else 0,
+            )
+            EnemyKind.CASTER -> ResourceBundle(
+                runeDust = if (roll(0.0025f)) 1 else 0,
+                spiritShard = if (roll(0.00125f)) 1 else 0,
+            )
+            EnemyKind.TANK -> ResourceBundle(
+                stone = if (roll(0.0075f)) 1 else 0,
+                ironScrap = if (roll(0.0050f)) 1 else 0,
+            )
+            EnemyKind.ELITE -> ResourceBundle(
+                ironScrap = if (roll(0.0100f)) 1 else 0,
+                runeDust = if (roll(0.0050f)) 1 else 0,
+                spiritShard = if (roll(0.0025f)) 1 else 0,
+            )
+            EnemyKind.CHAMPION -> ResourceBundle(
+                stone = if (roll(0.0125f)) 1 else 0,
+                ironScrap = if (roll(0.0100f)) 1 else 0,
+                spiritShard = if (roll(0.00375f)) 1 else 0,
+            )
+            EnemyKind.BOSS -> when (enemy.bossId) {
+                BossId.BANSHI -> ResourceBundle(runeDust = 3 + hunterBossBonus, spiritShard = 3 + hunterBossBonus)
+                BossId.GRAVE_WARDEN -> ResourceBundle(graveBone = 3 + hunterBossBonus, wardenSeal = 1)
+                BossId.SWAMP_MATRIARCH -> ResourceBundle(toxicSpores = 4 + hunterNatureBonus, swampHeart = 1)
+                BossId.RAT_LORD -> ResourceBundle(toxicSpores = 3 + hunterNatureBonus, runeDust = 4 + hunterBossBonus, spiritShard = 1 + hunterRareBonus)
+                BossId.RUNE_LICH -> ResourceBundle(runeDust = 8 + hunterBossBonus, lichSigil = 1)
+                BossId.MOONFANG_HUNTER -> ResourceBundle(ironScrap = 8 + hunterBossBonus, spiritShard = 4 + hunterRareBonus)
+                else -> ResourceBundle(spiritShard = 1)
+            }
+        }
+    }
+
+    fun summonMinionNearBoss(boss: Enemy, kind: EnemyKind): Enemy? {
+        val angle = random.nextFloat() * 2f * PI.toFloat()
+        val distance = boss.radius + 70f + random.nextFloat() * 70f
+        val pos = clampInsideWorld(boss.position + Vec2(cos(angle) * distance, sin(angle) * distance), worldWidth, worldHeight)
+        if (isInsideObstacle(pos)) return null
+        val summoned = createNormalEnemy(kind, pos).also { it.summonOwnerBossId = boss.bossId }
+        pendingEnemySpawns += summoned
+        return summoned
+    }
+
+    fun summonBanshiEliteAt(center: Vec2, owner: BossId): Enemy? {
+        val angle = random.nextFloat() * 2f * PI.toFloat()
+        val distance = 42f + random.nextFloat() * 54f
+        val pos = clampInsideWorld(center + Vec2(cos(angle), sin(angle)) * distance, worldWidth, worldHeight)
+        if (isInsideObstacle(pos)) return null
+        val summoned = createNormalEnemy(EnemyKind.ELITE, pos).also { elite ->
+            elite.summonOwnerBossId = owner
+        }
+        pendingEnemySpawns += summoned
+        return summoned
+    }
+
+    fun summonEnhancedGraveCaster(boss: Enemy): Enemy? {
+        val angle = random.nextFloat() * 2f * PI.toFloat()
+        val distance = boss.radius + 90f + random.nextFloat() * 90f
+        val pos = clampInsideWorld(boss.position + Vec2(cos(angle), sin(angle)) * distance, worldWidth, worldHeight)
+        if (isInsideObstacle(pos)) return null
+        val base = createNormalEnemy(EnemyKind.CASTER, pos)
+        val summoned = base.copy(
+            hp = base.maxHp * 2f,
+            maxHp = base.maxHp * 2f,
+            speed = base.speed * 1.30f,
+            color = Color(0xFFD6C6A6),
+            summonOwnerBossId = BossId.GRAVE_WARDEN,
+            graveCasterEnhanced = true,
+        )
+        pendingEnemySpawns += summoned
+        return summoned
+    }
+
+    fun clearCombatStateAfterRun() {
+        enemies.clear()
+        pendingEnemySpawns.clear()
+        projectiles.clear()
+        enemySkillShots.clear()
+        pickups.clear()
+        particles.clear()
+        areaEffects.clear()
+        bossTelegraphs.clear()
+        bossLineTelegraphs.clear()
+        bossArcWaves.clear()
+        bossHomingChains.clear()
+        bossGroundWaves.clear()
+        playerTrail.clear()
+        playerCastEffects.clear()
+        levelUpChoices = emptyList()
+        pendingLevelUps = 0
+        fireballAimMode = false
+        fireballRequest = null
+        paused = true
+        dragVector = Vec2.Zero
+        screenShake = 0f
+        playerSlowTimer = 0f
+        playerHeavySlowTimer = 0f
+        playerBanshiSlowTimer = 0f
+        banshiAutoFocusTimer = 0f
+        playerStunTimer = 0f
+        playerRootTimer = 0f
+        playerRootDamageAccum = 0f
+        playerRootBreakDamageThreshold = Float.POSITIVE_INFINITY
+        matriarchProximityTimer = 0f
+        persistentPoisonActive = false
+        timedPoisonTimer = 0f
+        timedPoisonPercentPerSecond = 0f
+        playerBleedTimer = 0f
+        playerBleedPercentPerSecond = 0f
+        huntersMarkTimer = 0f
+        huntersMarkConsumed = false
+        riftShieldTimer = 0f
+    }
+
+    fun runSummary(): RunSummary {
+        val pactLabel = druidPactRunLabel(riftPactId)?.let { " • $it" } ?: ""
+        val hunterScoutLabel = if (hunterScoutBuffActive) " • Hunter Scout +25%" else ""
+        return RunSummary(
+            bestTimeSeconds = elapsed.toInt(),
+            kills = kills,
+            crystals = 0,
+            wave = wave,
+            resources = runResources,
+            defeatedEchoId = defeatedEchoId,
+            ratLordDefeated = ratLordDefeatedAsBoss,
+            moonfangHunterDefeated = moonfangHunterDefeatedAsBoss,
+            label = "${theme.title}: ${elapsed.toInt()}s • kills $kills • ${runResources.summary()} • wave $wave$pactLabel$hunterScoutLabel"
+        )
+    }
+
+    fun finishRunOnce() {
+        if (runFinished || deathSummary != null) return
+        val summary = runSummary()
+        legacyStore.save(FallenHeroSnapshot(
+            id = seed.toString(), name = "Эхо героя · ур. $level", level = level,
+            maxHp = stats.maxHp + bonusHp, damage = stats.damage * damageMul,
+            moveSpeed = stats.moveSpeed * moveSpeedMul,
+            bladeLevel = bladeLevel, fireballLevel = fireballLevel, riftLevel = riftLevel,
+            survivedSeconds = elapsed.toInt(),
+        ))
+        hp = 0f
+        runFinished = true
+        clearCombatStateAfterRun()
+        deathSummary = summary
+    }
+
+    fun triggerWolfHowl() {
+        enemies.forEach { target ->
+            if (target.kind != EnemyKind.BOSS) {
+                target.moveSpeedBuffTimer = max(target.moveSpeedBuffTimer, 6f)
+            }
+        }
+        rpgToast = "WOLF HOWL • enemies gain +40% speed"
+        rpgToastTimer = 2.2f
+        burst(player, Color(0xFFCBD5E1), 16, 125f)
+    }
+
+    fun consumeHuntersMarkOnCriticalHit() {
+        if (huntersMarkTimer > 0f && !huntersMarkConsumed) {
+            huntersMarkConsumed = true
+            triggerWolfHowl()
+        }
+    }
+
+    fun applyTimedPoison(percentPerSecond: Float, duration: Float) {
+        timedPoisonPercentPerSecond = max(timedPoisonPercentPerSecond, percentPerSecond)
+        timedPoisonTimer = max(timedPoisonTimer, duration)
+    }
+
+    fun applyPlayerHit(
+        rawDamage: Float,
+        minimumDamage: Float = 2f,
+        stunDuration: Float = 0f,
+        poisonPercentPerSecond: Float = 0f,
+        poisonDuration: Float = 0f,
+        criticalHit: Boolean = false,
+        applyHuntersMark: Boolean = false,
+    ) {
+        if (rawDamage > 0f) {
+            hp -= max(minimumDamage, rawDamage * ((1f - stats.defense) * damageTakenMul))
+        }
+        if (stunDuration > 0f) playerStunTimer = max(playerStunTimer, stunDuration)
+        if (poisonPercentPerSecond > 0f) {
+            if (poisonDuration.isInfinite()) persistentPoisonActive = true
+            else applyTimedPoison(poisonPercentPerSecond, poisonDuration)
+        }
+        if (applyHuntersMark) {
+            huntersMarkTimer = 3f
+            huntersMarkConsumed = false
+        }
+        if (criticalHit) consumeHuntersMarkOnCriticalHit()
+    }
+
+    fun fireBossShot(
+        origin: Vec2,
+        direction: Vec2,
+        speed: Float,
+        damage: Float,
+        radius: Float,
+        color: Color,
+        life: Float = 2.4f,
+        slow: Float = 1.4f,
+        sourceBossId: BossId? = null,
+        poisonPercentPerSecond: Float = 0f,
+        poisonDuration: Float = 0f,
+        criticalHit: Boolean = false,
+        homing: Boolean = false,
+        activationDelay: Float = 0f,
+    ) {
+        if (enemySkillShots.size > 62) return
+        enemySkillShots += EnemySkillShot(
+            position = origin,
+            velocity = direction.normalized() * speed,
+            damage = damage,
+            radius = radius,
+            color = color,
+            life = life,
+            slowDuration = slow,
+            sourceBossId = sourceBossId,
+            poisonPercentPerSecond = poisonPercentPerSecond,
+            poisonDuration = poisonDuration,
+            criticalHit = criticalHit,
+            homing = homing,
+            homingSpeed = speed,
+            activationDelay = activationDelay,
+        )
+    }
+
+    fun updateBossSkills(enemy: Enemy, dir: Vec2, dt: Float) {
+        enemy.legacyHero?.let { echo ->
+            val echoCombat = EchoRules.combatFor(echo)
+            if (enemy.skillACooldown <= 0f) {
+                bossTelegraphs += BossAoeTelegraph(
+                    center = player, radius = echoCombat.meleeRadius,
+                    delay = 0.85f, maxDelay = 0.85f,
+                    damage = echoCombat.meleeDamage, color = Color(0xFFB794F6),
+                )
+                enemy.skillACooldown = 3.2f
+            }
+            if (enemy.skillBCooldown <= 0f) {
+                enemySkillShots += EnemySkillShot(
+                    position = enemy.position, velocity = dir * 260f,
+                    damage = echoCombat.projectileDamage, radius = 11f,
+                    color = Color(0xFFC4A5FF), life = 2.5f,
+                )
+                enemy.skillBCooldown = echoCombat.projectileInterval
+            }
+            if (enemy.skillCCooldown <= 0f) {
+                enemy.dashDir = dir
+                enemy.dashWarmup = 0.65f
+                enemy.dashTime = 0.14f
+                enemy.skillCCooldown = echoCombat.dashInterval
+            }
+            return
+        }
+        val hpRatio = (enemy.hp / enemy.maxHp).coerceIn(0f, 1f)
+        val phaseTwo = hpRatio <= 0.50f
+        val phaseThree = hpRatio <= 0.25f
+
+        fun safeBlinkNearPlayer(preferredDistance: Float = 540f): Vec2 {
+            val away = (enemy.position - player).normalized().let { if (it.length() < 0.01f) Vec2(1f, 0f) else it }
+            val side = Vec2(-away.y, away.x)
+            val candidates = listOf(
+                player + away * preferredDistance,
+                player + (away + side * 0.55f).normalized() * preferredDistance,
+                player + (away - side * 0.55f).normalized() * preferredDistance,
+                player - side * preferredDistance,
+                player + side * preferredDistance,
+            )
+            return candidates
+                .map { clampInsideWorld(it, worldWidth, worldHeight) }
+                .firstOrNull { !isInsideObstacle(it) } ?: enemy.position
+        }
+
+        when (enemy.bossId) {
+            BossId.BANSHI -> {
+                // Soul Wail: 1s interruptible cast, then expanding arcs that retarget before every shot.
+                if (enemy.banshiSoulWailCastTimer > 0f) {
+                    enemy.banshiSoulWailCastTimer = max(0f, enemy.banshiSoulWailCastTimer - dt)
+                    if (enemy.banshiSoulWailCastTimer <= 0f) {
+                        enemy.skillACooldown = 10f
+                        enemy.banshiSoulWailShotsRemaining = when {
+                            phaseThree -> 3
+                            phaseTwo -> 2
+                            else -> 1
+                        }
+                        enemy.banshiSoulWailShotTimer = 0f
+                    }
+                }
+                if (enemy.banshiSoulWailShotsRemaining > 0) {
+                    enemy.banshiSoulWailShotTimer -= dt
+                    if (enemy.banshiSoulWailShotTimer <= 0f) {
+                        val shotDir = (player - enemy.position).normalized().let { if (it.length() < 0.01f) enemy.facing else it }
+                        bossArcWaves += BossArcWave(
+                            origin = enemy.position,
+                            direction = shotDir,
+                            radius = 28f,
+                            speed = 430f,
+                            maxRadius = 760f,
+                            thickness = 44f,
+                            damage = 11.5f + wave * 0.42f,
+                            color = Color(0xFF67E8F9),
+                            sourceBossId = BossId.BANSHI,
+                        )
+                        enemy.facing = shotDir
+                        enemy.banshiSoulWailShotsRemaining -= 1
+                        enemy.banshiSoulWailShotTimer = 0.30f
+                        burst(enemy.position, Color(0xFF67E8F9), 14, 100f)
+                    }
+                }
+                if (
+                    enemy.skillACooldown <= 0f &&
+                    enemy.banshiSoulWailCastTimer <= 0f &&
+                    enemy.banshiSoulWailShotsRemaining <= 0
+                ) {
+                    enemy.banshiSoulWailCastTimer = 1f
+                    enemy.skillACooldown = 11f
+                    enemy.facing = dir
+                    rpgToast = "SOUL WAIL • interrupt with Fireball"
+                    rpgToastTimer = 1.3f
+                    burst(enemy.position, Color(0xFFA5F3FC), 12, 82f)
+                }
+
+                // Incorporeal Form replaces Wailing Shards.
+                if (enemy.skillBCooldown <= 0f && enemy.banshiChaseTimer <= 0f && enemy.banshiChokeTimer <= 0f) {
+                    enemy.banshiChaseTimer = 5f
+                    enemy.skillBCooldown = 15f
+                    rpgToast = "INCORPOREAL FORM • repel Banshi with Push"
+                    rpgToastTimer = 1.8f
+                    burst(enemy.position, Color(0xFFBAE6FD), 18, 125f)
+                }
+
+                // Soul Echoes: only a successful circular hit summons Elite monsters.
+                if (enemy.skillCCooldown <= 0f && nonBossEnemyCount() < bossMinionBudget()) {
+                    bossTelegraphs += BossAoeTelegraph(
+                        center = clampInsideWorld(player, worldWidth, worldHeight),
+                        radius = if (phaseThree) 138f else 124f,
+                        delay = 0.82f,
+                        maxDelay = 0.82f,
+                        damage = 9.5f + wave * 0.34f,
+                        color = Color(0xFF38BDF8),
+                        sourceBossId = BossId.BANSHI,
+                        summonEliteCountOnHit = if (phaseThree) 3 else 2,
+                    )
+                    enemy.skillCCooldown = 15f
+                }
+
+                // Mourning Drift remains unchanged.
+                if (enemy.skillDCooldown <= 0f) {
+                    areaEffects += SkillAreaEffect(
+                        center = player,
+                        maxRadius = if (phaseThree) 170f else 150f,
+                        life = if (phaseThree) 1.2f else 0.9f,
+                        maxLife = if (phaseThree) 1.2f else 0.9f,
+                        color = Color(0xFF22D3EE),
+                        slowDurationOnTouch = 0.9f,
+                        damagePerSecond = if (phaseThree) 3.5f else 2.0f,
+                    )
+                    if ((player - enemy.position).length() < 320f || phaseThree) {
+                        enemy.position = safeBlinkNearPlayer(if (phaseThree) 570f else 500f)
+                        burst(enemy.position, Color(0xFFA5F3FC), 12, 92f)
+                    }
+                    enemy.skillDCooldown = if (phaseThree) 5.4f else 6.8f
+                }
+            }
+
+            BossId.RAT_LORD -> {
+                // Plague Swarm. Every third successful cast creates exactly one Broken Order Scout.
+                if (enemy.skillACooldown <= 0f && nonBossEnemyCount() < bossMinionBudget()) {
+                    val nextSuccessfulCast = enemy.bossCastCounterA + 1
+                    val specialCast = nextSuccessfulCast % 3 == 0
+                    val summonCount = if (phaseThree) 5 else if (phaseTwo) 4 else 3
+                    var specialAssigned = false
+                    var spawnedCount = 0
+                    repeat(summonCount) {
+                        val summoned = summonMinionNearBoss(enemy, EnemyKind.SCOUT)
+                        if (summoned != null) {
+                            spawnedCount += 1
+                            if (specialCast && !specialAssigned) {
+                                summoned.maxHp *= 3f
+                                summoned.hp = summoned.maxHp
+                                summoned.specialScoutActive = true
+                                summoned.specialScoutTimer = 15f
+                                specialAssigned = true
+                            }
+                        }
+                    }
+                    if (spawnedCount > 0) {
+                        enemy.bossCastCounterA = nextSuccessfulCast
+                        burst(enemy.position, Color(0xFFA3E635), 16, 104f)
+                        enemy.skillACooldown = if (phaseThree) 5.0f else 6.4f
+                    }
+                }
+
+                // Toxic Cloud remains as the boss's area-denial tool.
+                if (enemy.skillBCooldown <= 0f) {
+                    val side = Vec2(-dir.y, dir.x)
+                    val targets = if (phaseTwo) listOf(player, player + side * 120f) else listOf(player)
+                    targets.forEachIndexed { index, target ->
+                        bossTelegraphs += BossAoeTelegraph(
+                            center = clampInsideWorld(target, worldWidth, worldHeight),
+                            radius = if (phaseThree) 142f else 126f,
+                            delay = 0.58f + index * 0.10f,
+                            maxDelay = 0.58f + index * 0.10f,
+                            damage = 9.5f + wave * 0.38f,
+                            color = Color(0xFFA3E635),
+                            lingeringLife = if (phaseThree) 1.7f else 1.25f,
+                            lingeringSlowDuration = 0.55f,
+                            lingeringDamagePerSecond = if (phaseThree) 3.1f else 1.8f,
+                            sourceBossId = BossId.RAT_LORD,
+                        )
+                    }
+                    enemy.skillBCooldown = if (phaseThree) 3.4f else 4.4f
+                }
+
+                // Pursuing Orb replaces Verminous Scepter.
+                if (enemy.skillCCooldown <= 0f) {
+                    val orbCount = if (phaseTwo) 2 else 1
+                    repeat(orbCount) { index ->
+                        fireBossShot(
+                            origin = enemy.position,
+                            direction = (player - enemy.position).normalized(),
+                            speed = if (phaseThree) 255f else 225f,
+                            damage = 11f + wave * 0.34f,
+                            radius = 25f,
+                            color = Color(0xFFBEF264),
+                            life = 5f + index * 1.5f,
+                            slow = 0.35f,
+                            sourceBossId = BossId.RAT_LORD,
+                            homing = true,
+                            activationDelay = if (index == 0) 0f else 1.5f,
+                        )
+                    }
+                    enemy.skillCCooldown = 15f
+                }
+
+                // Escape Ring replaces Royal Command. Eight circles leave real gaps.
+                // Phase two+ uses a provisional 1.25% max-HP-per-second DoT for balancing.
+                if (enemy.skillDCooldown <= 0f) {
+                    val ringCenter = player
+                    val ringRadius = if (phaseThree) 178f else 166f
+                    val zoneRadius = if (phaseThree) 46f else 42f
+                    val angleOffset = random.nextFloat() * (PI.toFloat() / 4f)
+                    repeat(8) { index ->
+                        val angle = angleOffset + index * (2f * PI.toFloat() / 8f)
+                        val zoneCenter = clampInsideWorld(
+                            ringCenter + Vec2(cos(angle), sin(angle)) * ringRadius,
+                            worldWidth,
+                            worldHeight,
+                        )
+                        bossTelegraphs += BossAoeTelegraph(
+                            center = zoneCenter,
+                            radius = zoneRadius,
+                            delay = 0.82f,
+                            maxDelay = 0.82f,
+                            damage = 0f,
+                            color = Color(0xFFFACC15),
+                            lingeringLife = if (phaseThree) 3.0f else 2.5f,
+                            lingeringDamagePerSecond = if (phaseTwo) (stats.maxHp + bonusHp) * 0.0125f else 0f,
+                            lingeringStunDuration = 2f,
+                            sourceBossId = BossId.RAT_LORD,
+                            stunDurationOnHit = 2f,
+                        )
+                    }
+                    enemy.skillDCooldown = if (phaseThree) 8.2f else 10f
+                }
+            }
+
+            BossId.GRAVE_WARDEN -> {
+                // Grave Slam: a traveling ground shockwave. Phase two and three fire two waves.
+                if (enemy.graveSlamWavesRemaining > 0) {
+                    enemy.graveSlamWaveTimer -= dt
+                    if (enemy.graveSlamWaveTimer <= 0f) {
+                        val waveDir = (player - enemy.position).normalized().let { if (it.length() < 0.01f) enemy.facing else it }
+                        bossGroundWaves += BossGroundWave(
+                            position = enemy.position + waveDir * (enemy.radius + 20f),
+                            direction = waveDir,
+                            sourceBossId = BossId.GRAVE_WARDEN,
+                            speed = 520f,
+                            halfWidth = if (phaseThree) 82f else 70f,
+                            damage = 13f + wave * 0.52f,
+                            life = 1.65f,
+                        )
+                        enemy.facing = waveDir
+                        enemy.graveSlamWavesRemaining -= 1
+                        enemy.graveSlamWaveTimer = 0.30f
+                        burst(enemy.position, Color(0xFFB7A17A), 16, 120f)
+                        screenShake = max(screenShake, 0.38f)
+                    }
+                }
+                if (enemy.skillACooldown <= 0f && enemy.graveSlamWavesRemaining <= 0) {
+                    enemy.graveSlamWavesRemaining = if (phaseTwo) 2 else 1
+                    enemy.graveSlamWaveTimer = 0f
+                    enemy.skillACooldown = if (phaseThree) 2.8f else 3.6f
+                }
+
+                // Spectral Chains: a slower homing chain pursues the player for four seconds.
+                if (
+                    enemy.skillBCooldown <= 0f &&
+                    bossHomingChains.none { it.sourceBossId == BossId.GRAVE_WARDEN }
+                ) {
+                    bossHomingChains += BossHomingChain(
+                        position = enemy.position,
+                        sourceBossId = BossId.GRAVE_WARDEN,
+                        life = 4f,
+                    )
+                    enemy.skillBCooldown = if (phaseThree) 3.9f else 4.8f
+                    burst(enemy.position, Color(0xFFD6C6A6), 12, 88f)
+                }
+
+                // Grave Guards: enhanced casters, vulnerable to Holy Fountain.
+                if (enemy.skillCCooldown <= 0f && nonBossEnemyCount() < bossMinionBudget()) {
+                    val summonCount = when {
+                        phaseThree -> 8
+                        phaseTwo -> 5
+                        else -> 3
+                    }
+                    val availableSlots = (bossMinionBudget() - nonBossEnemyCount()).coerceAtLeast(0)
+                    repeat(min(summonCount, availableSlots)) { summonEnhancedGraveCaster(enemy) }
+                    burst(enemy.position, enemy.color.copy(alpha = 0.60f), 18, 110f)
+                    enemy.skillCCooldown = if (phaseThree) 7.2f else 8.5f
+                }
+
+                // Warden Rush / Push remains unchanged.
+                if (enemy.skillDCooldown <= 0f) {
+                    enemy.dashWarmup = if (phaseThree) 0.28f else 0.36f
+                    enemy.dashDir = dir
+                    enemy.dashTime = if (phaseThree) 0.42f else 0.28f
+                    enemy.skillDCooldown = if (phaseThree) 6.8f else 9.0f
+                    burst(enemy.position, enemy.color.copy(alpha = 0.70f), 10, 80f)
+                }
+            }
+
+            BossId.SWAMP_MATRIARCH -> {
+                // Swamp Bloom leaves infected slow ground for the entire boss fight.
+                if (enemy.skillACooldown <= 0f) {
+                    val side = Vec2(-dir.y, dir.x)
+                    val bloomTargets = when {
+                        phaseThree -> listOf(player, player + side * 135f, player - side * 135f)
+                        phaseTwo -> listOf(player, player + side * 120f)
+                        else -> listOf(player)
+                    }
+                    bloomTargets.forEachIndexed { index, target ->
+                        bossTelegraphs += BossAoeTelegraph(
+                            center = clampInsideWorld(target, worldWidth, worldHeight),
+                            radius = if (phaseThree) 148f else 136f,
+                            delay = 0.72f + index * 0.10f,
+                            maxDelay = 0.72f + index * 0.10f,
+                            damage = 10f + wave * 0.44f,
+                            color = Color(0xFF22C55E),
+                            lingeringLife = 99_999f,
+                            lingeringSlowDuration = 0.50f,
+                            lingeringDamagePerSecond = 0f,
+                            sourceBossId = BossId.SWAMP_MATRIARCH,
+                            persistentUntilBossDeath = true,
+                        )
+                    }
+                    enemy.skillACooldown = if (phaseThree) 2.7f else 3.2f
+                }
+
+                // Existing radial projectiles apply non-stacking 2% max-HP poison until cleansing.
+                if (enemy.skillBCooldown <= 0f) {
+                    val waves = if (phaseTwo) 2 else 1
+                    repeat(waves) { waveIndex ->
+                        val count = if (phaseThree) 12 else 8
+                        repeat(count) { index ->
+                            val angle = (index / count.toFloat()) * 2f * PI.toFloat() + waveIndex * 0.22f
+                            fireBossShot(
+                                origin = enemy.position,
+                                direction = Vec2(cos(angle), sin(angle)),
+                                speed = if (phaseThree) 320f else 285f,
+                                damage = 6.5f + wave * 0.26f,
+                                radius = 11f,
+                                color = Color(0xFF86EFAC),
+                                life = 3.0f,
+                                slow = 0.35f,
+                                sourceBossId = BossId.SWAMP_MATRIARCH,
+                                poisonPercentPerSecond = 0.02f,
+                                poisonDuration = Float.POSITIVE_INFINITY,
+                            )
+                        }
+                    }
+                    enemy.skillBCooldown = if (phaseThree) 4.7f else 5.6f
+                }
+
+                if (enemy.skillCCooldown <= 0f && nonBossEnemyCount() < bossMinionBudget()) {
+                    val summonCount = if (phaseThree) 4 else 3
+                    repeat(summonCount) {
+                        summonMinionNearBoss(enemy, if (random.nextFloat() < 0.65f) EnemyKind.SCOUT else EnemyKind.CASTER)
+                    }
+                    burst(enemy.position, Color(0xFF86EFAC), 14, 90f)
+                    enemy.skillCCooldown = if (phaseThree) 6.8f else 8.0f
+                }
+
+                // Root Snare is replaced by the passive five-second proximity binding mechanic.
+                enemy.skillDCooldown = max(enemy.skillDCooldown, 1f)
+            }
+
+            BossId.RUNE_LICH -> {
+                // Rune Blast: double cast after 50% HP.
+                if (enemy.skillACooldown <= 0f) {
+                    val side = Vec2(-dir.y, dir.x)
+                    val targets = if (phaseTwo) listOf(player, player + side * 115f) else listOf(player)
+                    targets.forEachIndexed { index, target ->
+                        bossTelegraphs += BossAoeTelegraph(
+                            center = clampInsideWorld(target, worldWidth, worldHeight),
+                            radius = if (phaseThree) 134f else 126f,
+                            delay = 0.58f + index * 0.12f,
+                            maxDelay = 0.58f + index * 0.12f,
+                            damage = 12f + wave * 0.50f,
+                            color = Color(0xFF7C83FF),
+                        )
+                    }
+                    enemy.skillACooldown = if (phaseThree) 2.5f else 3.0f
+                }
+
+                // Arcane Fan: 5 bolts -> 7 bolts, then double fan in enrage.
+                if (enemy.skillBCooldown <= 0f) {
+                    val baseAngle = atan2(dir.y, dir.x)
+                    val fanCount = if (phaseTwo) 7 else 5
+                    val fanWaves = if (phaseThree) 2 else 1
+                    repeat(fanWaves) { waveIndex ->
+                        val spread = if (phaseTwo) 0.72f else 0.46f
+                        repeat(fanCount) { index ->
+                            val t = if (fanCount == 1) 0f else index / (fanCount - 1f)
+                            val offset = -spread + spread * 2f * t + waveIndex * 0.10f
+                            val a = baseAngle + offset
+                            fireBossShot(enemy.position, Vec2(cos(a), sin(a)), if (phaseThree) 385f else 345f, 7.8f + wave * 0.30f, 12f, Color(0xFF93A4FF), 2.8f, 1.7f)
+                        }
+                    }
+                    enemy.skillBCooldown = if (phaseThree) 3.6f else 4.6f
+                }
+
+                // Rune Thralls: limited to avoid overwhelming the test build.
+                if (enemy.skillCCooldown <= 0f && nonBossEnemyCount() < bossMinionBudget()) {
+                    repeat(if (phaseThree) 3 else 2) { summonMinionNearBoss(enemy, if (random.nextFloat() < 0.7f) EnemyKind.CASTER else EnemyKind.ELITE) }
+                    burst(enemy.position, Color(0xFF8B5CF6), 16, 104f)
+                    enemy.skillCCooldown = if (phaseThree) 7.0f else 8.2f
+                }
+
+                // Rune Prison + Phase Step: slows the player and blinks away if too close.
+                if (enemy.skillDCooldown <= 0f) {
+                    areaEffects += SkillAreaEffect(
+                        center = player,
+                        maxRadius = 180f,
+                        life = if (phaseThree) 1.2f else 0.95f,
+                        maxLife = if (phaseThree) 1.2f else 0.95f,
+                        color = Color(0xFF6D5BFF),
+                        slowDurationOnTouch = 0.85f,
+                        damagePerSecond = if (phaseThree) 4.4f else 2.4f,
+                    )
+                    if ((player - enemy.position).length() < 300f || phaseThree) {
+                        enemy.position = safeBlinkNearPlayer(if (phaseThree) 600f else 520f)
+                        burst(enemy.position, Color(0xFF93A4FF), 14, 100f)
+                        val baseAngle = atan2((player - enemy.position).y, (player - enemy.position).x)
+                        repeat(if (phaseThree) 7 else 5) { index ->
+                            val spread = if (phaseThree) 0.66f else 0.44f
+                            val t = index / ((if (phaseThree) 7 else 5) - 1f)
+                            val a = baseAngle - spread + spread * 2f * t
+                            fireBossShot(enemy.position, Vec2(cos(a), sin(a)), 355f, 7.2f + wave * 0.25f, 11f, Color(0xFFB4B8FF), 2.6f, 1.5f)
+                        }
+                    }
+                    enemy.skillDCooldown = if (phaseThree) 5.8f else 7.2f
+                }
+            }
+
+            BossId.MOONFANG_HUNTER -> {
+                // Moon Pounce targets a fixed point ahead of movement; boss distance is irrelevant.
+                if (enemy.skillACooldown <= 0f) {
+                    val forward = if (lastMoveDir.length() < 0.05f) dir else lastMoveDir.normalized()
+                    val leadDistance = when {
+                        phaseThree -> 220f
+                        phaseTwo -> 165f
+                        else -> 110f
+                    }
+                    val pounceTarget = clampInsideWorld(player + forward * leadDistance, worldWidth, worldHeight)
+                    val telegraphDelay = when {
+                        phaseThree -> 0.44f
+                        phaseTwo -> 0.52f
+                        else -> 0.60f
+                    }
+                    val travelTime = ((pounceTarget - enemy.position).length() / (430f * 3f)).coerceIn(0.12f, 0.52f)
+                    bossTelegraphs += BossAoeTelegraph(
+                        center = pounceTarget,
+                        radius = when {
+                            phaseThree -> 132f
+                            phaseTwo -> 124f
+                            else -> 116f
+                        },
+                        delay = telegraphDelay,
+                        maxDelay = telegraphDelay,
+                        damage = 13f + wave * 0.46f,
+                        color = Color(0xFFBFC7D5),
+                        sourceBossId = BossId.MOONFANG_HUNTER,
+                        criticalHit = true,
+                    )
+                    enemy.dashWarmup = (telegraphDelay - travelTime).coerceAtLeast(0f)
+                    enemy.dashDir = (pounceTarget - enemy.position).normalized()
+                    enemy.dashTime = travelTime
+                    enemy.skillACooldown = 8f
+                    burst(enemy.position, Color(0xFFC7D2FE), 10, 82f)
+                }
+
+                // Cleaving Line replaces Fang Dash.
+                if (enemy.skillBCooldown <= 0f) {
+                    bossLineTelegraphs += BossLineTelegraph(
+                        origin = enemy.position,
+                        direction = dir,
+                        length = if (phaseThree) 1160f else 1040f,
+                        halfWidth = if (phaseThree) 54f else 46f,
+                        trackingTime = 1f,
+                        maxTrackingTime = 1f,
+                        lockedDelay = 0.3f,
+                        maxLockedDelay = 0.3f,
+                        damage = 11.5f + wave * 0.38f,
+                        sourceBossId = BossId.MOONFANG_HUNTER,
+                        color = Color(0xFFFF334D),
+                        bleedPercentPerSecond = 0.02f,
+                        bleedDuration = 3f,
+                        slowDuration = 0.5f,
+                    )
+                    enemy.skillBCooldown = if (phaseThree) 5.2f else 6.4f
+                }
+
+                // Wolf Shades is removed; Wolf Howl is event-driven by a marked critical hit.
+                enemy.skillCCooldown = max(enemy.skillCCooldown, 1f)
+
+                if (enemy.skillDCooldown <= 0f) {
+                    bossTelegraphs += BossAoeTelegraph(
+                        center = player,
+                        radius = if (phaseThree) 150f else 128f,
+                        delay = 0.64f,
+                        maxDelay = 0.64f,
+                        damage = 8.5f + wave * 0.26f,
+                        color = Color(0xFFFF4D6D),
+                        lingeringLife = if (phaseThree) 1.4f else 1.0f,
+                        lingeringSlowDuration = 0.45f,
+                        lingeringDamagePerSecond = if (phaseThree) 2.6f else 1.5f,
+                        sourceBossId = BossId.MOONFANG_HUNTER,
+                        stunDurationOnHit = 0.5f,
+                        applyHuntersMark = true,
+                    )
+                    enemy.skillDCooldown = 7f
+                }
+            }
+
+            else -> {
+                if (enemy.attackCooldown <= 0f) {
+                    bossTelegraphs += BossAoeTelegraph(
+                        center = player,
+                        radius = 88f,
+                        delay = 0.50f,
+                        maxDelay = 0.50f,
+                        damage = 7.5f + wave * 0.45f
+                    )
+                    enemy.attackCooldown = 1.2f
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(seed, paused, lifecycleActive) {
+        if (exitSubmitted) return@LaunchedEffect
+        if (enemies.isEmpty()) repeat(18) { spawnEnemy() }
+        if (testLabMode && !testChainInitialized) switchTestBoss(0, resetChain = true)
+        while (!runFinished && !exitSubmitted) {
+            if (hp <= 0f) {
+                if (testLabMode && testGodMode) {
+                    hp = stats.maxHp + bonusHp
+                } else {
+                    finishRunOnce()
+                    return@LaunchedEffect
+                }
+            }
+            if (paused || !lifecycleActive) {
+                delay(16)
+                continue
+            }
+            val dt = 0.016f
+            elapsed += dt
+            wave = 1 + (elapsed / 22f).toInt()
+            bossBannerTimer = max(0f, bossBannerTimer - dt)
+            rpgToastTimer = max(0f, rpgToastTimer - dt)
+            if (rpgToastTimer <= 0f) rpgToast = null
+            if (!testLabMode) {
+                if (previousHero != null && EchoRules.shouldSpawn(elapsed, previousHeroSpawned, activeBossExists())) {
+                    previousHeroSpawned = true
+                    val echoCombat = EchoRules.combatFor(previousHero)
+                    enemies += Enemy(
+                        position = offscreenSpawnPosition(distance = 560f),
+                        hp = echoCombat.maxHp,
+                        maxHp = echoCombat.maxHp,
+                        radius = 28f, speed = echoCombat.speed,
+                        color = Color(0xFFB794F6), kind = EnemyKind.BOSS,
+                        legacyHero = previousHero, skillACooldown = 2f, skillBCooldown = 4f, skillCCooldown = 6f,
+                    )
+                    bossBanner = "ПРЕЖНИЙ ТЫ · ${previousHero.name}"
+                    bossBannerTimer = 4f
+                }
+                if (wave > 3 && !activeBossExists() && wave != lastChampionSpawnWave) {
+                    spawnWaveChampion()
+                    lastChampionSpawnWave = wave
+                }
+                if (theme.type == BiomeType.DEAD_LAKE) {
+                    if (wave >= 15 && !banshiSpawned) {
+                        if (spawnScheduledBoss(BossId.BANSHI)) {
+                            banshiSpawned = true
+                        }
+                    }
+                    if (wave >= 30 && !graveWardenSpawned) {
+                        if (spawnScheduledBoss(BossId.GRAVE_WARDEN)) {
+                            graveWardenSpawned = true
+                        }
+                    }
+                    if (wave >= 50 && !runeLichSpawned) {
+                        if (spawnScheduledBoss(BossId.RUNE_LICH)) {
+                            runeLichSpawned = true
+                        }
+                    }
+                } else if (theme.type == BiomeType.NIGHTMARE) {
+                    if (wave >= 15 && !swampMatriarchSpawned) {
+                        if (spawnScheduledBoss(BossId.SWAMP_MATRIARCH)) {
+                            swampMatriarchSpawned = true
+                        }
+                    }
+                    if (wave >= 30 && !ratLordSpawned) {
+                        if (spawnScheduledBoss(BossId.RAT_LORD)) {
+                            ratLordSpawned = true
+                        }
+                    }
+                    if (wave >= 50 && !moonfangHunterSpawned) {
+                        if (spawnScheduledBoss(BossId.MOONFANG_HUNTER)) {
+                            moonfangHunterSpawned = true
+                        }
+                    }
+                } else {
+                    if (wave >= 15 && !swampMatriarchSpawned) {
+                        if (spawnScheduledBoss(BossId.SWAMP_MATRIARCH)) {
+                            swampMatriarchSpawned = true
+                        }
+                    }
+                    if (wave >= 30 && !graveWardenSpawned) {
+                        if (spawnScheduledBoss(BossId.GRAVE_WARDEN)) {
+                            graveWardenSpawned = true
+                        }
+                    }
+                    if (wave >= 50 && !runeLichSpawned) {
+                        if (spawnScheduledBoss(BossId.RUNE_LICH)) {
+                            runeLichSpawned = true
+                        }
+                    }
+                    if (wave >= 70 && !moonfangHunterSpawned) {
+                        if (spawnScheduledBoss(BossId.MOONFANG_HUNTER)) {
+                            moonfangHunterSpawned = true
+                        }
+                    }
+                }
+                if (wave >= 20 && wave % 5 == 0 && !activeBossExists() && wave != lastFallenBossSpawnWave) {
+                    spawnFallenBossMob()
+                    lastFallenBossSpawnWave = wave
+                }
+            }
+
+            attackCooldown -= dt
+            riftCooldown -= dt
+            fireballCooldown -= dt
+            pulseCooldown -= dt
+            playerSlowTimer = max(0f, playerSlowTimer - dt)
+            playerHeavySlowTimer = max(0f, playerHeavySlowTimer - dt)
+            playerBanshiSlowTimer = max(0f, playerBanshiSlowTimer - dt)
+            banshiAutoFocusTimer = max(0f, banshiAutoFocusTimer - dt)
+            playerStunTimer = max(0f, playerStunTimer - dt)
+            if (playerRootTimer > 0f) {
+                playerRootTimer = max(0f, playerRootTimer - dt)
+                if (playerRootTimer <= 0f) {
+                    playerRootDamageAccum = 0f
+                    playerRootBreakDamageThreshold = Float.POSITIVE_INFINITY
+                }
+            }
+            timedPoisonTimer = max(0f, timedPoisonTimer - dt)
+            if (timedPoisonTimer <= 0f) timedPoisonPercentPerSecond = 0f
+            playerBleedTimer = max(0f, playerBleedTimer - dt)
+            if (playerBleedTimer <= 0f) playerBleedPercentPerSecond = 0f
+            huntersMarkTimer = max(0f, huntersMarkTimer - dt)
+            if (huntersMarkTimer <= 0f) huntersMarkConsumed = false
+            riftShieldTimer = max(0f, riftShieldTimer - dt)
+            hp = min(stats.maxHp + bonusHp, hp + (stats.regenPerSecond + runRegenBonus) * dt)
+            val playerMaxHp = stats.maxHp + bonusHp
+            val hpBeforeCombatWhileRoot = hp
+            val poisonPercent = max(if (persistentPoisonActive) 0.02f else 0f, timedPoisonPercentPerSecond)
+            if (poisonPercent > 0f) hp -= playerMaxHp * poisonPercent * forgeIncomingDamageMultiplier * dt
+            if (playerBleedTimer > 0f && playerBleedPercentPerSecond > 0f) {
+                hp -= playerMaxHp * playerBleedPercentPerSecond * forgeIncomingDamageMultiplier * dt
+            }
+            if (emergencyFlaskAvailable && hp > 0f && hp <= (stats.maxHp + bonusHp) * 0.34f) {
+                val healAmount = max(34f, (stats.maxHp + bonusHp) * 0.38f)
+                hp = min(stats.maxHp + bonusHp, hp + healAmount)
+                emergencyFlaskAvailable = false
+                rpgToast = "Minor Healing Flask used • +${healAmount.roundToInt()} HP"
+                rpgToastTimer = 2.2f
+                burst(player, Color(0xFF86EFAC), 18, 130f)
+            }
+
+            if (dragVector.length() > 0.08f) lastMoveDir = dragVector.normalized()
+            val activeMatriarch = enemies.firstOrNull {
+                it.kind == EnemyKind.BOSS && it.bossId == BossId.SWAMP_MATRIARCH && it.hp > 0f
+            }
+            if (playerRootTimer <= 0f && activeMatriarch != null) {
+                val matriarchPhaseTwo = activeMatriarch.hp / activeMatriarch.maxHp <= 0.50f
+                val bindRadius = if (matriarchPhaseTwo) 330f else 260f
+                if ((player - activeMatriarch.position).length() <= bindRadius) {
+                    matriarchProximityTimer += dt
+                    if (matriarchProximityTimer >= 5f) {
+                        playerRootTimer = 1.5f
+                        playerRootDamageAccum = 0f
+                        playerRootBreakDamageThreshold = playerMaxHp * 0.08f
+                        matriarchProximityTimer = 0f
+                        rpgToast = "ROOTED • escape after 1.5s or 8% max-HP damage"
+                        rpgToastTimer = 1.8f
+                    }
+                } else {
+                    matriarchProximityTimer = 0f
+                }
+            } else if (activeMatriarch == null) {
+                matriarchProximityTimer = 0f
+            }
+            val terrainKind = terrainAt(player)
+            val terrainMoveFactor = when (terrainKind) {
+                TerrainKind.SWAMP -> if (hasSwampWalkerElixir) max(stats.swampMoveFactor, 0.88f) else stats.swampMoveFactor
+                TerrainKind.THORNS -> if (hasThornGuardDraught) max(stats.thornMoveFactor, 0.84f) else stats.thornMoveFactor
+                null -> 1f
+            }
+            val controlFactor = when {
+                playerStunTimer > 0f || playerRootTimer > 0f -> 0f
+                playerHeavySlowTimer > 0f -> 0.20f
+                playerBanshiSlowTimer > 0f -> 0.60f
+                playerSlowTimer > 0f -> if (hasSwampWalkerElixir) 0.82f else 0.70f
+                else -> 1f
+            }
+            if (terrainKind == TerrainKind.THORNS) {
+                hp -= max(0.20f, 2.4f * ((1f - stats.defense) * damageTakenMul * pactDamageTakenMul) * stats.thornDamageMultiplier * potionHazardDamageMul * pactHazardDamageMul) * dt
+                if (random.nextFloat() < 0.025f) {
+                    particles += Particle(player, Vec2(random.nextFloat() * 18f - 9f, random.nextFloat() * 10f - 5f), Color(0xFF86EFAC), 4f, 0.18f, 0.18f)
+                }
+            }
+            val currentPlayerMoveSpeed = stats.moveSpeed * moveSpeedMul * potionMoveSpeedMul * pactMoveSpeedMul * theme.heroMoveFactor * controlFactor * terrainMoveFactor
+            val move = dragVector.normalized() * (currentPlayerMoveSpeed * dt)
+            if (move.length() > 0.01f && random.nextFloat() < 0.18f) playerTrail += player to 0.28f
+            player = moveWithCollision(player, player + move)
+
+            val bossSpawnPressure = if (activeBossExists()) 0.35f else 1f
+            if (random.nextFloat() < (0.014f * theme.enemySpeedFactor + wave * 0.0007f) * 1.5f * bossSpawnPressure * pactSpawnPressureMul) spawnEnemy()
+
+            hazards.forEach { zone: HazardZone ->
+                val d = (player - zone.center).length()
+                if (d < zone.radius) {
+                    hp -= max(0.5f, zone.damagePerSecond * theme.hazardDamageFactor * stats.hazardDamageMultiplier * potionHazardDamageMul * pactHazardDamageMul * ((1f - stats.defense) * damageTakenMul * pactDamageTakenMul)) * dt
+                    if (random.nextFloat() < 0.08f) {
+                        particles += Particle(player, Vec2(random.nextFloat() * 30f - 15f, random.nextFloat() * 30f - 15f), Color(0xFFF43F5E), 7f, 0.18f, 0.18f)
+                    }
+                }
+            }
+            shrines.forEach { shrine: ShrineZone ->
+                val d = (player - shrine.center).length()
+                if (d < shrine.radius) {
+                    if (persistentPoisonActive || timedPoisonTimer > 0f) {
+                        persistentPoisonActive = false
+                        timedPoisonTimer = 0f
+                        timedPoisonPercentPerSecond = 0f
+                        rpgToast = "HOLY FOUNTAIN • poison cleansed"
+                        rpgToastTimer = 1.8f
+                    }
+                    hp = min(stats.maxHp + bonusHp, hp + 5.4f * theme.shrineHealFactor * stats.sanctuaryHealMultiplier * dt)
+                    if (random.nextFloat() < 0.03f) {
+                        particles += Particle(player, Vec2(0f, -10f - random.nextFloat() * 18f), theme.accent, 6f, 0.35f, 0.35f)
+                    }
+                }
+                enemies.forEach { enemy ->
+                    if (
+                        enemy.graveCasterEnhanced &&
+                        enemy.hp > 0f &&
+                        (enemy.position - shrine.center).length() < shrine.radius
+                    ) {
+                        enemy.hp -= enemy.maxHp * 0.10f * dt
+                        enemy.hitFlash = max(enemy.hitFlash, 0.08f)
+                        if (random.nextFloat() < 0.05f) {
+                            particles += Particle(enemy.position, Vec2(0f, -20f), theme.accent, 5f, 0.24f, 0.24f)
+                        }
+                    }
+                }
+            }
+
+            val focusedBanshi = if (banshiAutoFocusTimer > 0f) {
+                enemies.firstOrNull { it.kind == EnemyKind.BOSS && it.bossId == BossId.BANSHI && it.hp > 0f }
+            } else null
+            val nearest = focusedBanshi ?: enemies.minByOrNull { (it.position - player).length() }
+            if (nearest != null && attackCooldown <= 0f) {
+                val dir = (nearest.position - player).normalized()
+                val crit = if (random.nextFloat() < (stats.critChance + critBonus).coerceAtMost(0.55f)) 1.6f else 1f
+                projectiles += Projectile(
+                    position = player,
+                    velocity = dir * 540f,
+                    damage = stats.damage * damageMul * crit,
+                    radius = 8f + (damageMul - 1f) * 2f,
+                    color = kit.bulletColor,
+                    life = 1.2f,
+                    isBasicAttack = true,
+                    bouncesRemaining = when {
+                        bladeLevel >= 5 -> 2
+                        bladeLevel >= 3 -> 1
+                        else -> 0
+                    },
+                )
+                attackCooldown = (stats.attackInterval / attackSpeedMul).coerceAtLeast(0.12f)
+            }
+
+            fireballRequest?.let { target ->
+                castFireball(clampInsideWorld(target, worldWidth, worldHeight))
+                fireballRequest = null
+            }
+
+            val castIterator = playerCastEffects.iterator()
+            while (castIterator.hasNext()) {
+                val effect = castIterator.next()
+                effect.life -= dt
+                if (effect.life <= 0f) castIterator.remove()
+            }
+
+            val areaIterator = areaEffects.iterator()
+            while (areaIterator.hasNext()) {
+                val effect = areaIterator.next()
+                if (!effect.persistentUntilBossDeath) effect.life -= dt
+                val playerInsideEffect = (player - effect.center).length() < effect.maxRadius
+                if (playerInsideEffect) {
+                    if (effect.slowDurationOnTouch > 0f) {
+                        playerSlowTimer = max(playerSlowTimer, effect.slowDurationOnTouch * if (hasSwampWalkerElixir) 0.72f else 1f)
+                    }
+                    if (effect.stunDurationOnTouch > 0f && !effect.triggered) {
+                        playerStunTimer = max(playerStunTimer, effect.stunDurationOnTouch)
+                    }
+                    if (effect.damagePerSecond > 0f) {
+                        hp -= max(0.4f, effect.damagePerSecond * ((1f - stats.defense) * damageTakenMul)) * dt
+                    }
+                }
+                effect.triggered = playerInsideEffect
+                if (!effect.persistentUntilBossDeath && effect.life <= 0f) areaIterator.remove()
+            }
+
+            val telegraphIterator = bossTelegraphs.iterator()
+            while (telegraphIterator.hasNext()) {
+                val telegraph = telegraphIterator.next()
+                telegraph.delay -= dt
+                if (telegraph.delay <= 0f) {
+                    val playerHitByTelegraph = (player - telegraph.center).length() < telegraph.radius
+                    if (telegraph.sourceBossId == BossId.MOONFANG_HUNTER && telegraph.criticalHit) {
+                        enemies.firstOrNull {
+                            it.kind == EnemyKind.BOSS && it.bossId == BossId.MOONFANG_HUNTER && it.hp > 0f
+                        }?.let { moonfang ->
+                            moonfang.position = pushPlayerOutOfObstacle(telegraph.center)
+                            moonfang.dashWarmup = 0f
+                            moonfang.dashTime = 0f
+                        }
+                    }
+                    if (playerHitByTelegraph) {
+                        applyPlayerHit(
+                            rawDamage = telegraph.damage,
+                            minimumDamage = if (telegraph.damage > 0f) 3f else 0f,
+                            stunDuration = telegraph.stunDurationOnHit,
+                            poisonPercentPerSecond = telegraph.poisonPercentPerSecond,
+                            poisonDuration = telegraph.poisonDuration,
+                            criticalHit = telegraph.criticalHit,
+                            applyHuntersMark = telegraph.applyHuntersMark,
+                        )
+                        if (telegraph.summonEliteCountOnHit > 0) {
+                            repeat(telegraph.summonEliteCountOnHit) {
+                                summonBanshiEliteAt(telegraph.center, telegraph.sourceBossId ?: BossId.BANSHI)
+                            }
+                            rpgToast = "SOUL ECHOES • Elite monsters arrived"
+                            rpgToastTimer = 1.8f
+                        }
+                        screenShake = max(screenShake, 0.48f)
+                    }
+
+                    if (telegraph.championCanHitSwampMatriarch) {
+                        enemies.firstOrNull {
+                            it.kind == EnemyKind.BOSS &&
+                                it.bossId == BossId.SWAMP_MATRIARCH &&
+                                (it.position - telegraph.center).length() < it.radius + telegraph.radius
+                        }?.let { matriarch ->
+                            matriarch.hp -= matriarch.maxHp * 0.10f
+                            matriarch.stunTimer = max(matriarch.stunTimer, 1f)
+                            matriarch.hitFlash = 0.35f
+                            rpgToast = "CHAMPION STRIKE • Matriarch -10% max HP"
+                            rpgToastTimer = 1.8f
+                            burst(matriarch.position, Color(0xFFFF7A3D), 20, 145f)
+                        }
+                    }
+
+                    if (
+                        telegraph.sourceBossId == BossId.MOONFANG_HUNTER &&
+                        telegraph.criticalHit &&
+                        terrainCircleIntersects(telegraph.center, telegraph.radius, TerrainKind.THORNS)
+                    ) {
+                        enemies.firstOrNull {
+                            it.kind == EnemyKind.BOSS && it.bossId == BossId.MOONFANG_HUNTER
+                        }?.let { moonfang ->
+                            moonfang.stunTimer = max(moonfang.stunTimer, 1f)
+                            moonfang.bleedTimer = 3f
+                            moonfang.bleedDamagePerSecond = moonfang.maxHp * 0.03f
+                            rpgToast = "WOLFSBANE THORNS • Moonfang stunned and bleeding"
+                            rpgToastTimer = 2f
+                            burst(telegraph.center, Color(0xFF84CC16), 18, 135f)
+                        }
+                    }
+
+                    areaEffects += SkillAreaEffect(
+                        center = telegraph.center,
+                        maxRadius = telegraph.radius,
+                        life = 0.30f,
+                        maxLife = 0.30f,
+                        color = telegraph.color,
+                        sourceBossId = telegraph.sourceBossId,
+                    )
+                    if (telegraph.lingeringLife > 0f) {
+                        areaEffects += SkillAreaEffect(
+                            center = telegraph.center,
+                            maxRadius = telegraph.radius,
+                            life = telegraph.lingeringLife,
+                            maxLife = telegraph.lingeringLife,
+                            color = telegraph.color.copy(alpha = 0.62f),
+                            slowDurationOnTouch = telegraph.lingeringSlowDuration,
+                            damagePerSecond = telegraph.lingeringDamagePerSecond,
+                            stunDurationOnTouch = telegraph.lingeringStunDuration,
+                            sourceBossId = telegraph.sourceBossId,
+                            persistentUntilBossDeath = telegraph.persistentUntilBossDeath,
+                            triggered = playerHitByTelegraph && telegraph.lingeringStunDuration > 0f,
+                        )
+                    }
+                    burst(telegraph.center, telegraph.color, 12, 115f)
+                    telegraphIterator.remove()
+                }
+            }
+
+            val arcIterator = bossArcWaves.iterator()
+            while (arcIterator.hasNext()) {
+                val arc = arcIterator.next()
+                arc.radius += arc.speed * dt
+                val toPlayer = player - arc.origin
+                val playerDistance = toPlayer.length()
+                val progress = (arc.radius / arc.maxRadius).coerceIn(0f, 1f)
+                val halfAngle = 0.34f + progress * 0.58f
+                val inArcDirection = if (playerDistance < 0.01f) true else {
+                    arc.direction.normalized().x * toPlayer.normalized().x +
+                        arc.direction.normalized().y * toPlayer.normalized().y >= cos(halfAngle)
+                }
+                if (
+                    !arc.hitPlayer &&
+                    inArcDirection &&
+                    kotlin.math.abs(playerDistance - arc.radius) <= arc.thickness * 0.5f + 18f
+                ) {
+                    applyPlayerHit(rawDamage = arc.damage, minimumDamage = 3f)
+                    arc.hitPlayer = true
+                    screenShake = max(screenShake, 0.48f)
+                    burst(player, arc.color, 12, 105f)
+                }
+                if (arc.radius >= arc.maxRadius) arcIterator.remove()
+            }
+
+            val chainIterator = bossHomingChains.iterator()
+            while (chainIterator.hasNext()) {
+                val chain = chainIterator.next()
+                val sourceBoss = enemies.firstOrNull {
+                    it.kind == EnemyKind.BOSS && it.bossId == chain.sourceBossId && it.hp > 0f
+                }
+                if (sourceBoss == null) {
+                    chainIterator.remove()
+                    continue
+                }
+                chain.life -= dt
+                val chaseDirection = (player - chain.position).normalized()
+                val chainSpeed = max(90f, currentPlayerMoveSpeed * 0.90f)
+                chain.position = chain.position + chaseDirection * chainSpeed * dt
+                if (!chain.hitPlayer && (chain.position - player).length() < 32f) {
+                    chain.hitPlayer = true
+                    playerStunTimer = max(playerStunTimer, 1f)
+                    val cleaveDirection = (player - sourceBoss.position).normalized().let {
+                        if (it.length() < 0.01f) sourceBoss.facing else it
+                    }
+                    bossLineTelegraphs += BossLineTelegraph(
+                        origin = sourceBoss.position,
+                        direction = cleaveDirection,
+                        length = 900f,
+                        halfWidth = 42f,
+                        trackingTime = 1f,
+                        maxTrackingTime = 1f,
+                        lockedDelay = 0.10f,
+                        maxLockedDelay = 0.10f,
+                        damage = 16f + wave * 0.48f,
+                        sourceBossId = BossId.GRAVE_WARDEN,
+                        color = Color(0xFFE7D7B8),
+                        destroysSoul = true,
+                        bossDamagePercentOnSoul = 0.15f,
+                        bossStunOnSoul = 1f,
+                    )
+                    rpgToast = "SPECTRAL CHAIN • cleave incoming"
+                    rpgToastTimer = 1.2f
+                    burst(player, Color(0xFFD6C6A6), 14, 95f)
+                    chainIterator.remove()
+                    continue
+                }
+                if (chain.life <= 0f || isInsideObstacle(chain.position)) chainIterator.remove()
+            }
+
+            val groundWaveIterator = bossGroundWaves.iterator()
+            while (groundWaveIterator.hasNext()) {
+                val groundWave = groundWaveIterator.next()
+                groundWave.life -= dt
+                groundWave.position = groundWave.position + groundWave.direction.normalized() * groundWave.speed * dt
+                val side = Vec2(-groundWave.direction.y, groundWave.direction.x).normalized()
+                val waveStart = groundWave.position - side * groundWave.halfWidth
+                val waveEnd = groundWave.position + side * groundWave.halfWidth
+                if (!groundWave.hitPlayer && distanceToSegment(player, waveStart, waveEnd) <= 34f) {
+                    applyPlayerHit(rawDamage = groundWave.damage, minimumDamage = 3f, stunDuration = 0.5f)
+                    groundWave.hitPlayer = true
+                    screenShake = max(screenShake, 0.52f)
+                    burst(player, Color(0xFFB7A17A), 14, 115f)
+                }
+                if (
+                    groundWave.life <= 0f ||
+                    isInsideObstacle(groundWave.position) ||
+                    groundWave.position.x !in 0f..worldWidth ||
+                    groundWave.position.y !in 0f..worldHeight
+                ) {
+                    groundWaveIterator.remove()
+                }
+            }
+
+            val lineIterator = bossLineTelegraphs.iterator()
+            while (lineIterator.hasNext()) {
+                val line = lineIterator.next()
+                val sourceBoss = enemies.firstOrNull {
+                    it.kind == EnemyKind.BOSS && it.bossId == line.sourceBossId && it.hp > 0f
+                }
+                if (sourceBoss == null) {
+                    lineIterator.remove()
+                    continue
+                }
+                if (line.trackingTime > 0f) {
+                    line.origin = sourceBoss.position
+                    val trackingDirection = (player - sourceBoss.position).normalized()
+                    if (trackingDirection.length() > 0.01f) {
+                        line.direction = trackingDirection
+                        sourceBoss.facing = trackingDirection
+                    }
+                    line.trackingTime = max(0f, line.trackingTime - dt)
+                } else {
+                    line.lockedDelay -= dt
+                    if (line.lockedDelay <= 0f) {
+                        val lineEnd = line.origin + line.direction.normalized() * line.length
+                        if (distanceToSegment(player, line.origin, lineEnd) <= line.halfWidth + 18f) {
+                            applyPlayerHit(rawDamage = line.damage, minimumDamage = 3f)
+                            playerBleedTimer = max(playerBleedTimer, line.bleedDuration)
+                            playerBleedPercentPerSecond = max(playerBleedPercentPerSecond, line.bleedPercentPerSecond)
+                            playerHeavySlowTimer = max(playerHeavySlowTimer, line.slowDuration)
+                            screenShake = max(screenShake, 0.56f)
+                        }
+                        if (line.destroysSoul) {
+                            val soulHitIndex = decor.indices.firstOrNull { index ->
+                                if (destroyedSoulDecorIndices.contains(index)) return@firstOrNull false
+                                val node = decor[index]
+                                val sprite = decorSprites.getOrNull(node.spriteIndex) ?: return@firstOrNull false
+                                sprite.assetName.contains("soul_", ignoreCase = true) &&
+                                    distanceToSegment(node.anchor, line.origin, lineEnd) <= line.halfWidth + node.worldWidth * 0.28f
+                            }
+                            if (soulHitIndex != null) {
+                                destroyedSoulDecorIndices += soulHitIndex
+                                sourceBoss.hp -= sourceBoss.maxHp * line.bossDamagePercentOnSoul
+                                sourceBoss.stunTimer = max(sourceBoss.stunTimer, line.bossStunOnSoul)
+                                sourceBoss.hitFlash = 0.45f
+                                val soulPosition = decor[soulHitIndex].anchor
+                                burst(soulPosition, Color(0xFFA5F3FC), 24, 165f)
+                                rpgToast = "SOUL SHATTERED • Grave Warden -15% max HP"
+                                rpgToastTimer = 2.2f
+                            }
+                        }
+                        burst(line.origin + line.direction.normalized() * min(line.length, 280f), line.color, 18, 170f)
+                        lineIterator.remove()
+                    }
+                }
+            }
+
+            val enemyShotIterator = enemySkillShots.iterator()
+            while (enemyShotIterator.hasNext()) {
+                val shot = enemyShotIterator.next()
+                shot.life -= dt
+                if (shot.activationDelay > 0f) {
+                    shot.activationDelay = max(0f, shot.activationDelay - dt)
+                    if (shot.life <= 0f) enemyShotIterator.remove()
+                    continue
+                }
+                if (shot.homing) {
+                    val homingDirection = (player - shot.position).normalized()
+                    if (homingDirection.length() > 0.01f) shot.velocity = homingDirection * shot.homingSpeed
+                }
+                shot.position = shot.position + shot.velocity * dt
+                val hitPlayer = (shot.position - player).length() < shot.radius + 18f
+                val blockedByWall = isInsideObstacle(shot.position)
+                val expired = blockedByWall || shot.life <= 0f || shot.position.x !in 0f..worldWidth || shot.position.y !in 0f..worldHeight
+                if (hitPlayer) {
+                    applyPlayerHit(
+                        rawDamage = shot.damage,
+                        minimumDamage = 2f,
+                        poisonPercentPerSecond = shot.poisonPercentPerSecond,
+                        poisonDuration = shot.poisonDuration,
+                        criticalHit = shot.criticalHit,
+                    )
+                    playerSlowTimer = max(playerSlowTimer, shot.slowDuration * if (hasSwampWalkerElixir) 0.72f else 1f)
+                    burst(player, shot.color, 7, 75f)
+                    screenShake = max(screenShake, 0.35f)
+                }
+                if (hitPlayer || expired) enemyShotIterator.remove()
+            }
+
+            val projectileIterator = projectiles.iterator()
+            while (projectileIterator.hasNext()) {
+                val p = projectileIterator.next()
+                p.position = p.position + p.velocity * dt
+                p.life -= dt
+                var remove = p.life <= 0f || p.position.x !in 0f..worldWidth || p.position.y !in 0f..worldHeight
+                if (!remove) {
+                    val hitEnemy = enemies.firstOrNull { enemy ->
+                        enemy.hp > 0f &&
+                            System.identityHashCode(enemy) !in p.hitEnemyTokens &&
+                            (enemy.position - p.position).length() < enemy.radius + p.radius
+                    }
+                    if (hitEnemy != null) {
+                        p.hitEnemyTokens += System.identityHashCode(hitEnemy)
+                        dealDamageToEnemy(hitEnemy, p.damage)
+                        if (dragonBurn && spirit == SpiritType.DRAGON) dealDamageToEnemy(hitEnemy, stats.damage * 0.22f)
+                        if (p.slowDuration > 0f) hitEnemy.slowTimer = max(hitEnemy.slowTimer, p.slowDuration)
+                        hitEnemy.hitFlash = 0.12f
+                        burst(p.position, p.color, 4, 55f)
+                        screenShake = max(screenShake, 0.45f)
+
+                        val nextTarget = if (p.isBasicAttack && p.bouncesRemaining > 0) {
+                            enemies
+                                .asSequence()
+                                .filter { candidate ->
+                                    candidate.hp > 0f &&
+                                        System.identityHashCode(candidate) !in p.hitEnemyTokens &&
+                                        (candidate.position - hitEnemy.position).length() <= 280f
+                                }
+                                .minByOrNull { candidate -> (candidate.position - hitEnemy.position).length() }
+                        } else {
+                            null
+                        }
+
+                        if (nextTarget != null) {
+                            val bounceDirection = (nextTarget.position - hitEnemy.position).normalized()
+                            val projectileSpeed = p.velocity.length().coerceAtLeast(540f)
+                            p.position = hitEnemy.position + bounceDirection * (hitEnemy.radius + p.radius + 4f)
+                            p.velocity = bounceDirection * projectileSpeed
+                            p.damage *= 0.80f
+                            p.bouncesRemaining -= 1
+                            p.life = max(p.life, 0.55f)
+                            burst(hitEnemy.position, p.color.copy(alpha = 0.75f), 5, 65f)
+                        } else {
+                            remove = true
+                        }
+                    }
+                }
+                if (remove) projectileIterator.remove()
+            }
+
+            catchUpTeleportsThisFrame = 0
+
+            val enemyIterator = enemies.iterator()
+            while (enemyIterator.hasNext()) {
+                val enemy = enemyIterator.next()
+                enemy.hitFlash = max(0f, enemy.hitFlash - dt * 2f)
+                enemy.attackCooldown -= dt
+                enemy.dashCooldown -= dt
+                enemy.dashWarmup = max(0f, enemy.dashWarmup - dt)
+                if (enemy.dashWarmup <= 0f) enemy.dashTime = max(0f, enemy.dashTime - dt)
+                enemy.skillACooldown -= dt
+                enemy.skillBCooldown -= dt
+                enemy.skillCCooldown -= dt
+                enemy.skillDCooldown -= dt
+                enemy.slowTimer = max(0f, enemy.slowTimer - dt)
+                enemy.stunTimer = max(0f, enemy.stunTimer - dt)
+                enemy.temporaryResistanceZeroTimer = max(0f, enemy.temporaryResistanceZeroTimer - dt)
+                enemy.moveSpeedBuffTimer = max(0f, enemy.moveSpeedBuffTimer - dt)
+                enemy.contactRootCooldown = max(0f, enemy.contactRootCooldown - dt)
+                if (enemy.banshiChaseTimer > 0f) {
+                    enemy.banshiChaseTimer = max(0f, enemy.banshiChaseTimer - dt)
+                }
+                if (enemy.banshiChokeTimer > 0f) {
+                    enemy.banshiChokeTimer = max(0f, enemy.banshiChokeTimer - dt)
+                    hp -= playerMaxHp * 0.03f * forgeIncomingDamageMultiplier * dt
+                    enemy.position = clampInsideWorld(player + Vec2(0f, -26f), worldWidth, worldHeight)
+                    if (random.nextFloat() < 0.10f) {
+                        particles += Particle(player, Vec2(0f, -22f), Color(0xFF67E8F9), 5f, 0.22f, 0.22f)
+                    }
+                }
+                if (enemy.bleedTimer > 0f) {
+                    enemy.bleedTimer = max(0f, enemy.bleedTimer - dt)
+                    enemy.hp -= enemy.bleedDamagePerSecond * dt
+                    if (enemy.bleedTimer <= 0f) enemy.bleedDamagePerSecond = 0f
+                }
+                if (enemy.specialScoutActive) {
+                    enemy.specialScoutTimer = max(0f, enemy.specialScoutTimer - dt)
+                    if (enemy.specialScoutTimer <= 0f && enemy.hp > 0f) {
+                        val ratLord = enemies.firstOrNull {
+                            it.kind == EnemyKind.BOSS && it.bossId == BossId.RAT_LORD && it.hp > 0f
+                        }
+                        if (ratLord != null) {
+                            ratLord.hp = min(ratLord.maxHp, ratLord.hp + enemy.hp.coerceAtLeast(0f))
+                            rpgToast = "BROKEN ORDER FAILED • Rat Lord healed ${enemy.hp.roundToInt()} HP"
+                            rpgToastTimer = 2.2f
+                            burst(ratLord.position, Color(0xFFA3E635), 16, 105f)
+                        }
+                        enemy.specialScoutActive = false
+                    }
+                }
+
+                catchUpTeleportIfNeeded(enemy)
+
+                val toPlayer = player - enemy.position
+                val distanceToPlayer = toPlayer.length()
+                val dir = toPlayer.normalized()
+                val inWallFactor = if (isInsideObstacle(enemy.position)) 0.60f else 1f
+                val howlSpeedFactor = if (enemy.moveSpeedBuffTimer > 0f && enemy.kind != EnemyKind.BOSS) 1.40f else 1f
+                var enemySpeed = enemy.speed * inWallFactor * howlSpeedFactor * if (enemy.slowTimer > 0f) 0.55f else 1f
+                if (enemy.kind == EnemyKind.BOSS && enemy.bossId == BossId.BANSHI && enemy.banshiChaseTimer > 0f) {
+                    val banshiPhaseTwo = enemy.hp / enemy.maxHp <= 0.50f
+                    enemySpeed = max(90f, currentPlayerMoveSpeed * if (banshiPhaseTwo) 1.40f else 1.20f)
+                }
+                val bossLineLocked = enemy.kind == EnemyKind.BOSS && bossLineTelegraphs.any { it.sourceBossId == enemy.bossId }
+                val banshiCastingOrAttached =
+                    enemy.kind == EnemyKind.BOSS &&
+                    enemy.bossId == BossId.BANSHI &&
+                    (enemy.banshiSoulWailCastTimer > 0f || enemy.banshiChokeTimer > 0f)
+                if (enemy.stunTimer > 0f || (enemy.kind == EnemyKind.BOSS && enemy.dashWarmup > 0f) || bossLineLocked || banshiCastingOrAttached) enemySpeed = 0f
+
+                if (enemy.kind == EnemyKind.ELITE && enemy.dashCooldown <= 0f && enemy.dashWarmup <= 0f && enemy.dashTime <= 0f) {
+                    enemy.dashWarmup = 0.30f
+                    enemy.dashDir = dir
+                    enemy.dashCooldown = 3.0f
+                    burst(enemy.position, enemy.color.copy(alpha = 0.85f), 8, 45f)
+                }
+                if (enemy.kind == EnemyKind.ELITE && enemy.dashWarmup > 0f) {
+                    enemySpeed = 0f
+                    if (random.nextFloat() < 0.30f) particles += Particle(enemy.position, enemy.dashDir * 20f, enemy.color, 7f, 0.18f, 0.18f)
+                } else if (enemy.kind == EnemyKind.ELITE && enemy.dashWarmup <= 0f && enemy.dashCooldown > 2.68f && enemy.dashTime <= 0f) {
+                    enemy.dashTime = 0.18f
+                }
+                val isDashing = (enemy.kind == EnemyKind.ELITE || enemy.kind == EnemyKind.BOSS) && enemy.dashWarmup <= 0f && enemy.dashTime > 0f && enemy.stunTimer <= 0f
+
+                var stableAnimationMoveDir = dir
+                val tacticalMoveDir = if (!isDashing && enemy.kind != EnemyKind.BOSS && dir.length() > 0.01f) {
+                    val playerHeading = when {
+                        dragVector.length() > 0.08f -> dragVector.normalized()
+                        lastMoveDir.length() > 0.01f -> lastMoveDir.normalized()
+                        else -> Vec2(0f, -1f)
+                    }
+                    val left = Vec2(-playerHeading.y, playerHeading.x)
+                    val roleTarget = when (enemy.surroundRole) {
+                        1 -> {
+                            val flankDistance = when (enemy.kind) {
+                                EnemyKind.SCOUT -> 145f
+                                EnemyKind.CASTER -> 175f
+                                EnemyKind.TANK -> 112f
+                                EnemyKind.ELITE -> 130f
+                                EnemyKind.CHAMPION -> 145f
+                                EnemyKind.BOSS -> 0f
+                            } * enemy.surroundOffsetScale
+                            player + left * flankDistance + playerHeading * 28f
+                        }
+                        2 -> {
+                            val flankDistance = when (enemy.kind) {
+                                EnemyKind.SCOUT -> 145f
+                                EnemyKind.CASTER -> 175f
+                                EnemyKind.TANK -> 112f
+                                EnemyKind.ELITE -> 130f
+                                EnemyKind.CHAMPION -> 145f
+                                EnemyKind.BOSS -> 0f
+                            } * enemy.surroundOffsetScale
+                            player - left * flankDistance + playerHeading * 28f
+                        }
+                        3 -> {
+                            val leadDistance = when (enemy.kind) {
+                                EnemyKind.SCOUT -> 170f
+                                EnemyKind.CASTER -> 125f
+                                EnemyKind.TANK -> 100f
+                                EnemyKind.ELITE -> 145f
+                                EnemyKind.CHAMPION -> 155f
+                                EnemyKind.BOSS -> 0f
+                            } * enemy.surroundOffsetScale
+                            player + playerHeading * leadDistance
+                        }
+                        else -> player
+                    }
+                    val roleDir = (roleTarget - enemy.position).normalized().let {
+                        if (it.length() > 0.01f) it else dir
+                    }
+                    val roleBaseStrength = when (enemy.surroundRole) {
+                        0 -> 0f
+                        3 -> 0.72f
+                        else -> 0.62f
+                    }
+                    val waveStrength = (0.72f + wave.coerceAtMost(20) * 0.014f).coerceAtMost(1f)
+                    val closeInFactor = ((distanceToPlayer - (enemy.radius + 54f)) / 260f).coerceIn(0f, 1f)
+                    val roleStrength = roleBaseStrength * waveStrength * closeInFactor
+                    val roleSteeredDir = (dir * (1f - roleStrength) + roleDir * roleStrength).normalized()
+                    // Animation follows the stable tactical route before local avoidance is added.
+                    // This prevents frame-to-frame left/right flicker while enemies separate.
+                    stableAnimationMoveDir = roleSteeredDir
+                    var desiredDir = roleSteeredDir
+
+                    // Local separation prevents a whole pack from collapsing into one stack.
+                    var separation = Vec2.Zero
+                    var nearbyCount = 0
+                    for (other in enemies) {
+                        if (other === enemy || other.kind == EnemyKind.BOSS || other.hp <= 0f) continue
+                        val awayDelta = enemy.position - other.position
+                        val awayDistance = awayDelta.length()
+                        val preferredDistance = enemy.radius + other.radius + 18f
+                        val separationRadius = preferredDistance * 1.45f
+                        if (awayDistance > 0.001f && awayDistance < separationRadius) {
+                            val pressure = ((separationRadius - awayDistance) / separationRadius).coerceIn(0f, 1f)
+                            separation = separation + awayDelta.normalized() * pressure
+                            nearbyCount += 1
+                            if (nearbyCount >= 8) break
+                        }
+                    }
+                    if (separation.length() > 0.01f) {
+                        val separationStrength = if (distanceToPlayer < enemy.radius + 75f) 0.38f else 0.62f
+                        desiredDir = (desiredDir + separation.normalized() * separationStrength).normalized()
+                    }
+                    desiredDir
+                } else {
+                    dir
+                }
+
+                val moveDir = if (isDashing) enemy.dashDir else tacticalMoveDir
+                val moveSpeed = when {
+                    enemy.kind == EnemyKind.ELITE && enemy.dashTime > 0f -> 560f * 1.4f * inWallFactor
+                    enemy.kind == EnemyKind.BOSS && enemy.dashTime > 0f -> 430f * 3f * inWallFactor
+                    else -> enemySpeed
+                }
+                if (moveDir.length() > 0.01f) enemy.facing = moveDir
+                val visualMoveDir = when {
+                    isDashing -> enemy.dashDir
+                    enemy.kind == EnemyKind.BOSS -> moveDir
+                    else -> stableAnimationMoveDir
+                }
+                updateEnemyVisualDirection(
+                    enemy = enemy,
+                    targetDirection = visualMoveDir,
+                    dt = dt,
+                    immediate = isDashing,
+                )
+                enemy.position = clampInsideWorld(enemy.position + moveDir * moveSpeed * dt, worldWidth, worldHeight)
+
+                if (enemy.kind == EnemyKind.CASTER && enemy.attackCooldown <= 0f) {
+                    enemySkillShots += EnemySkillShot(
+                        position = enemy.position,
+                        velocity = dir * 330f,
+                        damage = 5.5f + wave * 0.35f,
+                        radius = 10f,
+                        color = Color(0xFF67E8F9),
+                        life = 2.0f,
+                    )
+                    enemy.attackCooldown = 2.0f
+                    burst(enemy.position, Color(0xFF67E8F9), 5, 50f)
+                }
+
+                if (enemy.kind == EnemyKind.CHAMPION && enemy.bossId == null && enemy.attackCooldown <= 0f) {
+                    bossTelegraphs += BossAoeTelegraph(
+                        center = player,
+                        radius = 94f,
+                        delay = 0.58f,
+                        maxDelay = 0.58f,
+                        damage = 8.0f + wave * 0.34f,
+                        color = Color(0xFFFF7A3D),
+                        lingeringLife = 0.70f,
+                        lingeringSlowDuration = 0.55f,
+                        lingeringDamagePerSecond = 2.2f + wave * 0.06f,
+                        championCanHitSwampMatriarch = true,
+                    )
+                    enemy.attackCooldown = 5.0f
+                    burst(enemy.position, Color(0xFFFF7A3D), 7, 70f)
+                }
+
+                if (enemy.kind == EnemyKind.BOSS && enemy.stunTimer <= 0f) {
+                    updateBossSkills(enemy, dir, dt)
+                }
+
+                val distance = (enemy.position - player).length()
+                if (
+                    enemy.kind == EnemyKind.BOSS &&
+                    enemy.bossId == BossId.BANSHI &&
+                    enemy.banshiChaseTimer > 0f &&
+                    distance < enemy.radius + 22f
+                ) {
+                    enemy.banshiChaseTimer = 0f
+                    enemy.banshiChokeTimer = 3f
+                    playerBanshiSlowTimer = max(playerBanshiSlowTimer, 5f)
+                    rpgToast = "BANSHI CHOKE • 3% max HP/s • Push to escape"
+                    rpgToastTimer = 2f
+                    burst(player, Color(0xFF67E8F9), 18, 115f)
+                }
+                if (distance < enemy.radius + 18f) {
+                    val contactBase = enemy.legacyHero?.let { EchoRules.combatFor(it).contactDamagePerSecond }
+                        ?: if (enemy.kind == EnemyKind.BOSS) 8.0f + wave * 0.24f else 4.8f + wave * 0.18f
+                    val suppressBanshiContact =
+                        enemy.kind == EnemyKind.BOSS &&
+                        enemy.bossId == BossId.BANSHI &&
+                        (enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f)
+                    val isRatSummonedScout = enemy.kind == EnemyKind.SCOUT && enemy.summonOwnerBossId == BossId.RAT_LORD
+                    if (suppressBanshiContact) {
+                        // Incorporeal chase and choke replace normal melee/contact damage.
+                    } else if (isRatSummonedScout) {
+                        if (enemy.attackCooldown <= 0f) {
+                            enemy.basicAttackCounter += 1
+                            val criticalAttack = enemy.basicAttackCounter % 3 == 0
+                            applyPlayerHit(
+                                rawDamage = contactBase * if (criticalAttack) 1.6f else 1f,
+                                minimumDamage = 2.2f,
+                                criticalHit = criticalAttack,
+                            )
+                            if (criticalAttack) applyTimedPoison(percentPerSecond = 0.03f, duration = 3f)
+                            enemy.attackCooldown = 0.90f
+                            screenShake = max(screenShake, 0.35f)
+                        }
+                    } else {
+                        hp -= max(2.2f, contactBase * ((1f - stats.defense) * damageTakenMul)) * dt
+                    }
+                    if (enemy.kind == EnemyKind.ELITE && enemy.dashTime > 0f) playerStunTimer = max(playerStunTimer, 0.30f)
+                    if (enemy.kind == EnemyKind.BOSS && enemy.dashTime > 0f) playerStunTimer = max(playerStunTimer, 0.25f)
+                    if (enemy.kind == EnemyKind.BOSS && enemy.bossId == BossId.RAT_LORD && enemy.contactRootCooldown <= 0f) {
+                        playerRootTimer = max(playerRootTimer, 1f)
+                        playerRootDamageAccum = 0f
+                        playerRootBreakDamageThreshold = Float.POSITIVE_INFINITY
+                        enemy.contactRootCooldown = 15f
+                    }
+                    screenShake = max(screenShake, if (enemy.kind == EnemyKind.BOSS) 0.44f else 0.35f)
+                }
+                if (enemy.hp <= 0f) {
+                    if (enemy.specialScoutActive && enemy.summonOwnerBossId == BossId.RAT_LORD) {
+                        enemies.firstOrNull {
+                            it.kind == EnemyKind.BOSS && it.bossId == BossId.RAT_LORD && it.hp > 0f
+                        }?.let { ratLord ->
+                            ratLord.stunTimer = max(ratLord.stunTimer, 3f)
+                            ratLord.temporaryResistanceZeroTimer = max(ratLord.temporaryResistanceZeroTimer, 20f)
+                            rpgToast = "BROKEN ORDER • Rat Lord stunned, resistance 0% for 20s"
+                            rpgToastTimer = 2.5f
+                            burst(ratLord.position, Color(0xFFEF4444), 22, 145f)
+                        }
+                        enemy.specialScoutActive = false
+                    }
+                    if (enemy.legacyHero != null) {
+                        defeatedEchoId = enemy.legacyHero.id
+                        runResources = (runResources + ResourceBundle(spiritShard = 3, runeDust = 5)).capped(runMaterialCapacity)
+                        rpgToast = "Ты стал сильнее прежнего себя · +3 осколка духа"
+                        rpgToastTimer = 4f
+                    }
+                    kills += 1
+                    val crystalGain = when (enemy.kind) {
+                        EnemyKind.BOSS -> when (enemy.bossId) {
+                            BossId.BANSHI -> 48
+                            BossId.GRAVE_WARDEN -> 55
+                            BossId.SWAMP_MATRIARCH -> 85
+                            BossId.RAT_LORD -> 74
+                            BossId.RUNE_LICH -> 110
+                            BossId.MOONFANG_HUNTER -> 140
+                            else -> 18
+                        }
+                        EnemyKind.ELITE -> 6
+                        EnemyKind.CHAMPION -> 8
+                        EnemyKind.TANK -> 3
+                        else -> 2
+                    }
+                    val xpGain = when (enemy.kind) {
+                        EnemyKind.BOSS -> when (enemy.bossId) {
+                            BossId.BANSHI -> 40
+                            BossId.GRAVE_WARDEN -> 45
+                            BossId.SWAMP_MATRIARCH -> 70
+                            BossId.RAT_LORD -> 62
+                            BossId.RUNE_LICH -> 92
+                            BossId.MOONFANG_HUNTER -> 120
+                            else -> 16
+                        }
+                        EnemyKind.ELITE -> 8
+                        EnemyKind.CHAMPION -> 12
+                        else -> 4
+                    }
+                    if (enemy.kind == EnemyKind.BOSS) {
+                        val defeatedBossId = enemy.bossId
+                        clearBossEffects(defeatedBossId)
+                        if (defeatedBossId == BossId.SWAMP_MATRIARCH) {
+                            matriarchProximityTimer = 0f
+                            enemies.forEach { unit ->
+                                if (unit.testLabMechanicUnit && unit.summonOwnerBossId == BossId.SWAMP_MATRIARCH) {
+                                    unit.hp = 0f
+                                }
+                            }
+                        }
+                        if (defeatedBossId == BossId.MOONFANG_HUNTER) {
+                            huntersMarkTimer = 0f
+                            huntersMarkConsumed = false
+                        }
+                        if (defeatedBossId == BossId.RAT_LORD) {
+                            enemies.forEach { summoned ->
+                                if (summoned.summonOwnerBossId == BossId.RAT_LORD) summoned.specialScoutActive = false
+                            }
+                        }
+                        when (enemy.bossId) {
+                            BossId.BANSHI -> banshiDefeatedAsBoss = true
+                            BossId.GRAVE_WARDEN -> graveWardenDefeatedAsBoss = true
+                            BossId.SWAMP_MATRIARCH -> swampMatriarchDefeatedAsBoss = true
+                            BossId.RAT_LORD -> ratLordDefeatedAsBoss = true
+                            BossId.RUNE_LICH -> runeLichDefeatedAsBoss = true
+                            BossId.MOONFANG_HUNTER -> moonfangHunterDefeatedAsBoss = true
+                            else -> Unit
+                        }
+                        if (testLabMode && defeatedBossId != null) {
+                            val defeatedIndex = testBossChain.indexOf(defeatedBossId)
+                            if (defeatedIndex >= 0 && defeatedIndex < testBossChain.lastIndex) {
+                                val nextIndex = defeatedIndex + 1
+                                val nextBossId = testBossChain[nextIndex]
+                                testBossChainIndex = nextIndex
+                                pendingEnemySpawns += createBoss(nextBossId, testBossSpawnPosition())
+                                if (nextBossId == BossId.SWAMP_MATRIARCH) {
+                                    pendingEnemySpawns += createTestMatriarchChampion()
+                                }
+                                bossBanner = "TEST LAB • ${bossDisplayName(nextBossId)} incoming"
+                                bossBannerTimer = 4f
+                            } else {
+                                bossBanner = "TEST LAB • boss chain complete"
+                                bossBannerTimer = 5f
+                            }
+                        } else {
+                            bossBanner = if (enemy.legacyHero != null) "ПРЕЖНИЙ ТЫ ПОБЕЖДЁН" else "${bossDisplayName(enemy.bossId)} defeated"
+                            bossBannerTimer = 4.0f
+                        }
+                        rpgToast = if (enemy.legacyHero != null) "Ты стал сильнее прежнего себя · +3 осколка духа" else "Босс побеждён · забери добычу"
+                        rpgToastTimer = 2.5f
+                    }
+                    pickups += Pickup(enemy.position, xp = xpGain.coerceAtLeast(1), resources = resourceDropForEnemy(enemy))
+                    burst(enemy.position, enemy.color, if (enemy.kind == EnemyKind.ELITE || enemy.kind == EnemyKind.CHAMPION || enemy.kind == EnemyKind.BOSS) 18 else 10, 120f)
+                    enemyIterator.remove()
+                }
+            }
+
+            if (pendingEnemySpawns.isNotEmpty()) {
+                enemies.addAll(pendingEnemySpawns)
+                pendingEnemySpawns.clear()
+            }
+
+            if (playerRootTimer > 0f && playerRootBreakDamageThreshold.isFinite()) {
+                playerRootDamageAccum += max(0f, hpBeforeCombatWhileRoot - hp)
+                if (playerRootDamageAccum >= playerRootBreakDamageThreshold) {
+                    playerRootTimer = 0f
+                    playerRootDamageAccum = 0f
+                    playerRootBreakDamageThreshold = Float.POSITIVE_INFINITY
+                    matriarchProximityTimer = 0f
+                    rpgToast = "ROOT BROKEN"
+                    rpgToastTimer = 1.2f
+                }
+            }
+
+            val pickupIterator = pickups.iterator()
+            while (pickupIterator.hasNext()) {
+                val pickup = pickupIterator.next()
+                val dir = player - pickup.position
+                if (dir.length() < 120f) {
+                    pickup.position = pickup.position + dir.normalized() * dt * 260f
+                }
+                if (dir.length() < 32f) {
+                    xp += pickup.xp
+                    runResources = (runResources + pickup.resources).capped(runMaterialCapacity)
+                    val lootText = pickup.resources.summary().takeIf { it != "no materials" }
+                    rpgToast = if (lootText != null) "+${pickup.xp} XP • $lootText" else "+${pickup.xp} XP"
+                    rpgToastTimer = 1.8f
+                    burst(pickup.position, theme.accent, 6, 70f)
+                    pickupIterator.remove()
+                }
+            }
+
+            while (xp >= xpToNext) {
+                xp -= xpToNext
+                level += 1
+                pendingLevelUps += 1
+                xpToNext = (xpToNext * 1.22f).toInt().coerceAtLeast(24)
+                hp = min(stats.maxHp + bonusHp, hp + 18f)
+                rpgToast = if (pendingLevelUps > 1) {
+                    "LEVEL UP • $pendingLevelUps powers waiting"
+                } else {
+                    "LEVEL UP • Choose a new power"
+                }
+                rpgToastTimer = 2.2f
+                burst(player, Color.White, 14, 140f)
+            }
+
+            if (pendingLevelUps > 0 && levelUpChoices.isEmpty()) {
+                val queuedChoices = buildUpgradeChoices(
+                    spirit = spirit,
+                    random = random,
+                    bladeLevel = bladeLevel,
+                    fireballLevel = fireballLevel,
+                    riftLevel = riftLevel,
+                    pulseLevel = pulseLevel,
+                    guardianLevel = guardianLevel,
+                    bossHunterLevel = bossHunterLevel,
+                    spiritBondLevel = spiritBondLevel,
+                    foxAfterimage = foxAfterimage,
+                    foxDoubleDash = foxDoubleDash,
+                    dragonBurn = dragonBurn,
+                    dragonSideWave = dragonSideWave,
+                    wukongDoubleStrike = wukongDoubleStrike,
+                    wukongSpin = wukongSpin,
+                )
+                if (queuedChoices.isNotEmpty()) {
+                    levelUpChoices = queuedChoices
+                    paused = true
+                } else {
+                    // Endless fallback progression after every finite upgrade has been maxed.
+                    // Each queued level grants a small permanent run-only stat increase instead
+                    // of opening an empty card screen and deadlocking the run.
+                    val ascensionLevels = pendingLevelUps.coerceAtLeast(1)
+                    val ascensionHp = 6f * ascensionLevels
+                    bonusHp += ascensionHp
+                    hp = min(stats.maxHp + bonusHp, hp + ascensionHp)
+                    repeat(ascensionLevels) { damageMul *= 1.02f }
+                    pendingLevelUps = 0
+                    levelUpChoices = emptyList()
+                    paused = false
+                    rpgToast = "ASCENSION ×$ascensionLevels • +${ascensionHp.toInt()} MAX HP • +${ascensionLevels * 2}% DMG"
+                    rpgToastTimer = 2.6f
+                    burst(player, theme.accent, 18, 150f)
+                }
+            }
+
+            if (wukongSpin && random.nextFloat() < 0.22f) {
+                enemies.forEach { enemy: Enemy ->
+                    if ((enemy.position - player).length() < 92f) {
+                        dealDamageToEnemy(enemy, stats.damage * damageMul * 0.22f)
+                        enemy.hitFlash = 0.08f
+                    }
+                }
+            }
+
+            val trailIterator = playerTrail.listIterator()
+            while (trailIterator.hasNext()) {
+                val item = trailIterator.next()
+                val nextAlpha = item.second - dt
+                if (nextAlpha <= 0f) trailIterator.remove() else trailIterator.set(item.first to nextAlpha)
+            }
+            screenShake = max(0f, screenShake - dt * 1.8f)
+
+            val particleIterator = particles.iterator()
+            while (particleIterator.hasNext()) {
+                val part = particleIterator.next()
+                part.position = part.position + part.velocity * dt
+                part.life -= dt
+                if (part.life <= 0f) particleIterator.remove()
+            }
+
+            val damageNumberIterator = damageNumbers.iterator()
+            while (damageNumberIterator.hasNext()) {
+                val number = damageNumberIterator.next()
+                number.position = number.position + number.velocity * dt
+                number.life -= dt
+                if (number.life <= 0f) damageNumberIterator.remove()
+            }
+
+            // Hard safety caps to avoid state-list growth and ANR spikes on lower-end phones.
+            while (particles.size > 120) particles.removeAt(0)
+            while (damageNumbers.size > 70) damageNumbers.removeAt(0)
+            while (projectiles.size > 48) projectiles.removeAt(0)
+            while (enemySkillShots.size > 40) enemySkillShots.removeAt(0)
+            while (pickups.size > 80) pickups.removeAt(0)
+            while (areaEffects.size > 48) {
+                val removableIndex = areaEffects.indexOfFirst { !it.persistentUntilBossDeath }
+                if (removableIndex >= 0) areaEffects.removeAt(removableIndex) else break
+            }
+            while (bossLineTelegraphs.size > 6) bossLineTelegraphs.removeAt(0)
+            while (playerTrail.size > 18) playerTrail.removeAt(0)
+
+            if (hp <= 0f) {
+                if (testLabMode && testGodMode) {
+                    hp = stats.maxHp + bonusHp
+                } else {
+                    finishRunOnce()
+                    return@LaunchedEffect
+                }
+            }
+
+            delay(20)
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050A12))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        val screenWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val screenHeight = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val shakeOffset = if (!runFinished && screenShake > 0.01f) Vec2((random.nextFloat() - 0.5f) * 18f * screenShake, (random.nextFloat() - 0.5f) * 18f * screenShake) else Vec2.Zero
+        val camera = Vec2(
+            x = player.x.coerceIn(screenWidth * 0.5f, worldWidth - screenWidth * 0.5f) + shakeOffset.x,
+            y = player.y.coerceIn(screenHeight * 0.5f, worldHeight - screenHeight * 0.5f) + shakeOffset.y,
+        )
+
+        fun toScreen(world: Vec2): Offset {
+            return Offset(
+                x = world.x - camera.x + screenWidth * 0.5f,
+                y = world.y - camera.y + screenHeight * 0.5f,
+            )
+        }
+
+        val latestCamera by rememberUpdatedState(camera)
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(fireballAimMode, isMageCaster) {
+                    if (fireballAimMode && !isMageCaster) {
+                        detectTapGestures { offset ->
+                            val target = Vec2(
+                                x = offset.x + latestCamera.x - screenWidth * 0.5f,
+                                y = offset.y + latestCamera.y - screenHeight * 0.5f,
+                            )
+                            fireballAimMode = false
+                            fireballRequest = clampInsideWorld(target, worldWidth, worldHeight)
+                        }
+                    }
+                }
+        ) {
+            drawImage(
+                image = mapBackground,
+                dstOffset = IntOffset(0, 0),
+                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+                alpha = 0.42f
+            )
+            drawRect(brush = Brush.verticalGradient(listOf(theme.skyTop.copy(alpha = 0.50f), theme.skyBottom.copy(alpha = 0.76f))), size = size)
+            drawWorldGround(theme, camera, worldWidth, worldHeight, groundTexture, tmxGroundMap)
+
+            terrainZones.forEach { zone: TerrainZone ->
+                val p = toScreen(zone.center)
+                val terrainSprite = terrainSprites[zone.kind]
+                val drawSize = zone.radius * 2.15f
+                if (p.x > -drawSize && p.x < size.width + drawSize && p.y > -drawSize && p.y < size.height + drawSize) {
+                    if (terrainSprite != null) {
+                        drawImage(
+                            image = terrainSprite.bitmap,
+                            dstOffset = IntOffset((p.x - drawSize * 0.5f).roundToInt(), (p.y - drawSize * 0.5f).roundToInt()),
+                            dstSize = IntSize(drawSize.roundToInt().coerceAtLeast(1), drawSize.roundToInt().coerceAtLeast(1)),
+                            alpha = if (zone.kind == TerrainKind.SWAMP) 0.76f else 0.86f
+                        )
+                    } else {
+                        val color = if (zone.kind == TerrainKind.SWAMP) Color(0xFF0F766E) else Color(0xFF365314)
+                        drawCircle(color.copy(alpha = 0.22f), radius = zone.radius, center = p)
+                    }
+                }
+            }
+
+            decor.forEachIndexed { index, node: DecorPlacement ->
+                if (destroyedSoulDecorIndices.contains(index)) return@forEachIndexed
+                val sprite = decorSprites.getOrNull(node.spriteIndex) ?: return@forEachIndexed
+                val anchor = toScreen(node.anchor)
+                val topLeft = Offset(anchor.x - node.worldWidth * 0.5f, anchor.y - node.worldHeight)
+                if (topLeft.x < size.width + 160f && topLeft.x + node.worldWidth > -160f && topLeft.y < size.height + 160f && topLeft.y + node.worldHeight > -160f) {
+                    drawOval(
+                        color = Color.Black.copy(alpha = node.shadowAlpha),
+                        topLeft = Offset(anchor.x - node.worldWidth * 0.22f, anchor.y - node.worldHeight * 0.10f),
+                        size = Size(node.worldWidth * 0.44f, max(8f, node.worldHeight * 0.18f))
+                    )
+                    drawImage(
+                        image = sprite.bitmap,
+                        dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
+                        dstSize = IntSize(node.worldWidth.roundToInt().coerceAtLeast(1), node.worldHeight.roundToInt().coerceAtLeast(1)),
+                        alpha = node.alpha
+                    )
+                }
+            }
+
+            hazards.forEach { zone: HazardZone ->
+                val center = toScreen(zone.center)
+                val radius = zone.radius
+                if (center.x > -radius && center.x < size.width + radius && center.y > -radius && center.y < size.height + radius) {
+                    drawCircle(Color(0xFFF43F5E).copy(alpha = 0.06f), radius = radius + sin(elapsed * 2f) * 4f, center = center)
+                    drawCircle(Color(0xFFF43F5E).copy(alpha = 0.24f), radius = radius, center = center, style = Stroke(width = 3f))
+                }
+            }
+
+            shrines.forEach { shrine: ShrineZone ->
+                val center = toScreen(shrine.center)
+                val radius = shrine.radius
+                if (center.x > -radius * 2.8f && center.x < size.width + radius * 2.8f && center.y > -radius * 2.8f && center.y < size.height + radius * 2.8f) {
+                    drawCircle(theme.accent.copy(alpha = 0.07f), radius = radius + sin(elapsed * 2.4f) * 6f, center = center)
+                    drawCircle(theme.accent.copy(alpha = 0.18f), radius = radius, center = center, style = Stroke(width = 3f))
+                    val sanctuary = sanctuarySprites.getOrNull(shrine.spriteIndex % sanctuarySprites.size.coerceAtLeast(1))
+                    if (sanctuary != null) {
+                        val visualHeight = radius * 2.55f
+                        val visualWidth = visualHeight * (sanctuary.pixelWidth.toFloat() / sanctuary.pixelHeight.toFloat())
+                        val topLeft = Offset(
+                            x = center.x - visualWidth * 0.5f,
+                            y = center.y - visualHeight * 0.64f
+                        )
+                        drawOval(
+                            color = Color.Black.copy(alpha = 0.18f),
+                            topLeft = Offset(center.x - visualWidth * 0.30f, center.y + visualHeight * 0.24f),
+                            size = Size(visualWidth * 0.60f, max(10f, visualHeight * 0.13f))
+                        )
+                        drawImage(
+                            image = sanctuary.bitmap,
+                            dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
+                            dstSize = IntSize(visualWidth.roundToInt().coerceAtLeast(1), visualHeight.roundToInt().coerceAtLeast(1)),
+                            alpha = 0.98f
+                        )
+                    }
+                }
+            }
+
+            obstacles.forEach { obstacle: ObstacleRect ->
+                val topLeft = toScreen(Vec2(obstacle.x, obstacle.y))
+                val rect = Rect(topLeft, Size(obstacle.width, obstacle.height))
+                if (rect.right > -180f && rect.left < size.width + 180f && rect.bottom > -220f && rect.top < size.height + 180f) {
+                    drawOval(
+                        color = Color.Black.copy(alpha = 0.24f),
+                        topLeft = Offset(rect.left - obstacle.width * 0.08f, rect.bottom - obstacle.height * 0.12f),
+                        size = Size(obstacle.width * 1.16f, obstacle.height * 0.24f)
+                    )
+                    val sprite = obstacleSprites[obstacle.kind]
+                    if (sprite != null) {
+                        val visualHeight = obstacle.height * obstacleVisualHeightMultiplier(obstacle.kind)
+                        val visualWidth = visualHeight * (sprite.pixelWidth.toFloat() / sprite.pixelHeight.toFloat())
+                        val visualTopLeft = Offset(
+                            x = rect.center.x - visualWidth * 0.5f,
+                            y = rect.bottom - visualHeight
+                        )
+                        drawImage(
+                            image = sprite.bitmap,
+                            dstOffset = IntOffset(visualTopLeft.x.roundToInt(), visualTopLeft.y.roundToInt()),
+                            dstSize = IntSize(visualWidth.roundToInt().coerceAtLeast(1), visualHeight.roundToInt().coerceAtLeast(1)),
+                            alpha = 0.98f
+                        )
+                    } else {
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(listOf(theme.groundB, theme.groundA)),
+                            topLeft = topLeft,
+                            size = Size(obstacle.width, obstacle.height),
+                            cornerRadius = CornerRadius(24f, 24f)
+                        )
+                    }
+                }
+            }
+
+            if (riftCooldown <= 0.05f) {
+                drawCircle(kit.primaryColor.copy(alpha = 0.10f + 0.04f * sin(elapsed * 6f)), radius = 54f + 8f * sin(elapsed * 7f), center = toScreen(player))
+            }
+
+            playerTrail.forEach { (trailPos, alphaValue) ->
+                drawCircle(kit.secondaryColor.copy(alpha = 0.18f * alphaValue), radius = 20f + 10f * alphaValue, center = toScreen(trailPos))
+            }
+
+            pickups.forEach { pickup: Pickup ->
+                val p = toScreen(pickup.position)
+                if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
+                    drawDiamond(p, 10f + sin(elapsed * 5f) * 2f, theme.accent)
+                }
+            }
+
+            bossTelegraphs.forEach { telegraph: BossAoeTelegraph ->
+                val p = toScreen(telegraph.center)
+                val progress = (1f - telegraph.delay / telegraph.maxDelay).coerceIn(0f, 1f)
+                val alpha = 0.16f + 0.22f * progress
+                val radius = telegraph.radius
+                if (p.x > -radius && p.x < size.width + radius && p.y > -radius && p.y < size.height + radius) {
+                    drawCircle(telegraph.color.copy(alpha = alpha), radius = radius, center = p)
+                    drawCircle(telegraph.color.copy(alpha = 0.82f), radius = radius, center = p, style = Stroke(width = 3f + 4f * progress))
+                    drawCircle(Color.White.copy(alpha = 0.45f * progress), radius = radius * progress, center = p, style = Stroke(width = 2f))
+                }
+            }
+
+            bossArcWaves.forEach { arc: BossArcWave ->
+                val center = toScreen(arc.origin)
+                val progress = (arc.radius / arc.maxRadius).coerceIn(0f, 1f)
+                val halfAngle = 0.34f + progress * 0.58f
+                val directionAngle = atan2(arc.direction.y, arc.direction.x) * 180f / PI.toFloat()
+                val sweep = halfAngle * 2f * 180f / PI.toFloat()
+                val topLeft = Offset(center.x - arc.radius, center.y - arc.radius)
+                drawArc(
+                    color = arc.color.copy(alpha = 0.26f),
+                    startAngle = directionAngle - sweep * 0.5f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = Size(arc.radius * 2f, arc.radius * 2f),
+                    style = Stroke(width = arc.thickness + 12f, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = arc.color.copy(alpha = 0.92f),
+                    startAngle = directionAngle - sweep * 0.5f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = Size(arc.radius * 2f, arc.radius * 2f),
+                    style = Stroke(width = arc.thickness, cap = StrokeCap.Round),
+                )
+            }
+
+            bossHomingChains.forEach { chain: BossHomingChain ->
+                val p = toScreen(chain.position)
+                drawCircle(Color(0xFFD6C6A6).copy(alpha = 0.24f), radius = 25f, center = p)
+                drawCircle(Color(0xFFE7D7B8), radius = 13f, center = p, style = Stroke(width = 6f))
+                drawLine(Color(0xFFE7D7B8).copy(alpha = 0.78f), p - Offset(24f, 0f), p + Offset(24f, 0f), strokeWidth = 5f)
+            }
+
+            bossGroundWaves.forEach { groundWave: BossGroundWave ->
+                val center = toScreen(groundWave.position)
+                val side = Vec2(-groundWave.direction.y, groundWave.direction.x).normalized()
+                val sideOffset = Offset(side.x * groundWave.halfWidth, side.y * groundWave.halfWidth)
+                drawLine(
+                    color = Color(0xFF5B4630).copy(alpha = 0.34f),
+                    start = center - sideOffset,
+                    end = center + sideOffset,
+                    strokeWidth = 34f,
+                    cap = StrokeCap.Round,
+                )
+                drawLine(
+                    color = Color(0xFFD6C6A6).copy(alpha = 0.92f),
+                    start = center - sideOffset,
+                    end = center + sideOffset,
+                    strokeWidth = 8f,
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            bossLineTelegraphs.forEach { line: BossLineTelegraph ->
+                val start = toScreen(line.origin)
+                val end = toScreen(line.origin + line.direction.normalized() * line.length)
+                val tracking = line.trackingTime > 0f
+                val alpha = if (tracking) 0.38f else 0.92f
+                drawLine(
+                    color = line.color.copy(alpha = alpha),
+                    start = start,
+                    end = end,
+                    strokeWidth = line.halfWidth * 2f,
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = if (tracking) 0.22f else 0.66f),
+                    start = start,
+                    end = end,
+                    strokeWidth = if (tracking) 3f else 6f,
+                )
+            }
+
+            playerCastEffects.forEach { effect: PlayerCastEffect ->
+                when (effect.type) {
+                    PlayerCastEffectType.RIFT -> drawRiftCastEffect(effect, ::toScreen)
+                    PlayerCastEffectType.FIREBALL -> drawFireballCastEffect(effect, elapsed, ::toScreen)
+                    PlayerCastEffectType.PUSH -> drawPushCastEffect(effect, elapsed, ::toScreen)
+                }
+            }
+
+            areaEffects.forEach { effect: SkillAreaEffect ->
+                val p = toScreen(effect.center)
+                val alpha = if (effect.persistentUntilBossDeath) 0.88f else (effect.life / effect.maxLife).coerceIn(0f, 1f)
+                val radius = if (effect.persistentUntilBossDeath) effect.maxRadius else effect.maxRadius * (1f - 0.45f * alpha)
+                if (p.x > -radius && p.x < size.width + radius && p.y > -radius && p.y < size.height + radius) {
+                    drawCircle(effect.color.copy(alpha = 0.12f * alpha), radius = radius, center = p)
+                    drawCircle(effect.color.copy(alpha = 0.62f * alpha), radius = radius, center = p, style = Stroke(width = 4f))
+                }
+            }
+
+            particles.forEach { particle: Particle ->
+                val p = toScreen(particle.position)
+                if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
+                    val alpha = (particle.life / particle.maxLife).coerceIn(0f, 1f)
+                    drawCircle(particle.color.copy(alpha = alpha), radius = particle.size * alpha, center = p)
+                }
+            }
+
+            enemySkillShots.forEach { shot: EnemySkillShot ->
+                if (shot.activationDelay > 0f) return@forEach
+                val p = toScreen(shot.position)
+                if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
+                    drawCircle(shot.color.copy(alpha = 0.18f), radius = shot.radius + 9f, center = p)
+                    drawCircle(shot.color, radius = shot.radius, center = p)
+                }
+            }
+
+            projectiles.forEach { projectile: Projectile ->
+                val p = toScreen(projectile.position)
+                if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
+                    drawCircle(projectile.color.copy(alpha = 0.20f), radius = projectile.radius + 6f, center = p)
+                    drawCircle(projectile.color, radius = projectile.radius, center = p)
+                }
+            }
+
+            enemies.forEach { enemy: Enemy ->
+                val p = toScreen(enemy.position)
+                if (p.x > -80f && p.x < size.width + 80f && p.y > -80f && p.y < size.height + 80f) {
+                    if (enemy.banshiSoulWailCastTimer > 0f) {
+                        val castProgress = (1f - enemy.banshiSoulWailCastTimer).coerceIn(0f, 1f)
+                        drawCircle(Color(0xFF67E8F9).copy(alpha = 0.24f), 64f + castProgress * 18f, p)
+                        drawCircle(Color(0xFFA5F3FC), 58f, p, style = Stroke(width = 4f + castProgress * 4f))
+                    }
+                    if (enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f) {
+                        drawCircle(Color(0xFFBAE6FD).copy(alpha = 0.22f), 72f + sin(elapsed * 10f) * 7f, p)
+                        drawCircle(Color(0xFF67E8F9).copy(alpha = 0.88f), 64f, p, style = Stroke(width = 5f))
+                    }
+                    if (enemy.graveCasterEnhanced) {
+                        drawCircle(Color(0xFFD6C6A6).copy(alpha = 0.82f), enemy.radius + 7f, p, style = Stroke(width = 4f))
+                    }
+                    drawEnemy(enemy, p, elapsed, casterWalkSprites, eliteWalkSprites, bossWalkSprites, graveWardenWalkSprites, swampMatriarchWalkSprites, ratLordWalkSprites, runeLichWalkSprites, banshiWalkSprites, moonfangHunterWalkSprites, scoutWalkSprites, tankWalkSprites, foxWalkSprites)
+                }
+            }
+
+            damageNumbers.forEach { number: FloatingDamageNumber ->
+                val p = toScreen(number.position)
+                if (p.x > -80f && p.x < size.width + 80f && p.y > -80f && p.y < size.height + 80f) {
+                    drawFloatingDamageNumber(number, p)
+                }
+            }
+
+            val playerOffset = toScreen(player)
+            if (huntersMarkTimer > 0f) {
+                val pulse = 36f + sin(elapsed * 9f) * 5f
+                drawCircle(Color(0xFFFF334D).copy(alpha = 0.18f), radius = pulse + 8f, center = playerOffset)
+                drawCircle(Color(0xFFFF334D).copy(alpha = 0.90f), radius = pulse, center = playerOffset, style = Stroke(width = 4f))
+            }
+            if (playerRootTimer > 0f) {
+                drawCircle(Color(0xFF65A30D).copy(alpha = 0.26f), radius = 38f, center = playerOffset)
+                drawCircle(Color(0xFF84CC16).copy(alpha = 0.88f), radius = 34f, center = playerOffset, style = Stroke(width = 5f))
+            }
+            if (persistentPoisonActive || timedPoisonTimer > 0f) {
+                drawCircle(Color(0xFF22C55E).copy(alpha = 0.32f), radius = 25f + sin(elapsed * 7f) * 3f, center = playerOffset, style = Stroke(width = 3f))
+            }
+            drawSpiritCompanion(spirit, kit, playerOffset + Offset(42f, -36f), elapsed, playerOffset)
+            if (spirit == SpiritType.FOX) {
+                val isMoving = dragVector.length() > 0.08f && playerStunTimer <= 0f && playerRootTimer <= 0f
+                val idleFrames = intArrayOf(0, 1, 2, 1)
+                val idleIndex = ((elapsed * 3.2f).toInt() % idleFrames.size).coerceIn(0, idleFrames.lastIndex)
+                drawFoxWalkSprite(
+                    center = playerOffset,
+                    sprites = foxWalkSprites,
+                    direction = foxDirectionFrom(lastMoveDir),
+                    frame = if (isMoving) ((elapsed * 10f).toInt() % 8) else idleFrames[idleIndex],
+                    moving = isMoving,
+                    elapsed = elapsed,
+                    accent = kit.primaryColor,
+                    castGlow = playerCastGlow,
+                    widthScale = 0.76f
+                )
+            } else {
+                drawPlayer(playerOffset, kit, spirit, elapsed, dragVector.length())
+            }
+        }
+
+        InGameHudOverlay(
+            theme = theme,
+            spiritName = "${kit.emoji} ${kit.title}",
+            petBondName = stats.bondName,
+            petBondScore = stats.bondScore,
+            hp = hp,
+            maxHp = stats.maxHp + bonusHp,
+            xp = xp.toFloat() / xpToNext.toFloat(),
+            level = level,
+            wave = wave,
+            kills = kills,
+            crystals = crystals,
+            materialSummary = runResources.summary(),
+            timeSeconds = elapsed.toInt(),
+            riftReady = if (isMageCaster) !paused && levelUpChoices.isEmpty() else riftCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
+            riftProgress = if (isMageCaster) 1f else (1f - (riftCooldown / max(0.1f, ((4.6f - riftCooldownBonus).coerceAtLeast(2.0f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
+            fireballReady = if (isMageCaster) !paused && levelUpChoices.isEmpty() else fireballCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
+            fireballProgress = if (isMageCaster) 1f else (1f - (fireballCooldown / max(0.1f, ((7.0f - fireballCooldownBonus).coerceAtLeast(3.4f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
+            pulseReady = if (isMageCaster) fireballCooldown <= 0f && !paused && levelUpChoices.isEmpty() else pulseCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
+            pulseProgress = if (isMageCaster) (1f - (fireballCooldown / max(0.1f, 3.2f * effectiveCooldownFactor))).coerceIn(0f, 1f) else (1f - (pulseCooldown / max(0.1f, ((8.0f - pulseCooldownBonus).coerceAtLeast(4.8f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
+            fireballAimMode = fireballAimMode,
+            isMageCaster = isMageCaster,
+            statusText = when {
+                rpgToastTimer > 0f -> rpgToast
+                bossBannerTimer > 0f -> bossBanner
+                playerStunTimer > 0f -> "STUN"
+                playerRootTimer > 0f -> "ROOTED"
+                playerHeavySlowTimer > 0f -> "HEAVY SLOW"
+                persistentPoisonActive -> "POISONED • cleanse at Holy Fountain"
+                timedPoisonTimer > 0f -> "POISONED"
+                playerBleedTimer > 0f -> "BLEEDING"
+                huntersMarkTimer > 0f -> "HUNTER'S MARK"
+                playerSlowTimer > 0f -> "SLOW"
+                hunterScoutBuffActive -> "Hunter Scout: +25% loot"
+                activeRunPotions.isNotEmpty() -> activePotionHudText(activeRunPotions, emergencyFlaskAvailable)
+                activeEnchantHudText(activeSkillEnchantments) != null -> activeEnchantHudText(activeSkillEnchantments)
+                druidPactHudText(riftPactId) != null -> druidPactHudText(riftPactId)
+                isMageCaster -> "Runes: ${mageRuneText(mageRuneSequence)} • Next: ${mageComboName(mageRuneSequence)}"
+                else -> null
+            },
+            onPause = { paused = !paused },
+            onExit = onBackToLobby,
+            skill1Title = skill1Title,
+            skill2Title = skill2Title,
+            skill3Title = skill3Title,
+            onRift = { if (isMageCaster) addMageRune(MageRune.FLAME) else castRift() },
+            onFireball = {
+                if (isMageCaster) {
+                    addMageRune(MageRune.FROST)
+                } else if (!paused && levelUpChoices.isEmpty() && fireballCooldown <= 0f) {
+                    fireballAimMode = !fireballAimMode
+                }
+            },
+            onPulse = { if (isMageCaster) castMageSpell() else castRepulse() },
+            paused = paused,
+            player = player,
+            worldWidth = worldWidth,
+            worldHeight = worldHeight,
+            hazards = hazards,
+            shrines = shrines,
+            enemies = enemies,
+            joystickVector = dragVector,
+            onJoystickChange = { dragVector = it }
+        )
+
+        if (testLabMode) {
+            val activeTestBoss = enemies.firstOrNull { it.kind == EnemyKind.BOSS }
+            TestLabBossPanel(
+                bossLabel = activeTestBoss?.bossId?.let(::bossDisplayName) ?: "No active boss",
+                chainPosition = "${testBossChainIndex + 1}/${testBossChain.size}",
+                godMode = testGodMode,
+                onKill = {
+                    enemies.firstOrNull { it.kind == EnemyKind.BOSS }?.hp = 0f
+                },
+                onNext = {
+                    switchTestBoss(testBossChainIndex + 1)
+                },
+                onHeal = {
+                    hp = stats.maxHp + bonusHp
+                },
+                onToggleGod = {
+                    testGodMode = !testGodMode
+                    if (testGodMode) hp = stats.maxHp + bonusHp
+                },
+                onRestart = {
+                    hp = stats.maxHp + bonusHp
+                    switchTestBoss(0, resetChain = true)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+            )
+        }
+
+        if (fireballAimMode && !isMageCaster) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 70.dp),
+                shape = RoundedCornerShape(999.dp),
+                color = Color(0xFF7F1D1D).copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+            ) {
+                Text(
+                    text = "Fireball aim: tap anywhere outside the controls",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
+        }
+
+        if (levelUpChoices.isNotEmpty()) {
+            LevelUpOverlay(
+                choices = levelUpChoices,
+                accent = theme.accent,
+                onPick = { option ->
+                    when (option.kind) {
+                        UpgradeKind.BLADE_PATH -> {
+                            bladeLevel = option.level
+                            when (option.level) {
+                                2 -> damageMul *= 1.16f
+                                3 -> Unit
+                                4 -> critBonus += 0.07f
+                                5 -> Unit
+                                6 -> { critBonus += 0.08f; attackSpeedMul *= 1.10f }
+                            }
+                        }
+                        UpgradeKind.FIREBALL_PATH -> {
+                            fireballLevel = option.level
+                            when (option.level) {
+                                2 -> fireballCooldownBonus = (fireballCooldownBonus + 0.65f).coerceAtMost(3.6f)
+                                3 -> fireballDamageMul *= 1.25f
+                                4 -> fireballRadiusMul *= 1.22f
+                                5 -> twinFireball = true
+                                6 -> { fireballDamageMul *= 1.30f; fireballCooldownBonus = (fireballCooldownBonus + 0.55f).coerceAtMost(3.6f) }
+                            }
+                        }
+                        UpgradeKind.RIFT_PATH -> {
+                            riftLevel = option.level
+                            when (option.level) {
+                                2 -> Unit
+                                3 -> riftDistanceMul *= 1.18f
+                                4 -> riftDamageMul *= 1.45f
+                                5 -> damageTakenMul *= 0.94f
+                                6 -> { riftDamageMul *= 1.35f; riftCooldownBonus = (riftCooldownBonus + 0.45f).coerceAtMost(3.0f) }
+                            }
+                        }
+                        UpgradeKind.PULSE_PATH -> {
+                            pulseLevel = option.level
+                            when (option.level) {
+                                2 -> pulseRadiusMul *= 1.18f
+                                3 -> pulseDamageMul = max(pulseDamageMul, 0.80f)
+                                4 -> pulseCooldownBonus = (pulseCooldownBonus + 1.0f).coerceAtMost(3.0f)
+                                5 -> { pulseDamageMul *= 1.55f; pulseRadiusMul *= 1.10f }
+                            }
+                        }
+                        UpgradeKind.GUARDIAN_PATH -> {
+                            guardianLevel = option.level
+                            when (option.level) {
+                                1 -> { bonusHp += 24f; hp = min(stats.maxHp + bonusHp, hp + 24f) }
+                                2 -> damageTakenMul *= 0.92f
+                                3 -> runRegenBonus += 1.2f
+                                4 -> { bonusHp += 28f; hp = min(stats.maxHp + bonusHp, hp + 28f); damageTakenMul *= 0.94f }
+                                5 -> { damageTakenMul *= 0.90f; hp = min(stats.maxHp + bonusHp, hp + 42f) }
+                            }
+                        }
+                        UpgradeKind.BOSS_HUNTER_PATH -> {
+                            bossHunterLevel = option.level
+                            when (option.level) {
+                                1 -> bossHunterDamageMul *= 1.18f
+                                2 -> bossHunterDamageMul *= 1.20f
+                                3 -> bossHunterDamageMul *= 1.25f
+                                4 -> bossHunterDamageMul *= 1.35f
+                            }
+                        }
+                        UpgradeKind.SPIRIT_BOND_PATH -> {
+                            spiritBondLevel = option.level
+                            when (option.level) {
+                                1 -> { damageMul *= 1.08f; attackSpeedMul *= 1.06f }
+                                2 -> { bonusHp += 18f; hp = min(stats.maxHp + bonusHp, hp + 18f); damageTakenMul *= 0.95f }
+                                3 -> { damageMul *= 1.10f; critBonus += 0.05f; moveSpeedMul *= 1.06f }
+                                4 -> { damageMul *= 1.12f; attackSpeedMul *= 1.08f; damageTakenMul *= 0.94f }
+                            }
+                        }
+                        UpgradeKind.FOX_AFTERIMAGE -> foxAfterimage = true
+                        UpgradeKind.FOX_DOUBLE_DASH -> { foxDoubleDash = true; riftDistanceMul *= 1.10f; riftDamageMul *= 1.15f }
+                        UpgradeKind.DRAGON_BURN -> dragonBurn = true
+                        UpgradeKind.DRAGON_SIDE_WAVE -> dragonSideWave = true
+                        UpgradeKind.WUKONG_DOUBLE_STRIKE -> wukongDoubleStrike = true
+                        UpgradeKind.WUKONG_SPIN -> wukongSpin = true
+                    }
+                    val remainingLevelUps = (pendingLevelUps - 1).coerceAtLeast(0)
+                    pendingLevelUps = remainingLevelUps
+                    if (remainingLevelUps > 0) {
+                        val nextChoices = buildUpgradeChoices(
+                            spirit = spirit,
+                            random = random,
+                            bladeLevel = bladeLevel,
+                            fireballLevel = fireballLevel,
+                            riftLevel = riftLevel,
+                            pulseLevel = pulseLevel,
+                            guardianLevel = guardianLevel,
+                            bossHunterLevel = bossHunterLevel,
+                            spiritBondLevel = spiritBondLevel,
+                            foxAfterimage = foxAfterimage,
+                            foxDoubleDash = foxDoubleDash,
+                            dragonBurn = dragonBurn,
+                            dragonSideWave = dragonSideWave,
+                            wukongDoubleStrike = wukongDoubleStrike,
+                            wukongSpin = wukongSpin,
+                        )
+                        if (nextChoices.isNotEmpty()) {
+                            levelUpChoices = nextChoices
+                            paused = true
+                            rpgToast = "LEVEL UP • $remainingLevelUps choice${if (remainingLevelUps == 1) "" else "s"} remaining"
+                            rpgToastTimer = 2.2f
+                        } else {
+                            // The selected card completed the final finite upgrade. Convert every
+                            // remaining queued level into endless HP and damage progression.
+                            val ascensionLevels = remainingLevelUps.coerceAtLeast(1)
+                            val ascensionHp = 6f * ascensionLevels
+                            bonusHp += ascensionHp
+                            hp = min(stats.maxHp + bonusHp, hp + ascensionHp)
+                            repeat(ascensionLevels) { damageMul *= 1.02f }
+                            pendingLevelUps = 0
+                            levelUpChoices = emptyList()
+                            paused = false
+                            rpgToast = "ASCENSION ×$ascensionLevels • +${ascensionHp.toInt()} MAX HP • +${ascensionLevels * 2}% DMG"
+                            rpgToastTimer = 2.6f
+                            burst(player, theme.accent, 18, 150f)
+                        }
+                    } else {
+                        levelUpChoices = emptyList()
+                        paused = false
+                    }
+                    burst(player, theme.accent, 16, 130f)
+                }
+            )
+        }
+
+        deathSummary?.let { summary ->
+            RunFinishedOverlay(
+                summary = summary,
+                accent = theme.accent,
+                onExitToLobby = {
+                    // Route directly back to the Tribe Lobby. The parent already de-duplicates
+                    // saved run summaries, so the button must never be blocked by local run state.
+                    exitSubmitted = true
+                    onExit(summary)
+                }
+            )
+        }
+
+    }
+}
+
+
+private fun DrawScope.drawFloatingDamageNumber(number: FloatingDamageNumber, position: Offset) {
+    val alpha = (number.life / number.maxLife).coerceIn(0f, 1f)
+    val scale = if (number.isBossHit) 1.18f else 1.0f
+    val paint = Paint().apply {
+        isAntiAlias = true
+        textAlign = Paint.Align.CENTER
+        textSize = 27f * scale
+        color = android.graphics.Color.argb(
+            (255f * alpha).roundToInt().coerceIn(0, 255),
+            (number.color.red * 255f).roundToInt().coerceIn(0, 255),
+            (number.color.green * 255f).roundToInt().coerceIn(0, 255),
+            (number.color.blue * 255f).roundToInt().coerceIn(0, 255)
+        )
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    val shadowPaint = Paint(paint).apply {
+        color = android.graphics.Color.argb((170f * alpha).roundToInt().coerceIn(0, 255), 0, 0, 0)
+        textSize = paint.textSize + 3f
+    }
+
+    drawIntoCanvas { canvas ->
+        canvas.nativeCanvas.drawText(number.text, position.x + 2f, position.y + 2f, shadowPaint)
+        canvas.nativeCanvas.drawText(number.text, position.x, position.y, paint)
+    }
+}
+
+@Composable
+private fun RunFinishedOverlay(
+    summary: RunSummary,
+    accent: Color,
+    onExitToLobby: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(100f)
+            .background(Color.Black.copy(alpha = 0.74f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(18.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(30.dp),
+            color = Color(0xFFF5E8C8).copy(alpha = 0.98f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
+            tonalElevation = 0.dp,
+            shadowElevation = 18.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.24f))
+                ) {
+                    Text(
+                        "RIFT COMPLETE",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = Color(0xFF111827),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                Text(
+                    text = "Run Complete",
+                    color = Color(0xFF111827),
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "The spirit returns to the tribe with loot and battle memory.",
+                    color = Color(0xFF111827).copy(alpha = 0.66f),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 17.sp
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    RunSummaryStat(label = "Time", value = "${summary.bestTimeSeconds}s", accent = accent, modifier = Modifier.weight(1f))
+                    RunSummaryStat(label = "Wave", value = "${summary.wave}", accent = accent, modifier = Modifier.weight(1f))
+                    RunSummaryStat(label = "Kills", value = "${summary.kills}", accent = accent, modifier = Modifier.weight(1f))
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.White.copy(alpha = 0.42f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.18f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text("Loot collected", color = Color(0xFF111827), fontSize = 13.sp, fontWeight = FontWeight.Black)
+                        Text(
+                            text = "Crystals +${summary.crystals}",
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = summary.resources.summary().ifBlank { "No materials collected" },
+                            color = Color(0xFF111827).copy(alpha = 0.72f),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(101f)
+                        .clickable { onExitToLobby() }
+                        .pointerInput(Unit) {
+                            detectTapGestures { onExitToLobby() }
+                        },
+                    shape = RoundedCornerShape(22.dp),
+                    color = accent.copy(alpha = 0.92f),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 12.dp
+                ) {
+                    Text(
+                        text = "Exit to Tribe Lobby",
+                        modifier = Modifier.padding(vertical = 14.dp),
+                        color = Color(0xFF071018),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunSummaryStat(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = 0.46f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.16f))
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 11.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(label.uppercase(), color = Color(0xFF111827).copy(alpha = 0.50f), fontSize = 8.sp, fontWeight = FontWeight.Black)
+            Text(value, color = Color(0xFF111827), fontSize = 16.sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
+private fun TestLabBossPanel(
+    bossLabel: String,
+    chainPosition: String,
+    godMode: Boolean,
+    onKill: () -> Unit,
+    onNext: () -> Unit,
+    onHeal: () -> Unit,
+    onToggleGod: () -> Unit,
+    onRestart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xE6141822),
+        border = BorderStroke(1.dp, Color(0xFFFFC857).copy(alpha = 0.68f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "TEST LAB • $chainPosition • $bossLabel",
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                CompactHudAction(text = "KILL", onClick = onKill)
+                CompactHudAction(text = "NEXT", onClick = onNext)
+                CompactHudAction(text = "HEAL", onClick = onHeal)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                CompactHudAction(text = if (godMode) "GOD ON" else "GOD OFF", onClick = onToggleGod)
+                CompactHudAction(text = "RESTART CHAIN", onClick = onRestart)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InGameHudOverlay(
+    theme: BiomeTheme,
+    spiritName: String,
+    petBondName: String,
+    petBondScore: Int,
+    hp: Float,
+    maxHp: Float,
+    xp: Float,
+    level: Int,
+    wave: Int,
+    kills: Int,
+    crystals: Int,
+    materialSummary: String,
+    timeSeconds: Int,
+    riftReady: Boolean,
+    riftProgress: Float,
+    fireballReady: Boolean,
+    fireballProgress: Float,
+    pulseReady: Boolean,
+    pulseProgress: Float,
+    fireballAimMode: Boolean,
+    isMageCaster: Boolean,
+    statusText: String?,
+    skill1Title: String = "Rift",
+    skill2Title: String = "Fireball",
+    skill3Title: String = "Push",
+    onPause: () -> Unit,
+    onExit: () -> Unit,
+    onRift: () -> Unit,
+    onFireball: () -> Unit,
+    onPulse: () -> Unit,
+    paused: Boolean,
+    player: Vec2,
+    worldWidth: Float,
+    worldHeight: Float,
+    hazards: List<HazardZone>,
+    shrines: List<ShrineZone>,
+    enemies: List<Enemy>,
+    joystickVector: Vec2,
+    onJoystickChange: (Vec2) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Column(
+            modifier = Modifier.align(Alignment.TopStart),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompactHudAction(text = if (paused) "Resume" else "Pause", onClick = onPause)
+                CompactHudAction(text = "Lobby", onClick = onExit)
+            }
+            RunStatsPanel(
+                expanded = paused,
+                spiritName = spiritName,
+                petBondName = petBondName,
+                petBondScore = petBondScore,
+                wave = wave,
+                timeSeconds = timeSeconds,
+                kills = kills,
+                crystals = crystals,
+                materialSummary = materialSummary,
+                accent = theme.accent,
+                statusText = statusText
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            RightEdgeBars(
+                hp = hp,
+                maxHp = maxHp,
+                xp = xp,
+                level = level,
+                expColor = Color(0xFF6C63FF)
+            )
+            MiniMap(
+                modifier = Modifier,
+                player = player,
+                worldWidth = worldWidth,
+                worldHeight = worldHeight,
+                hazards = hazards,
+                shrines = shrines,
+                enemies = enemies,
+                theme = theme,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 6.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            if (fireballAimMode && !isMageCaster) {
+                Surface(shape = RoundedCornerShape(999.dp), color = Color(0xFF7F1D1D).copy(alpha = 0.90f)) {
+                    Text("Aim mode", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                }
+            }
+            SkillButtonSmall(1, skill1Title, theme.accent, riftReady, riftProgress, onRift)
+            SkillButtonSmall(2, if (fireballAimMode) "Aim" else skill2Title, Color(0xFFFF6B4A), fireballReady, fireballProgress, onFireball)
+            SkillButtonSmall(3, skill3Title, Color(0xFF34D399), pulseReady, pulseProgress, onPulse)
+        }
+
+        VirtualJoystick(
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 18.dp),
+            vector = joystickVector,
+            onVectorChange = onJoystickChange
+        )
+
+        if (paused) {
+            Surface(
+                modifier = Modifier.align(Alignment.Center),
+                color = Color(0xFFF5E8C8).copy(alpha = 0.96f),
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.28f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("Rift Paused", color = Color(0xFF111827), fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Text("Adjust grip, review the wave, then continue.", color = Color(0xFF111827).copy(alpha = 0.66f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RightEdgeBars(hp: Float, maxHp: Float, xp: Float, level: Int, expColor: Color) {
+    Surface(
+        modifier = Modifier.width(172.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF071018).copy(alpha = 0.46f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            EdgeBar(label = "HP", progress = (hp / maxHp).coerceIn(0f, 1f), fill = ArcaneColors.Danger, rightText = "${hp.toInt()}/${maxHp.toInt()}")
+            EdgeBar(label = "XP", progress = xp.coerceIn(0f, 1f), fill = expColor, rightText = "Lv $level")
+        }
+    }
+}
+
+@Composable
+private fun EdgeBar(label: String, progress: Float, fill: Color, rightText: String? = null) {
+    Row(
+        modifier = Modifier.height(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            label,
+            color = fill,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.width(16.dp),
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(6.dp)
+                .background(Color.White.copy(alpha = 0.13f), RoundedCornerShape(999.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .height(6.dp)
+                    .background(fill, RoundedCornerShape(999.dp))
+            )
+        }
+        if (rightText != null) {
+            Text(
+                rightText,
+                color = Color.White.copy(alpha = 0.76f),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.widthIn(min = 28.dp),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun RunStatsPanel(
+    expanded: Boolean,
+    spiritName: String,
+    petBondName: String,
+    petBondScore: Int,
+    wave: Int,
+    timeSeconds: Int,
+    kills: Int,
+    crystals: Int,
+    materialSummary: String,
+    accent: Color,
+    statusText: String?
+) {
+    Surface(
+        modifier = Modifier.widthIn(max = if (expanded) 238.dp else 190.dp),
+        color = Color(0xFF071018).copy(alpha = if (expanded) 0.64f else 0.46f),
+        shape = RoundedCornerShape(if (expanded) 22.dp else 18.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = if (expanded) 0.22f else 0.14f))
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = if (expanded) 12.dp else 9.dp,
+                vertical = if (expanded) 10.dp else 7.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (expanded) 7.dp else 4.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("RIFT RUN", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                statusText?.let {
+                    val isLoot = it.contains("XP") || it.contains("BOSS") || it.contains("LEVEL")
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isLoot) Color(0xFFF5E8C8).copy(alpha = 0.88f) else Color(0xFFFBBF24).copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, if (isLoot) accent.copy(alpha = 0.26f) else Color(0xFFFBBF24).copy(alpha = 0.18f))
+                    ) {
+                        Text(
+                            it.take(if (expanded) 34 else 22),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            color = if (isLoot) Color(0xFF111827) else Color(0xFFFBBF24),
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (expanded) {
+                Text(spiritName, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text("$petBondName • bond $petBondScore%", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTiny("Wave", wave.toString(), accent)
+                    StatTiny("Time", "${timeSeconds}s", Color.White)
+                    StatTiny("Kills", kills.toString(), Color.White)
+                    StatTiny("Gems", crystals.toString(), Color(0xFFFBBF24))
+                }
+            } else {
+                CompactStatLine(
+                    wave = wave,
+                    timeSeconds = timeSeconds,
+                    kills = kills,
+                    crystals = crystals,
+                    accent = accent
+                )
+            }
+
+            if (materialSummary.isNotBlank()) {
+                if (expanded) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.White.copy(alpha = 0.065f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.12f))
+                    ) {
+                        Text(
+                            "Loot: ${materialSummary.take(28)}",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Text(
+                        "Loot: ${materialSummary.take(22)}",
+                        color = Color.White.copy(alpha = 0.66f),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactStatLine(
+    wave: Int,
+    timeSeconds: Int,
+    kills: Int,
+    crystals: Int,
+    accent: Color
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        InlineRunStat("W", wave.toString(), accent)
+        InlineRunStat("T", "${timeSeconds}s", Color.White)
+        InlineRunStat("K", kills.toString(), Color.White)
+        InlineRunStat("G", crystals.toString(), Color(0xFFFBBF24))
+    }
+}
+
+@Composable
+private fun InlineRunStat(label: String, value: String, color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White.copy(alpha = 0.46f), fontSize = 7.sp, fontWeight = FontWeight.Black)
+        Text(value, color = color, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
+    }
+}
+
+@Composable
+private fun StatTiny(label: String, value: String, color: Color) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White.copy(alpha = 0.075f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(label.uppercase(), color = Color.White.copy(alpha = 0.46f), fontSize = 7.sp, fontWeight = FontWeight.Black)
+            Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        }
+    }
+}
+
+
+@Composable
+private fun SkillButtonSmall(index: Int, title: String, accent: Color, active: Boolean, progress: Float, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .size(width = 92.dp, height = 54.dp)
+            .clickable(enabled = active || index == 2, onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = if (active) Color(0xFFF5E8C8).copy(alpha = 0.92f) else Color(0xFF071018).copy(alpha = 0.62f),
+        border = BorderStroke(1.dp, accent.copy(alpha = if (active) 0.38f else 0.18f))
+    ) {
+        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp)) {
+            Text(
+                "$index",
+                color = if (active) Color(0xFF111827).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.50f),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.CenterStart)
+            )
+            Column(modifier = Modifier.align(Alignment.CenterEnd), horizontalAlignment = Alignment.End) {
+                Text(
+                    title,
+                    color = if (active) Color(0xFF111827) else Color.White.copy(alpha = 0.72f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 1
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .width(34.dp)
+                        .height(4.dp)
+                        .background(if (active) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .background(accent, RoundedCornerShape(999.dp))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VirtualJoystick(modifier: Modifier = Modifier, vector: Vec2, onVectorChange: (Vec2) -> Unit) {
+    val maxRadius = 42f
+    Canvas(modifier = modifier.size(118.dp).pointerInput(Unit) {
+        detectDragGestures(onDragEnd = { onVectorChange(Vec2.Zero) }, onDragCancel = { onVectorChange(Vec2.Zero) }) { change, _ ->
+            val centerX = size.width / 2f
+            val centerY = size.height / 2f
+            val px = (change.position.x - centerX).coerceIn(-maxRadius, maxRadius)
+            val py = (change.position.y - centerY).coerceIn(-maxRadius, maxRadius)
+            val len = kotlin.math.sqrt(px * px + py * py)
+            val limitedX = if (len > maxRadius && len > 0f) px / len * maxRadius else px
+            val limitedY = if (len > maxRadius && len > 0f) py / len * maxRadius else py
+            onVectorChange(Vec2(limitedX / maxRadius, limitedY / maxRadius))
+            change.consume()
+        }
+    }) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        drawCircle(Color.White.copy(alpha = 0.12f), radius = size.minDimension * 0.48f, center = center)
+        drawCircle(Color.White.copy(alpha = 0.22f), radius = size.minDimension * 0.48f, center = center, style = Stroke(width = 4f))
+        val knobCenter = Offset(center.x + vector.x.coerceIn(-1f, 1f) * maxRadius, center.y + vector.y.coerceIn(-1f, 1f) * maxRadius)
+        drawCircle(Color.White.copy(alpha = 0.92f), radius = size.minDimension * 0.22f, center = knobCenter)
+    }
+}
+
+@Composable
+private fun CombatHudPanel(
+    modifier: Modifier = Modifier,
+    accent: Color,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Black.copy(alpha = 0.34f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
+        shadowElevation = 12.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            accent.copy(alpha = 0.12f),
+                            Color.Black.copy(alpha = 0.18f)
+                        )
+                    )
+                )
+                .padding(12.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun CombatHudBar(label: String, progress: Float, fill: Color, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Color.White.copy(alpha = 0.76f), fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text(value, color = Color.White.copy(alpha = 0.66f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(9.dp)
+                .background(Color.White.copy(alpha = 0.13f), RoundedCornerShape(999.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .height(9.dp)
+                    .background(fill, RoundedCornerShape(999.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun CombatHudMetric(label: String, value: String, accent: Color) {
+    Column(horizontalAlignment = Alignment.End) {
+        Text(label, color = Color.White.copy(alpha = 0.46f), fontSize = 9.sp, fontWeight = FontWeight.Black)
+        Text(value, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun CompactHudAction(text: String, onClick: () -> Unit) {
+    val icon = when (text) {
+        "Pause" -> R.drawable.ic_action_pause
+        "Resume" -> R.drawable.ic_action_play
+        "Lobby" -> R.drawable.ic_action_back
+        else -> R.drawable.ic_action_back
+    }
+    Surface(
+        modifier = Modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = Color(0xFF071018).copy(alpha = 0.64f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Image(
+                painter = painterResource(id = icon),
+                contentDescription = text,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = text,
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpiritSkillRune(
+    modifier: Modifier = Modifier,
+    accent: Color,
+    progress: Float,
+    ready: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Surface(
+        modifier = modifier
+            .size(112.dp)
+            .clickable(enabled = ready, onClick = onClick),
+        shape = shape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, if (ready) accent.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.14f)),
+        shadowElevation = if (ready) 18.dp else 4.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            accent.copy(alpha = if (ready) 0.36f else 0.12f),
+                            Color.Black.copy(alpha = 0.54f)
+                        )
+                    )
+                )
+                .padding(10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val radius = size.minDimension * 0.42f
+                drawCircle(Color.White.copy(alpha = 0.09f), radius = radius, center = center, style = Stroke(width = 8f, cap = StrokeCap.Round))
+                drawArc(
+                    color = accent.copy(alpha = if (ready) 1f else 0.72f),
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2f, radius * 2f),
+                    style = Stroke(width = 8f, cap = StrokeCap.Round)
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (ready) "RIFT" else "CHARGE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                Text("SKILL", color = accent, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun LevelUpOverlay(
+    choices: List<UpgradeOption>,
+    accent: Color,
+    onPick: (UpgradeOption) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.54f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(18.dp)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Level Up",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Pick one upgrade for this run",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            choices.forEach { option ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPick(option) },
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF121A28),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 10.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(option.displayTitle, color = accent, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text(option.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(option.description, color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniMap(
+    modifier: Modifier,
+    player: Vec2,
+    worldWidth: Float,
+    worldHeight: Float,
+    hazards: List<HazardZone>,
+    shrines: List<ShrineZone>,
+    enemies: List<Enemy>,
+    theme: BiomeTheme,
+) {
+    Canvas(
+        modifier = modifier
+            .size(112.dp)
+            .background(Color.Black.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
+            .padding(10.dp)
+    ) {
+        drawRoundRect(color = Color.White.copy(alpha = 0.04f), size = size, cornerRadius = CornerRadius(18f, 18f))
+        hazards.forEach { zone: HazardZone ->
+            drawCircle(
+                color = Color(0xFFF43F5E).copy(alpha = 0.18f),
+                radius = zone.radius / worldWidth * size.width,
+                center = Offset(zone.center.x / worldWidth * size.width, zone.center.y / worldHeight * size.height)
+            )
+        }
+        shrines.forEach { shrine: ShrineZone ->
+            drawCircle(
+                color = theme.accent.copy(alpha = 0.24f),
+                radius = shrine.radius / worldWidth * size.width,
+                center = Offset(shrine.center.x / worldWidth * size.width, shrine.center.y / worldHeight * size.height)
+            )
+        }
+        enemies.take(20).forEach { enemy: Enemy ->
+            drawCircle(
+                color = enemy.color.copy(alpha = 0.78f),
+                radius = if (enemy.kind == EnemyKind.ELITE) 4.5f else 3f,
+                center = Offset(enemy.position.x / worldWidth * size.width, enemy.position.y / worldHeight * size.height)
+            )
+        }
+        drawCircle(
+            color = Color.White,
+            radius = 4.6f,
+            center = Offset(player.x / worldWidth * size.width, player.y / worldHeight * size.height)
+        )
+    }
+}
+
+@Composable
+private fun HudBar(label: String, progress: Float, fill: Color, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = Color.White.copy(alpha = 0.84f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = Color.White.copy(alpha = 0.64f), fontSize = 11.sp)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .height(10.dp)
+                    .background(fill, RoundedCornerShape(999.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudPill(text: String) {
+    Surface(shape = RoundedCornerShape(999.dp), color = Color.Black.copy(alpha = 0.26f)) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+private fun loadGroundTexture(context: android.content.Context, assetPath: String = "maps/grass.png"): GroundTexture? {
+    return runCatching {
+        val bytes = context.assets.open(assetPath).use { it.readBytes() }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        GroundTexture(bitmap = bitmap.asImageBitmap())
+    }.getOrNull()
+}
+
+private fun loadGroundMap(context: android.content.Context): TmxGroundMap? {
+    // Prefer Tiled JSON/TMJ because it is more stable to parse on Android.
+    return loadTmjGroundMap(context, "maps/grass.tmj")
+        ?: loadTmxGroundMap(context, "maps/grass.tmx")
+}
+
+private fun loadTmjGroundMap(context: android.content.Context, assetPath: String): TmxGroundMap? {
+    return runCatching {
+        val jsonText = context.assets.open(assetPath).bufferedReader().use { it.readText() }
+        val root = JSONObject(jsonText)
+        val width = root.getInt("width")
+        val height = root.getInt("height")
+        val tileWidth = root.optDouble("tilewidth", 32.0).toFloat()
+        val tileHeight = root.optDouble("tileheight", tileWidth.toDouble()).toFloat()
+        val layers = root.getJSONArray("layers")
+
+        var bestData: JSONArray? = null
+        var bestNonZero = -1
+        for (i in 0 until layers.length()) {
+            val layer = layers.optJSONObject(i) ?: continue
+            if (layer.optString("type") != "tilelayer") continue
+            val data = layer.optJSONArray("data") ?: continue
+            var nonZero = 0
+            for (j in 0 until data.length()) {
+                if (data.optInt(j, 0) != 0) nonZero++
+            }
+            if (nonZero > bestNonZero) {
+                bestNonZero = nonZero
+                bestData = data
+            }
+        }
+
+        val data = bestData ?: return null
+        val expected = width * height
+        val gids = IntArray(expected)
+        val count = min(expected, data.length())
+        for (i in 0 until count) {
+            gids[i] = data.optInt(i, 0)
+        }
+
+        TmxGroundMap(
+            width = width,
+            height = height,
+            tileWidth = tileWidth,
+            tileHeight = tileHeight,
+            gids = gids,
+        )
+    }.getOrNull()
+}
+
+private fun loadTmxGroundMap(context: android.content.Context, assetPath: String): TmxGroundMap? {
+    return runCatching {
+        val xml = context.assets.open(assetPath).bufferedReader().use { it.readText() }
+        val width = Regex("<map[^>]*\\bwidth=\"(\\d+)\"").find(xml)?.groupValues?.get(1)?.toInt() ?: return null
+        val height = Regex("<map[^>]*\\bheight=\"(\\d+)\"").find(xml)?.groupValues?.get(1)?.toInt() ?: return null
+        val tileWidth = Regex("<map[^>]*\\btilewidth=\"(\\d+)\"").find(xml)?.groupValues?.get(1)?.toFloat() ?: 32f
+        val tileHeight = Regex("<map[^>]*\\btileheight=\"(\\d+)\"").find(xml)?.groupValues?.get(1)?.toFloat() ?: tileWidth
+        val dataBlocks = Regex("""<data[^>]*encoding="csv"[^>]*>(.*?)</data>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(xml)
+            .map { it.groupValues[1] }
+            .toList()
+        val csv = dataBlocks.maxByOrNull { block ->
+            block.split(',', '\n', '\r', '\t', ' ')
+                .count { it.trim().toIntOrNull()?.let { gid -> gid != 0 } == true }
+        } ?: return null
+        val gids = csv
+            .split(',', '\n', '\r', '\t', ' ')
+            .mapNotNull { it.trim().takeIf { value -> value.isNotEmpty() }?.toIntOrNull() }
+            .toIntArray()
+        TmxGroundMap(
+            width = width,
+            height = height,
+            tileWidth = tileWidth,
+            tileHeight = tileHeight,
+            gids = gids,
+        )
+    }.getOrNull()
+}
+
+
+private fun groundColorForGid(gid: Int): Color {
+    return when {
+        gid <= 0 -> Color(0xFF4F7440) // empty/grass base
+        gid >= 4564 -> Color(0xFF466747) // moss_01 range from TMX tileset
+        gid >= 3043 -> Color(0xFF557A42) // grass_02 range from TMX tileset
+        gid >= 1522 -> Color(0xFF375D55) // swamp_01 range from TMX tileset
+        gid % 11 == 0 -> Color(0xFF5B7F45) // grass variation from the main grass tileset
+        gid % 7 == 0 -> Color(0xFF496E3F)
+        gid % 5 == 0 -> Color(0xFF557747)
+        else -> Color(0xFF4F7440)
+    }
+}
+
+private fun DrawScope.drawWorldGround(
+    theme: BiomeTheme,
+    camera: Vec2,
+    worldWidth: Float,
+    worldHeight: Float,
+    groundTexture: GroundTexture?,
+    tmxGroundMap: TmxGroundMap?,
+) {
+    val offsetX = camera.x - size.width * 0.5f
+    val offsetY = camera.y - size.height * 0.5f
+
+    if (groundTexture != null) {
+        drawImage(
+            image = groundTexture.bitmap,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(groundTexture.bitmap.width, groundTexture.bitmap.height),
+            dstOffset = IntOffset((-offsetX).roundToInt(), (-offsetY).roundToInt()),
+            dstSize = IntSize(worldWidth.roundToInt(), worldHeight.roundToInt()),
+            alpha = 0.98f
+        )
+    } else if (tmxGroundMap != null) {
+        val tileW = tmxGroundMap.tileWidth
+        val tileH = tmxGroundMap.tileHeight
+        val startX = floor(offsetX / tileW).toInt().coerceAtLeast(0)
+        val startY = floor(offsetY / tileH).toInt().coerceAtLeast(0)
+        val endX = floor((offsetX + size.width) / tileW).toInt().coerceAtMost(tmxGroundMap.width - 1)
+        val endY = floor((offsetY + size.height) / tileH).toInt().coerceAtMost(tmxGroundMap.height - 1)
+
+        for (ty in startY..endY) {
+            for (tx in startX..endX) {
+                val index = ty * tmxGroundMap.width + tx
+                val gid = tmxGroundMap.gids.getOrNull(index) ?: 0
+                val worldX = tx * tileW
+                val worldY = ty * tileH
+                val screenX = worldX - offsetX
+                val screenY = worldY - offsetY
+                drawRect(
+                    color = groundColorForGid(gid),
+                    topLeft = Offset(screenX, screenY),
+                    size = Size(tileW + 1f, tileH + 1f),
+                    alpha = 0.98f
+                )
+            }
+        }
+    } else {
+        drawRect(
+            color = Color(0xFF4F7440),
+            topLeft = Offset(-offsetX, -offsetY),
+            size = Size(worldWidth, worldHeight),
+            alpha = 0.98f
+        )
+    }
+
+    // Soft biome ambience over the ground: keeps the map readable but less flat.
+    val topVeil = if (theme.type == BiomeType.DEAD_LAKE) Color(0xFF07111F).copy(alpha = 0.16f) else Color(0xFF0F3B34).copy(alpha = 0.18f)
+    val bottomVeil = if (theme.type == BiomeType.DEAD_LAKE) Color(0xFF120A20).copy(alpha = 0.18f) else Color(0xFF071B18).copy(alpha = 0.20f)
+    drawRect(
+        brush = Brush.verticalGradient(
+            listOf(
+                topVeil,
+                Color.Transparent,
+                bottomVeil
+            )
+        ),
+        size = size
+    )
+    drawCircle(
+        brush = Brush.radialGradient(listOf(theme.haze.copy(alpha = 0.18f), Color.Transparent)),
+        radius = size.minDimension * 0.55f,
+        center = Offset(size.width * 0.12f, size.height * 0.18f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(listOf(theme.accent.copy(alpha = 0.12f), Color.Transparent)),
+        radius = size.minDimension * 0.46f,
+        center = Offset(size.width * 0.86f, size.height * 0.24f)
+    )
+}
+
+private fun updateEnemyVisualDirection(
+    enemy: Enemy,
+    targetDirection: Vec2,
+    dt: Float,
+    immediate: Boolean = false,
+) {
+    if (targetDirection.length() < 0.01f) return
+
+    val desiredDirection = foxDirectionFrom(targetDirection)
+    if (desiredDirection == enemy.visualDirection) {
+        enemy.visualDirectionCandidate = desiredDirection
+        enemy.visualDirectionCandidateTimer = 0f
+        return
+    }
+
+    if (enemy.visualDirectionCandidate != desiredDirection) {
+        enemy.visualDirectionCandidate = desiredDirection
+        enemy.visualDirectionCandidateTimer = 0f
+    }
+
+    enemy.visualDirectionCandidateTimer += dt
+    // A direction must remain stable briefly before the sprite row changes.
+    // Dash movement is switched immediately because it is an intentional sharp action.
+    val confirmationTime = 0.12f
+    if (immediate || enemy.visualDirectionCandidateTimer >= confirmationTime) {
+        enemy.visualDirection = desiredDirection
+        enemy.visualDirectionCandidateTimer = 0f
+    }
+}
+
+private fun foxDirectionFrom(direction: Vec2): FoxWalkDirection {
+    val angle = atan2(direction.y, direction.x)
+    val octant = ((angle + PI.toFloat()) / (PI.toFloat() / 4f)).toInt().coerceIn(0, 7)
+    return when (octant) {
+        0 -> FoxWalkDirection.LEFT
+        1 -> FoxWalkDirection.UP_LEFT
+        2 -> FoxWalkDirection.UP
+        3 -> FoxWalkDirection.UP_RIGHT
+        4 -> FoxWalkDirection.RIGHT
+        5 -> FoxWalkDirection.DOWN_RIGHT
+        6 -> FoxWalkDirection.DOWN
+        else -> FoxWalkDirection.DOWN_LEFT
+    }
+}
+
+private val fixedGridSpriteFrameCache = mutableMapOf<String, List<IntRange>>()
+
+private fun fixedGridFrameRanges(image: ImageBitmap, expectedFrames: Int = 8): List<IntRange> {
+    val cacheKey = "fixed_${expectedFrames}_${image.width}x${image.height}_${image.hashCode()}"
+    fixedGridSpriteFrameCache[cacheKey]?.let { return it }
+    val ranges = (0 until expectedFrames).map { index ->
+        val start = ((index * image.width.toFloat()) / expectedFrames).toInt().coerceIn(0, image.width - 1)
+        val rawEnd = ((((index + 1) * image.width.toFloat()) / expectedFrames).toInt() - 1)
+        val end = rawEnd.coerceIn(start, image.width - 1)
+        start..end
+    }
+    fixedGridSpriteFrameCache[cacheKey] = ranges
+    return ranges
+}
+
+private fun DrawScope.drawFoxWalkSprite(
+    center: Offset,
+    sprites: FoxWalkSprites,
+    direction: FoxWalkDirection,
+    frame: Int,
+    moving: Boolean,
+    elapsed: Float,
+    accent: Color,
+    castGlow: Float,
+    movingSpriteSize: Int = 104,
+    idleSpriteSize: Int = 100,
+    shadowRadius: Float = 30f,
+    auraBaseRadius: Float = 54f,
+    widthScale: Float = 1f,
+    anchorX: Float = 0.5f,
+    anchorY: Float = 0.5f,
+    useFixedGrid: Boolean = false,
+    expectedFrames: Int = 8,
+) {
+    val image = sprites.imageFor(direction)
+    val frameRanges = if (useFixedGrid) fixedGridFrameRanges(image, expectedFrames) else detectFoxFrameRanges(image)
+    val frameCount = frameRanges.size.coerceAtLeast(1)
+    val safeFrame = ((frame % frameCount) + frameCount) % frameCount
+    val sourceRange = frameRanges[safeFrame]
+    val frameWidth = (sourceRange.last - sourceRange.first + 1).coerceAtLeast(1)
+    val frameHeight = image.height.coerceAtLeast(1)
+    val spriteHeight = if (moving) movingSpriteSize else idleSpriteSize
+    val aspectWidth = spriteHeight * (frameWidth.toFloat() / frameHeight.toFloat())
+    val spriteWidth = (aspectWidth * widthScale).toInt().coerceAtLeast(1)
+    val bob = if (moving) 0f else sin(elapsed * 2.2f) * 0.8f
+    val drawCenter = center + Offset(0f, bob)
+    drawCircle(Color.Black.copy(alpha = 0.18f), radius = shadowRadius, center = center + Offset(0f, shadowRadius + 5f))
+    val idlePulse = if (moving) 0f else ((sin(elapsed * 2.6f) + 1f) * 0.5f)
+    val auraRadius = if (moving) auraBaseRadius else auraBaseRadius + sin(elapsed * 4f) * 3f
+    drawCircle(accent.copy(alpha = if (moving) 0.16f else 0.10f + 0.05f * idlePulse), radius = auraRadius, center = drawCenter)
+    if (castGlow > 0f) {
+        drawCircle(Color(0xFF66B8FF).copy(alpha = 0.30f * castGlow / 0.20f), radius = 62f + 18f * (castGlow / 0.20f), center = drawCenter)
+    }
+    drawImage(
+        image = image,
+        srcOffset = IntOffset(sourceRange.first, 0),
+        srcSize = IntSize(frameWidth, frameHeight),
+        dstOffset = IntOffset(
+            (drawCenter.x - spriteWidth * anchorX).toInt(),
+            (drawCenter.y - spriteHeight * anchorY).toInt()
+        ),
+        dstSize = IntSize(spriteWidth, spriteHeight),
+        alpha = 1f
+    )
+}
+
+private fun DrawScope.drawRiftCastEffect(
+    effect: PlayerCastEffect,
+    toScreen: (Vec2) -> Offset,
+) {
+    val alpha = (effect.life / effect.maxLife).coerceIn(0f, 1f)
+    val dir = if (effect.direction.length() < 0.01f) Vec2(1f, 0f) else effect.direction.normalized()
+    val start = toScreen(effect.center)
+    val reach = effect.radius * (1f - alpha * 0.15f)
+    val tip = toScreen(effect.center + dir * reach)
+    val stroke = 18f * alpha + 8f
+    drawLine(Color(0xFF7BD0FF).copy(alpha = 0.55f * alpha), start = start, end = tip, strokeWidth = stroke, cap = StrokeCap.Round)
+    drawLine(Color(0xFFA8EAFF).copy(alpha = 0.92f * alpha), start = start, end = tip, strokeWidth = stroke * 0.38f, cap = StrokeCap.Round)
+    repeat(3) { idx ->
+        val orb = toScreen(effect.center + dir * (reach * (0.25f + idx * 0.24f)))
+        drawCircle(Color(0xFFBDEFFF).copy(alpha = (0.42f - idx * 0.08f) * alpha), radius = 20f - idx * 4f, center = orb)
+    }
+}
+
+private fun DrawScope.drawFireballCastEffect(
+    effect: PlayerCastEffect,
+    elapsed: Float,
+    toScreen: (Vec2) -> Offset,
+) {
+    val target = effect.target ?: effect.center
+    val p = toScreen(target)
+    val alpha = (effect.life / effect.maxLife).coerceIn(0f, 1f)
+    val radius = effect.radius * (0.48f + 0.18f * (1f - alpha))
+    val spin = elapsed * 180f
+    drawCircle(Color(0xFF5EAFFF).copy(alpha = 0.10f * alpha), radius = radius, center = p)
+    drawCircle(Color(0xFF88D6FF).copy(alpha = 0.75f * alpha), radius = radius, center = p, style = Stroke(width = 3.5f))
+    drawCircle(Color(0xFFBDEFFF).copy(alpha = 0.45f * alpha), radius = radius * 0.72f, center = p, style = Stroke(width = 2.2f))
+    rotate(degrees = spin, pivot = p) {
+        repeat(6) { index ->
+            val angle = index * 60f
+            val a = angle / 180f * PI.toFloat()
+            val inner = Offset(p.x + cos(a) * radius * 0.40f, p.y + sin(a) * radius * 0.40f)
+            val outer = Offset(p.x + cos(a) * radius * 0.88f, p.y + sin(a) * radius * 0.88f)
+            drawLine(Color(0xFF6BC8FF).copy(alpha = 0.78f * alpha), start = inner, end = outer, strokeWidth = 3f, cap = StrokeCap.Round)
+            drawCircle(Color(0xFFCFF6FF).copy(alpha = 0.75f * alpha), radius = 4.5f, center = outer)
+        }
+    }
+}
+
+private fun DrawScope.drawPushCastEffect(
+    effect: PlayerCastEffect,
+    elapsed: Float,
+    toScreen: (Vec2) -> Offset,
+) {
+    val p = toScreen(effect.center)
+    val alpha = (effect.life / effect.maxLife).coerceIn(0f, 1f)
+    val progress = 1f - alpha
+    val radius = effect.radius * (0.18f + progress * 0.95f)
+    drawCircle(Color(0xFF70D9FF).copy(alpha = 0.12f * alpha), radius = radius, center = p)
+    drawCircle(Color(0xFF9DEAFF).copy(alpha = 0.82f * alpha), radius = radius, center = p, style = Stroke(width = 4.5f))
+    drawCircle(Color(0xFFC8F5FF).copy(alpha = 0.56f * alpha), radius = radius * 0.72f, center = p, style = Stroke(width = 2.8f))
+    val slamHeight = 26f + 8f * sin(elapsed * 16f)
+    drawLine(Color(0xFFB6F0FF).copy(alpha = 0.65f * alpha), start = Offset(p.x, p.y - slamHeight), end = Offset(p.x, p.y + 10f), strokeWidth = 8f, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawPlayer(center: Offset, kit: SpiritKit, spirit: SpiritType, elapsed: Float, moveAmount: Float) {
+    val bob = sin(elapsed * 7f) * min(5f, moveAmount * 0.7f + 1.2f)
+    val body = center + Offset(0f, bob)
+    val capeColor = when (spirit) {
+        SpiritType.FOX -> Color(0xFFFB7185)
+        SpiritType.DRAGON -> Color(0xFF38BDF8)
+        SpiritType.WUKONG -> Color(0xFFFBBF24)
+        else -> kit.primaryColor
+    }
+    val aura = 52f + sin(elapsed * 5f) * 5f
+    drawCircle(kit.primaryColor.copy(alpha = 0.15f), radius = aura, center = body)
+    drawCircle(Color.Black.copy(alpha = 0.16f), radius = 28f, center = body + Offset(0f, 30f))
+    val cape = Path().apply {
+        moveTo(body.x - 18f, body.y + 2f)
+        quadraticTo(body.x - 40f, body.y + 26f, body.x - 20f, body.y + 50f)
+        lineTo(body.x + 20f, body.y + 50f)
+        quadraticTo(body.x + 40f, body.y + 26f, body.x + 18f, body.y + 2f)
+        close()
+    }
+    drawPath(cape, color = capeColor.copy(alpha = 0.92f))
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFF263247), Color(0xFF121A28))),
+        topLeft = body + Offset(-16f, -8f),
+        size = Size(32f, 40f),
+        cornerRadius = CornerRadius(16f, 16f)
+    )
+    drawCircle(Color(0xFFFFE7C9), radius = 17f, center = body + Offset(0f, -18f))
+    drawCircle(Color(0xFF111827), radius = 2.4f, center = body + Offset(-5.5f, -20f))
+    drawCircle(Color(0xFF111827), radius = 2.4f, center = body + Offset(5.5f, -20f))
+    drawRoundRect(color = kit.primaryColor, topLeft = body + Offset(-11f, -31f), size = Size(22f, 9f), cornerRadius = CornerRadius(9f, 9f))
+    when (spirit) {
+        SpiritType.FOX -> {
+            drawPath(
+                Path().apply {
+                    moveTo(body.x - 13f, body.y - 26f)
+                    lineTo(body.x - 5f, body.y - 44f)
+                    lineTo(body.x - 1f, body.y - 24f)
+                    close()
+                },
+                color = capeColor
+            )
+            drawPath(
+                Path().apply {
+                    moveTo(body.x + 13f, body.y - 26f)
+                    lineTo(body.x + 5f, body.y - 44f)
+                    lineTo(body.x + 1f, body.y - 24f)
+                    close()
+                },
+                color = capeColor
+            )
+        }
+        SpiritType.DRAGON -> {
+            drawCircle(capeColor.copy(alpha = 0.22f), radius = 12f, center = body + Offset(-22f, -8f))
+            drawCircle(capeColor.copy(alpha = 0.22f), radius = 12f, center = body + Offset(22f, -8f))
+        }
+        SpiritType.WUKONG -> {
+            drawLine(Color(0xFFFCD34D), body + Offset(-26f, -8f), body + Offset(26f, 14f), strokeWidth = 7f, cap = StrokeCap.Round)
+        }
+        else -> Unit
+    }
+    drawLine(Color(0xFF0F172A), body + Offset(-11f, 12f), body + Offset(-16f, 32f), strokeWidth = 5.5f, cap = StrokeCap.Round)
+    drawLine(Color(0xFF0F172A), body + Offset(11f, 12f), body + Offset(16f, 32f), strokeWidth = 5.5f, cap = StrokeCap.Round)
+}
+
+private fun DrawScope.drawSpiritCompanion(spirit: SpiritType, kit: SpiritKit, center: Offset, elapsed: Float, orbitCenter: Offset) {
+    drawLine(color = kit.primaryColor.copy(alpha = 0.16f), start = orbitCenter, end = center, strokeWidth = 2f, cap = StrokeCap.Round)
+    when (spirit) {
+        SpiritType.FOX -> {
+            repeat(6) { tail: Int ->
+                val angle = (-1.2f + tail * 0.46f) + sin(elapsed * 2.3f + tail) * 0.10f
+                val end = center + Offset(cos(angle) * (18f + tail * 3f), sin(angle) * (14f + tail * 2f))
+                drawLine(Color(0xFFFFB4D0), center, end, strokeWidth = 4f, cap = StrokeCap.Round)
+            }
+            drawCircle(kit.primaryColor.copy(alpha = 0.22f), radius = 22f + sin(elapsed * 3f) * 4f, center = center)
+            drawCircle(kit.primaryColor, radius = 10f, center = center)
+        }
+        SpiritType.DRAGON -> {
+            repeat(3) { ring: Int ->
+                drawCircle(color = kit.bulletColor.copy(alpha = 0.14f), radius = 16f + ring * 10f + sin(elapsed * 3f + ring) * 2f, center = center, style = Stroke(width = 2f))
+            }
+            drawPath(
+                Path().apply {
+                    moveTo(center.x - 10f, center.y + 8f)
+                    quadraticTo(center.x, center.y - 18f, center.x + 10f, center.y + 8f)
+                    quadraticTo(center.x, center.y + 2f, center.x - 10f, center.y + 8f)
+                    close()
+                },
+                color = kit.primaryColor
+            )
+        }
+        SpiritType.WUKONG -> {
+            drawCircle(kit.primaryColor.copy(alpha = 0.16f), radius = 20f + sin(elapsed * 3f) * 4f, center = center)
+            drawCircle(kit.primaryColor, radius = 10f, center = center)
+            drawLine(Color(0xFFFCD34D), center + Offset(-22f, -12f), center + Offset(22f, 12f), strokeWidth = 6f, cap = StrokeCap.Round)
+        }
+        else -> {
+            drawCircle(kit.primaryColor, radius = 10f, center = center)
+        }
+    }
+}
+
+private fun DrawScope.drawEnemy(enemy: Enemy, center: Offset, elapsed: Float, casterWalkSprites: FoxWalkSprites, eliteWalkSprites: FoxWalkSprites, bossWalkSprites: FoxWalkSprites, graveWardenWalkSprites: FoxWalkSprites, swampMatriarchWalkSprites: FoxWalkSprites, ratLordWalkSprites: FoxWalkSprites, runeLichWalkSprites: FoxWalkSprites, banshiWalkSprites: FoxWalkSprites, moonfangHunterWalkSprites: FoxWalkSprites, scoutWalkSprites: FoxWalkSprites, tankWalkSprites: FoxWalkSprites, legacyFoxSprites: FoxWalkSprites) {
+    val tint = if (enemy.hitFlash > 0f) Color.White else enemy.color
+    if (enemy.specialScoutActive) {
+        drawCircle(Color(0xFFEF4444).copy(alpha = 0.18f), radius = enemy.radius + 16f, center = center)
+        drawCircle(Color(0xFFEF4444).copy(alpha = 0.78f), radius = enemy.radius + 16f, center = center, style = Stroke(width = 4f))
+    }
+    if (enemy.stunTimer > 0f) {
+        drawCircle(Color(0xFFFDE047).copy(alpha = 0.72f), radius = enemy.radius + 9f, center = center, style = Stroke(width = 3f))
+    }
+    drawCircle(Color.Black.copy(alpha = 0.16f), radius = enemy.radius * 0.95f, center = center + Offset(0f, enemy.radius * 0.8f))
+    when (enemy.kind) {
+        EnemyKind.SCOUT -> {
+            drawFoxWalkSprite(
+                center = center,
+                sprites = scoutWalkSprites,
+                direction = enemy.visualDirection,
+                frame = ((elapsed * 10f).toInt() % 7),
+                moving = true,
+                elapsed = elapsed,
+                accent = enemy.color,
+                castGlow = 0f,
+                movingSpriteSize = 78,
+                idleSpriteSize = 74,
+                shadowRadius = 16f,
+                auraBaseRadius = 28f,
+                useFixedGrid = true,
+                expectedFrames = 7,
+            )
+        }
+        EnemyKind.CASTER -> {
+            drawFoxWalkSprite(
+                center = center,
+                sprites = casterWalkSprites,
+                direction = enemy.visualDirection,
+                frame = ((elapsed * 9f).toInt() % 8),
+                moving = true,
+                elapsed = elapsed,
+                accent = enemy.color,
+                castGlow = 0f,
+                movingSpriteSize = 88,
+                idleSpriteSize = 84,
+                shadowRadius = 20f,
+                auraBaseRadius = 38f,
+            )
+        }
+        EnemyKind.TANK -> {
+            drawFoxWalkSprite(
+                center = center,
+                sprites = tankWalkSprites,
+                direction = enemy.visualDirection,
+                frame = ((elapsed * 7.5f).toInt() % 7),
+                moving = true,
+                elapsed = elapsed,
+                accent = enemy.color,
+                castGlow = 0f,
+                movingSpriteSize = 112,
+                idleSpriteSize = 106,
+                shadowRadius = 28f,
+                auraBaseRadius = 44f,
+                useFixedGrid = true,
+                expectedFrames = 7,
+            )
+        }
+        EnemyKind.ELITE -> {
+            drawFoxWalkSprite(
+                center = center,
+                sprites = eliteWalkSprites,
+                direction = enemy.visualDirection,
+                frame = ((elapsed * 8f).toInt() % 8),
+                moving = true,
+                elapsed = elapsed,
+                accent = enemy.color,
+                castGlow = 0f,
+                movingSpriteSize = 122,
+                idleSpriteSize = 117,
+                shadowRadius = 22f,
+                auraBaseRadius = 40f,
+            )
+        }
+        EnemyKind.CHAMPION -> {
+            val championSprites = when (enemy.bossId) {
+                BossId.BANSHI -> banshiWalkSprites
+                BossId.GRAVE_WARDEN -> graveWardenWalkSprites
+                BossId.SWAMP_MATRIARCH -> swampMatriarchWalkSprites
+                BossId.RAT_LORD -> ratLordWalkSprites
+                BossId.RUNE_LICH -> runeLichWalkSprites
+                BossId.MOONFANG_HUNTER -> moonfangHunterWalkSprites
+                else -> bossWalkSprites
+            }
+            val championFrameCount = when (enemy.bossId) {
+                BossId.BANSHI -> 7
+                BossId.GRAVE_WARDEN -> 7
+                BossId.SWAMP_MATRIARCH -> 6
+                BossId.RAT_LORD -> 7
+                BossId.RUNE_LICH -> 5
+                BossId.MOONFANG_HUNTER -> 7
+                else -> 8
+            }
+            val isFallenBoss = enemy.bossId != null
+            drawFoxWalkSprite(
+                center = center,
+                sprites = championSprites,
+                direction = enemy.visualDirection,
+                frame = ((elapsed * 7f).toInt() % championFrameCount),
+                moving = true,
+                elapsed = elapsed,
+                accent = enemy.color,
+                castGlow = 0f,
+                movingSpriteSize = if (isFallenBoss) 132 else 126,
+                idleSpriteSize = if (isFallenBoss) 126 else 120,
+                shadowRadius = if (isFallenBoss) 30f else 27f,
+                auraBaseRadius = if (isFallenBoss) 46f else 42f,
+                anchorX = 0.5f,
+                anchorY = if (isFallenBoss) 0.82f else 0.5f,
+                useFixedGrid = isFallenBoss,
+                expectedFrames = championFrameCount,
+            )
+        }
+        EnemyKind.BOSS -> {
+            val bossSprites = if (enemy.legacyHero != null) legacyFoxSprites else when (enemy.bossId) {
+                BossId.BANSHI -> banshiWalkSprites
+                BossId.GRAVE_WARDEN -> graveWardenWalkSprites
+                BossId.SWAMP_MATRIARCH -> swampMatriarchWalkSprites
+                BossId.RAT_LORD -> ratLordWalkSprites
+                BossId.RUNE_LICH -> runeLichWalkSprites
+                BossId.MOONFANG_HUNTER -> moonfangHunterWalkSprites
+                else -> bossWalkSprites
+            }
+            val bossFrameCount = when (enemy.bossId) {
+                BossId.BANSHI -> 7
+                BossId.GRAVE_WARDEN -> 7
+                BossId.SWAMP_MATRIARCH -> 6
+                BossId.RAT_LORD -> 7
+                BossId.RUNE_LICH -> 5
+                BossId.MOONFANG_HUNTER -> 7
+                else -> 8
+            }
+            val isBanshi = enemy.bossId == BossId.BANSHI
+            val isGraveWarden = enemy.bossId == BossId.GRAVE_WARDEN
+            val isSwampMatriarch = enemy.bossId == BossId.SWAMP_MATRIARCH
+            val isRatLord = enemy.bossId == BossId.RAT_LORD
+            val isRuneLich = enemy.bossId == BossId.RUNE_LICH
+            val isMoonfangHunter = enemy.bossId == BossId.MOONFANG_HUNTER
+            drawFoxWalkSprite(
+                center = center,
+                sprites = bossSprites,
+                direction = enemy.visualDirection,
+                frame = ((elapsed * (if (isRuneLich) 6.5f else if (isMoonfangHunter) 8.2f else if (isRatLord) 7.4f else if (isBanshi) 7.2f else 7f)).toInt() % bossFrameCount),
+                moving = true,
+                elapsed = elapsed,
+                accent = enemy.color,
+                castGlow = 0f,
+                movingSpriteSize = when {
+                    isBanshi -> 150
+                    isGraveWarden -> 146
+                    isSwampMatriarch -> 158
+                    isRatLord -> 150
+                    isRuneLich -> 150
+                    isMoonfangHunter -> 142
+                    else -> 143
+                },
+                idleSpriteSize = when {
+                    isBanshi -> 144
+                    isGraveWarden -> 140
+                    isSwampMatriarch -> 150
+                    isRatLord -> 144
+                    isRuneLich -> 144
+                    isMoonfangHunter -> 136
+                    else -> 135
+                },
+                shadowRadius = when {
+                    isBanshi -> 34f
+                    isGraveWarden -> 34f
+                    isSwampMatriarch -> 38f
+                    isRatLord -> 36f
+                    isRuneLich -> 35f
+                    isMoonfangHunter -> 34f
+                    else -> 28f
+                },
+                auraBaseRadius = when {
+                    isBanshi -> 56f
+                    isGraveWarden -> 54f
+                    isSwampMatriarch -> 58f
+                    isRatLord -> 56f
+                    isRuneLich -> 56f
+                    isMoonfangHunter -> 54f
+                    else -> 46f
+                },
+                widthScale = 1f,
+                anchorX = 0.5f,
+                anchorY = when {
+                    isBanshi -> 0.80f
+                    isGraveWarden -> 0.84f
+                    isSwampMatriarch -> 0.82f
+                    isRatLord -> 0.84f
+                    isRuneLich -> 0.82f
+                    isMoonfangHunter -> 0.84f
+                    else -> 0.5f
+                },
+                useFixedGrid = isBanshi || isGraveWarden || isSwampMatriarch || isRatLord || isRuneLich || isMoonfangHunter,
+                expectedFrames = bossFrameCount,
+            )
+        }
+        else -> {
+            drawCircle(tint, radius = enemy.radius, center = center)
+        }
+    }
+    val ratio = (enemy.hp / enemy.maxHp).coerceIn(0f, 1f)
+    val barWidth = when {
+        enemy.kind == EnemyKind.BOSS -> 86f
+        enemy.kind == EnemyKind.CHAMPION -> 64f
+        enemy.specialScoutActive -> 72f
+        else -> 48f
+    }
+    val barHeight = if (enemy.kind == EnemyKind.BOSS || enemy.specialScoutActive) 8f else 6f
+    drawRoundRect(color = Color.Black.copy(alpha = 0.34f), topLeft = center + Offset(-barWidth / 2f, -enemy.radius - 20f), size = Size(barWidth, barHeight), cornerRadius = CornerRadius(99f, 99f))
+    drawRoundRect(color = enemy.color, topLeft = center + Offset(-barWidth / 2f, -enemy.radius - 20f), size = Size(barWidth * ratio, barHeight), cornerRadius = CornerRadius(99f, 99f))
+}
+
+private fun DrawScope.drawDiamond(center: Offset, size: Float, color: Color) {
+    val path = Path().apply {
+        moveTo(center.x, center.y - size)
+        lineTo(center.x + size * 0.7f, center.y)
+        lineTo(center.x, center.y + size)
+        lineTo(center.x - size * 0.7f, center.y)
+        close()
+    }
+    drawPath(path, color = color)
+    drawPath(path, color = Color.White.copy(alpha = 0.24f), style = Stroke(width = 2f))
+}
+
+private fun DrawScope.drawProjectileSprite(projectile: Projectile, center: Offset) {
+    val angle = atan2(projectile.velocity.y, projectile.velocity.x)
+    val trail = center - Offset(cos(angle) * (projectile.radius * 2.8f), sin(angle) * (projectile.radius * 2.8f))
+    drawLine(
+        color = projectile.color.copy(alpha = 0.28f),
+        start = trail,
+        end = center,
+        strokeWidth = projectile.radius * 1.8f,
+        cap = StrokeCap.Round
+    )
+    val body = Path().apply {
+        moveTo(center.x + cos(angle) * projectile.radius * 1.7f, center.y + sin(angle) * projectile.radius * 1.7f)
+        lineTo(center.x + cos(angle + 2.45f) * projectile.radius, center.y + sin(angle + 2.45f) * projectile.radius)
+        lineTo(center.x + cos(angle - 2.45f) * projectile.radius, center.y + sin(angle - 2.45f) * projectile.radius)
+        close()
+    }
+    drawPath(body, color = projectile.color)
+    drawCircle(Color.White.copy(alpha = 0.22f), radius = projectile.radius * 0.46f, center = center)
+}
+
+private fun DrawScope.drawPickupOrb(center: Offset, size: Float, color: Color) {
+    drawCircle(color.copy(alpha = 0.18f), radius = size * 1.55f, center = center)
+    drawCircle(color = color, radius = size, center = center)
+    drawCircle(color = Color.White.copy(alpha = 0.30f), radius = size * 0.45f, center = center + Offset(-size * 0.2f, -size * 0.24f))
+    drawDiamond(center, size * 0.72f, Color.White.copy(alpha = 0.72f))
+}
+
+
+private fun rpgRunBackgroundRes(selectedMap: RpgMapSelection): Int = when (selectedMap) {
+    RpgMapSelection.DEAD_LAKE -> R.drawable.spiritpaw_bg_map_dead_lake
+    RpgMapSelection.NIGHTMARE,
+    RpgMapSelection.AUTO,
+    RpgMapSelection.BALANCED,
+    RpgMapSelection.DESERT,
+    RpgMapSelection.SWAMP,
+    RpgMapSelection.HOLLOW -> R.drawable.spiritpaw_bg_map_nightmare_forest
+}
+
+private fun chooseBiome(result: EngineResult, seed: Long, selectedMap: RpgMapSelection = RpgMapSelection.NIGHTMARE): BiomeTheme {
+    val resolvedMap = when (selectedMap) {
+        RpgMapSelection.DEAD_LAKE -> RpgMapSelection.DEAD_LAKE
+        RpgMapSelection.NIGHTMARE -> RpgMapSelection.NIGHTMARE
+        RpgMapSelection.AUTO -> if (result.scores.sleepScore < result.petState.mood) RpgMapSelection.DEAD_LAKE else RpgMapSelection.NIGHTMARE
+        RpgMapSelection.BALANCED,
+        RpgMapSelection.DESERT,
+        RpgMapSelection.SWAMP,
+        RpgMapSelection.HOLLOW -> RpgMapSelection.NIGHTMARE
+    }
+
+    return when (resolvedMap) {
+        RpgMapSelection.NIGHTMARE -> BiomeTheme(
+            type = BiomeType.NIGHTMARE,
+            title = "Nightmare Forest",
+            subtitle = "mood deficit",
+            skyTop = Color(0xFF07120B),
+            skyBottom = Color(0xFF13210F),
+            groundA = Color(0xFF172314),
+            groundB = Color(0xFF26351F),
+            accent = Color(0xFFA3E635),
+            haze = Color(0xFF86EFAC),
+            heroMoveFactor = 0.96f,
+            enemyHpFactor = 1.12f,
+            enemySpeedFactor = 1.08f,
+            hazardDamageFactor = 1.06f,
+            shrineHealFactor = 1.00f,
+            description = "Безумный лес. Настроение просело — лес отвечает роем, ядом и охотой в темноте.",
+            mutators = listOf(
+                "Boss schedule Nightmare Forest: Swamp Matriarch wave 15 • Rat Lord wave 30 • Moonfang Hunter wave 50.",
+                "Rat Lord использует чумной рой, токсичные зоны и скипетр заражения.",
+                "Grave Warden и Rune Lich больше не являются частью цепочки Безумного леса.",
+            )
+        )
+        RpgMapSelection.DEAD_LAKE -> BiomeTheme(
+            type = BiomeType.DEAD_LAKE,
+            title = "Dead Lake",
+            subtitle = "sleep deficit",
+            skyTop = Color(0xFF060B12),
+            skyBottom = Color(0xFF101827),
+            groundA = Color(0xFF111827),
+            groundB = Color(0xFF1E293B),
+            accent = Color(0xFFA78BFA),
+            haze = Color(0xFF93C5FD),
+            heroMoveFactor = 0.97f,
+            enemyHpFactor = 1.06f,
+            enemySpeedFactor = 1.10f,
+            hazardDamageFactor = 1.04f,
+            shrineHealFactor = 0.96f,
+            description = "Мёртвое озеро. Сон просел — сознание уходит в серо-синий некротический сектор с костями, душами и руническим туманом.",
+            mutators = listOf(
+                "Новая карта Dead Lake используется как цельный ground-layer 2816×4224.",
+                "Декор из decor_lake.zip отрисовывается только визуально и не имеет collision.",
+                "Boss schedule Dead Lake: Banshi wave 15 • Grave Warden wave 30 • Rune Lich wave 50.",
+            )
+        )
+        else -> error("Unsupported real RPG map")
+    }
+}
+
+private fun obstacleVisualHeightMultiplier(kind: ObstacleKind): Float = when (kind) {
+    ObstacleKind.CRYPT -> 2.05f
+    ObstacleKind.RUINS -> 1.72f
+    ObstacleKind.STAKE -> 1.42f
+    ObstacleKind.DEAD_TREE_LANTERN -> 1.95f
+    ObstacleKind.DEATH_STATUE -> 1.90f
+    ObstacleKind.ANGEL_STATUE -> 1.90f
+    ObstacleKind.DEAD_LAKE_1, ObstacleKind.DEAD_LAKE_2, ObstacleKind.DEAD_LAKE_3 -> 1.04f
+}
+
+private fun deadLakeObstacles(width: Float, height: Float): List<ObstacleRect> {
+    fun ox(value: Float) = value.coerceIn(0f, width - 10f)
+    fun oy(value: Float) = value.coerceIn(0f, height - 10f)
+    return listOf(
+        ObstacleRect(x = ox(250f), y = oy(520f), width = 640f, height = 640f, kind = ObstacleKind.DEAD_LAKE_1),
+        ObstacleRect(x = ox(1780f), y = oy(780f), width = 700f, height = 700f, kind = ObstacleKind.DEAD_LAKE_2),
+        ObstacleRect(x = ox(1620f), y = oy(3020f), width = 760f, height = 760f, kind = ObstacleKind.DEAD_LAKE_3),
+        ObstacleRect(x = ox(390f), y = oy(2750f), width = 250f, height = 270f, kind = ObstacleKind.DEATH_STATUE),
+        ObstacleRect(x = ox(2250f), y = oy(1910f), width = 255f, height = 270f, kind = ObstacleKind.ANGEL_STATUE),
+        ObstacleRect(x = ox(980f), y = oy(3420f), width = 290f, height = 290f, kind = ObstacleKind.DEAD_TREE_LANTERN),
+    )
+}
+
+private fun generateObstacles(seed: Long, width: Float, height: Float, theme: BiomeTheme): List<ObstacleRect> {
+    if (theme.type == BiomeType.DEAD_LAKE) {
+        return deadLakeObstacles(width, height)
+    }
+    val random = Random(seed + 73)
+    val obstacles = mutableListOf<ObstacleRect>()
+    val count = when (theme.type) {
+        BiomeType.DEAD_LAKE -> 0
+        BiomeType.DESERT -> 12
+        BiomeType.NIGHTMARE -> 17
+        BiomeType.SWAMP -> 18
+        BiomeType.HOLLOW -> 18
+        BiomeType.BALANCED -> 13
+    }
+    repeat(count) {
+        val kind = when (random.nextInt(100)) {
+            in 0..22 -> ObstacleKind.CRYPT
+            in 23..58 -> ObstacleKind.RUINS
+            else -> ObstacleKind.STAKE
+        }
+        val w = when (kind) {
+            ObstacleKind.CRYPT -> 210f + random.nextFloat() * 90f
+            ObstacleKind.RUINS -> 150f + random.nextFloat() * 90f
+            ObstacleKind.STAKE -> 180f + random.nextFloat() * 130f
+            else -> 180f
+        }
+        val h = when (kind) {
+            ObstacleKind.CRYPT -> 125f + random.nextFloat() * 45f
+            ObstacleKind.RUINS -> 110f + random.nextFloat() * 45f
+            ObstacleKind.STAKE -> 95f + random.nextFloat() * 45f
+            else -> 120f
+        }
+        val candidate = ObstacleRect(
+            x = 100f + random.nextFloat() * (width - w - 200f),
+            y = 150f + random.nextFloat() * (height - h - 300f),
+            width = w,
+            height = h,
+            kind = kind,
+        )
+        val center = Vec2(candidate.x + candidate.width * 0.5f, candidate.y + candidate.height * 0.5f)
+        val tooCloseToSpawn = (center - Vec2(width * 0.5f, height * 0.5f)).length() < 360f
+        val overlaps = obstacles.any { other ->
+            candidate.x < other.x + other.width + 80f &&
+                candidate.x + candidate.width + 80f > other.x &&
+                candidate.y < other.y + other.height + 80f &&
+                candidate.y + candidate.height + 80f > other.y
+        }
+        if (!tooCloseToSpawn && !overlaps) obstacles += candidate
+    }
+    return obstacles
+}
+
+private fun generateTerrainZones(seed: Long, width: Float, height: Float, theme: BiomeTheme, obstacles: List<ObstacleRect>): List<TerrainZone> {
+    val random = Random(seed + 245)
+    val count = when (theme.type) {
+        BiomeType.DEAD_LAKE -> 0 // Keep the painted Dead Lake map clean; decor is non-colliding.
+        BiomeType.SWAMP -> 11
+        BiomeType.NIGHTMARE -> 9
+        BiomeType.HOLLOW -> 8
+        else -> 7
+    }
+    val zones = mutableListOf<TerrainZone>()
+    var attempts = 0
+    while (zones.size < count && attempts < count * 18) {
+        attempts++
+        val kind = if (random.nextInt(100) < if (theme.type == BiomeType.SWAMP) 68 else 48) TerrainKind.SWAMP else TerrainKind.THORNS
+        val radius = when (kind) {
+            TerrainKind.SWAMP -> 130f + random.nextFloat() * 70f
+            TerrainKind.THORNS -> 105f + random.nextFloat() * 55f
+        }
+        val center = Vec2(
+            x = 180f + random.nextFloat() * (width - 360f),
+            y = 220f + random.nextFloat() * (height - 440f),
+        )
+        val tooCloseToSpawn = (center - Vec2(width * 0.5f, height * 0.5f)).length() < 240f
+        val overlapsObstacle = obstacles.any { obstacle ->
+            center.x + radius > obstacle.x - 30f &&
+                center.x - radius < obstacle.x + obstacle.width + 30f &&
+                center.y + radius > obstacle.y - 30f &&
+                center.y - radius < obstacle.y + obstacle.height + 30f
+        }
+        val overlapsZone = zones.any { zone -> (center - zone.center).length() < radius + zone.radius + 90f }
+        if (!tooCloseToSpawn && !overlapsObstacle && !overlapsZone) {
+            zones += TerrainZone(center = center, radius = radius, kind = kind, rotationSeed = random.nextFloat())
+        }
+    }
+    return zones
+}
+
+private fun generateHazards(seed: Long, width: Float, height: Float, theme: BiomeTheme): List<HazardZone> {
+    val random = Random(seed + 177)
+    val count = when (theme.type) {
+        BiomeType.DEAD_LAKE -> 0 // No invisible damage/collision over the new painted map in this integration step.
+        BiomeType.DESERT -> 10
+        BiomeType.NIGHTMARE -> 8
+        BiomeType.SWAMP -> 9
+        BiomeType.HOLLOW -> 7
+        BiomeType.BALANCED -> 6
+    }
+    return List(count) {
+        HazardZone(
+            center = Vec2(160f + random.nextFloat() * (width - 320f), 180f + random.nextFloat() * (height - 360f)),
+            radius = when (theme.type) {
+                BiomeType.DEAD_LAKE -> 95f + random.nextFloat() * 36f
+                BiomeType.SWAMP -> 110f + random.nextFloat() * 40f
+                else -> 80f + random.nextFloat() * 52f
+            },
+            damagePerSecond = when (theme.type) {
+                BiomeType.DEAD_LAKE -> 6.8f + random.nextFloat() * 1.5f
+                BiomeType.DESERT -> 8.5f + random.nextFloat() * 2f
+                BiomeType.NIGHTMARE -> 7.2f + random.nextFloat() * 2f
+                BiomeType.HOLLOW -> 7.8f + random.nextFloat() * 1.6f
+                BiomeType.SWAMP -> 6.5f + random.nextFloat() * 1.8f
+                BiomeType.BALANCED -> 6f + random.nextFloat() * 1.4f
+            },
+        )
+    }
+}
+
+private fun generateShrines(seed: Long, width: Float, height: Float, theme: BiomeTheme, sanctuaryCount: Int): List<ShrineZone> {
+    val random = Random(seed + 411)
+    val count = when (theme.type) {
+        BiomeType.DEAD_LAKE -> 4
+        BiomeType.DESERT -> 5
+        BiomeType.HOLLOW -> 5
+        else -> 4
+    }
+    return List(count) { index ->
+        ShrineZone(
+            center = Vec2(180f + random.nextFloat() * (width - 360f), 220f + random.nextFloat() * (height - 440f)),
+            radius = 74f + random.nextFloat() * 20f,
+            spriteIndex = if (sanctuaryCount > 0) index % sanctuaryCount else 0,
+        )
+    }
+}
+
+private fun generateDecor(
+    seed: Long,
+    width: Float,
+    height: Float,
+    theme: BiomeTheme,
+    sprites: List<DecorSprite>,
+    obstacles: List<ObstacleRect>,
+    hazards: List<HazardZone>,
+    shrines: List<ShrineZone>,
+): List<DecorPlacement> {
+    if (sprites.isEmpty()) return emptyList()
+    val random = Random(seed + 901)
+    val targetCount = when (theme.type) {
+        BiomeType.DEAD_LAKE -> 92
+        BiomeType.DESERT -> 46
+        BiomeType.NIGHTMARE -> 62
+        BiomeType.SWAMP -> 68
+        BiomeType.HOLLOW -> 58
+        BiomeType.BALANCED -> 54
+    }
+    val placements = mutableListOf<DecorPlacement>()
+    var attempts = 0
+    while (placements.size < targetCount && attempts < targetCount * 18) {
+        attempts++
+        val spriteIndex = random.nextInt(sprites.size)
+        val sprite = sprites[spriteIndex]
+        val scale = when {
+            sprite.baseWorldHeight <= 24f -> 0.92f + random.nextFloat() * 0.20f
+            sprite.baseWorldHeight <= 42f -> 0.95f + random.nextFloat() * 0.18f
+            sprite.baseWorldHeight <= 70f -> 0.97f + random.nextFloat() * 0.16f
+            else -> 0.98f + random.nextFloat() * 0.14f
+        }
+        val worldHeight = sprite.baseWorldHeight * scale
+        val worldWidth = worldHeight * (sprite.pixelWidth.toFloat() / sprite.pixelHeight.toFloat())
+        val anchor = Vec2(
+            x = 80f + random.nextFloat() * (width - 160f),
+            y = 80f + random.nextFloat() * (height - 160f),
+        )
+        if (decorOverlapsGameplay(anchor, worldWidth, worldHeight, obstacles, hazards, shrines)) continue
+        val overlayBias = when (theme.type) {
+            BiomeType.DEAD_LAKE -> 0.98f
+            BiomeType.SWAMP -> 1f
+            BiomeType.HOLLOW -> 0.97f
+            else -> 0.94f
+        }
+        placements += DecorPlacement(
+            anchor = anchor,
+            spriteIndex = spriteIndex,
+            worldWidth = worldWidth,
+            worldHeight = worldHeight,
+            alpha = (0.94f + random.nextFloat() * 0.06f) * overlayBias,
+            shadowAlpha = 0.16f + random.nextFloat() * 0.10f,
+        )
+    }
+    return placements.sortedBy { it.anchor.y }
+}
+
+private fun decorOverlapsGameplay(
+    anchor: Vec2,
+    width: Float,
+    height: Float,
+    obstacles: List<ObstacleRect>,
+    hazards: List<HazardZone>,
+    shrines: List<ShrineZone>,
+): Boolean {
+    val halfW = width * 0.5f
+    val left = anchor.x - halfW
+    val right = anchor.x + halfW
+    val top = anchor.y - height
+    val bottom = anchor.y
+
+    if (obstacles.any { obstacle ->
+            right >= obstacle.x - 22f &&
+                left <= obstacle.x + obstacle.width + 22f &&
+                bottom >= obstacle.y - 22f &&
+                top <= obstacle.y + obstacle.height + 22f
+        }
+    ) return true
+
+    if (hazards.any { zone ->
+            val dx = anchor.x - zone.center.x
+            val dy = anchor.y - zone.center.y
+            sqrt(dx * dx + dy * dy) < zone.radius + max(width, height) * 0.35f + 28f
+        }
+    ) return true
+
+    if (shrines.any { shrine ->
+            val dx = anchor.x - shrine.center.x
+            val dy = anchor.y - shrine.center.y
+            sqrt(dx * dx + dy * dy) < shrine.radius + max(width, height) * 0.35f + 34f
+        }
+    ) return true
+
+    return false
+}
+
+
+private fun Bitmap.trimTransparentPadding(): Bitmap {
+    val alphaThreshold = 8
+    var left = width
+    var top = height
+    var right = -1
+    var bottom = -1
+
+    for (y in 0 until height) {
+        for (x in 0 until width) {
+            val alpha = (getPixel(x, y) ushr 24) and 0xFF
+            if (alpha > alphaThreshold) {
+                if (x < left) left = x
+                if (x > right) right = x
+                if (y < top) top = y
+                if (y > bottom) bottom = y
+            }
+        }
+    }
+
+    if (right < left || bottom < top) return this
+
+    val padding = 2
+    val cropLeft = (left - padding).coerceAtLeast(0)
+    val cropTop = (top - padding).coerceAtLeast(0)
+    val cropRight = (right + padding).coerceAtMost(width - 1)
+    val cropBottom = (bottom + padding).coerceAtMost(height - 1)
+    val cropWidth = cropRight - cropLeft + 1
+    val cropHeight = cropBottom - cropTop + 1
+
+    if (cropLeft == 0 && cropTop == 0 && cropWidth == width && cropHeight == height) return this
+    return Bitmap.createBitmap(this, cropLeft, cropTop, cropWidth, cropHeight)
+}
+
+private data class TrimResult(
+    val bitmap: Bitmap,
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int,
+)
+
+private fun Bitmap.trimTransparentPaddingWithBounds(alphaThreshold: Int = 4): TrimResult {
+    var left = width
+    var right = -1
+    var top = height
+    var bottom = -1
+
+    for (y in 0 until height) {
+        for (x in 0 until width) {
+            val alpha = (getPixel(x, y) ushr 24) and 0xFF
+            if (alpha > alphaThreshold) {
+                if (x < left) left = x
+                if (x > right) right = x
+                if (y < top) top = y
+                if (y > bottom) bottom = y
+            }
+        }
+    }
+
+    if (right < left || bottom < top) return TrimResult(this, 0, 0, width, height)
+
+    val padding = 2
+    val cropLeft = (left - padding).coerceAtLeast(0)
+    val cropTop = (top - padding).coerceAtLeast(0)
+    val cropRight = (right + padding).coerceAtMost(width - 1)
+    val cropBottom = (bottom + padding).coerceAtMost(height - 1)
+    val cropWidth = cropRight - cropLeft + 1
+    val cropHeight = cropBottom - cropTop + 1
+
+    val cropped = if (cropLeft == 0 && cropTop == 0 && cropWidth == width && cropHeight == height) {
+        this
+    } else {
+        Bitmap.createBitmap(this, cropLeft, cropTop, cropWidth, cropHeight)
+    }
+    return TrimResult(cropped, cropLeft, cropTop, cropWidth, cropHeight)
+}
+
+private fun Bitmap.toCollisionMask(alphaThreshold: Int = 24): CollisionMask {
+    val data = BooleanArray(width * height)
+    for (y in 0 until height) {
+        for (x in 0 until width) {
+            val pixel = getPixel(x, y)
+            val alpha = (pixel ushr 24) and 0xFF
+            val red = (pixel ushr 16) and 0xFF
+            val green = (pixel ushr 8) and 0xFF
+            val blue = pixel and 0xFF
+            // If a real *_mask.png exists, both white and colored opaque pixels count as solid.
+            // If no mask exists, the visible alpha of the sprite becomes the collision shape.
+            data[y * width + x] = alpha > alphaThreshold && (red + green + blue > 12)
+        }
+    }
+    return CollisionMask(width, height, data)
+}
+
+private fun loadBitmapFromAssets(context: Context, path: String): Bitmap? {
+    return try {
+        val bytes = context.assets.open(path).use { it.readBytes() }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    } catch (_: Throwable) {
+        null
+    }
+}
+
+private fun cropMaskWithVisualBounds(maskBitmap: Bitmap?, fallbackBitmap: Bitmap, trim: TrimResult): Bitmap {
+    val source = maskBitmap ?: fallbackBitmap
+    val cropLeft = trim.left.coerceIn(0, source.width - 1)
+    val cropTop = trim.top.coerceIn(0, source.height - 1)
+    val cropWidth = trim.width.coerceAtMost(source.width - cropLeft).coerceAtLeast(1)
+    val cropHeight = trim.height.coerceAtMost(source.height - cropTop).coerceAtLeast(1)
+    return if (cropLeft == 0 && cropTop == 0 && cropWidth == source.width && cropHeight == source.height) {
+        source
+    } else {
+        Bitmap.createBitmap(source, cropLeft, cropTop, cropWidth, cropHeight)
+    }
+}
+
+private fun loadSanctuarySprites(context: Context): List<SanctuarySprite> {
+    return try {
+        val fileNames = context.assets.list("sanctuary")
+            ?.filter { it.endsWith(".png", ignoreCase = true) }
+            ?.sorted()
+            ?: emptyList()
+        fileNames.mapNotNull { fileName ->
+            val source = loadBitmapFromAssets(context, "sanctuary/$fileName") ?: return@mapNotNull null
+            val trim = source.trimTransparentPaddingWithBounds(alphaThreshold = 4).bitmap
+            SanctuarySprite(
+                bitmap = trim.asImageBitmap(),
+                pixelWidth = trim.width,
+                pixelHeight = trim.height,
+            )
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+}
+
+private fun loadObstacleSprites(context: Context): Map<ObstacleKind, ObstacleSprite> {
+    fun load(fileName: String, maskFileName: String): ObstacleSprite? {
+        val visual = loadBitmapFromAssets(context, "obstacles/$fileName") ?: return null
+        val trim = visual.trimTransparentPaddingWithBounds()
+        val rawMask = loadBitmapFromAssets(context, "obstacles/$maskFileName")
+        val maskBitmap = cropMaskWithVisualBounds(rawMask, visual, trim)
+        return ObstacleSprite(
+            bitmap = trim.bitmap.asImageBitmap(),
+            pixelWidth = trim.bitmap.width,
+            pixelHeight = trim.bitmap.height,
+            mask = maskBitmap.toCollisionMask(),
+        )
+    }
+    return buildMap {
+        load("crypt.png", "crypt_mask.png")?.let { put(ObstacleKind.CRYPT, it) }
+        load("ruins.png", "ruins_mask.png")?.let { put(ObstacleKind.RUINS, it) }
+        load("stake.png", "stake_mask.png")?.let { put(ObstacleKind.STAKE, it) }
+        load("dead_tree_lantern.png", "dead_tree_lantern_mask.png")?.let { put(ObstacleKind.DEAD_TREE_LANTERN, it) }
+        load("death_statue.png", "death_statue_mask.png")?.let { put(ObstacleKind.DEATH_STATUE, it) }
+        load("angel_statue.png", "angel_statue_mask.png")?.let { put(ObstacleKind.ANGEL_STATUE, it) }
+        load("dead_lake_1.png", "dead_lake_1_mask.png")?.let { put(ObstacleKind.DEAD_LAKE_1, it) }
+        load("dead_lake_2.png", "dead_lake_2_mask.png")?.let { put(ObstacleKind.DEAD_LAKE_2, it) }
+        load("dead_lake_3.png", "dead_lake_3_mask.png")?.let { put(ObstacleKind.DEAD_LAKE_3, it) }
+    }
+}
+
+private fun loadTerrainSprites(context: Context): Map<TerrainKind, TerrainSprite> {
+    fun load(fileName: String, maskFileName: String): TerrainSprite? {
+        val visual = loadBitmapFromAssets(context, "obstacles/$fileName") ?: return null
+        val trim = visual.trimTransparentPaddingWithBounds()
+        val rawMask = loadBitmapFromAssets(context, "obstacles/$maskFileName")
+        val maskBitmap = cropMaskWithVisualBounds(rawMask, visual, trim)
+        return TerrainSprite(
+            bitmap = trim.bitmap.asImageBitmap(),
+            pixelWidth = trim.bitmap.width,
+            pixelHeight = trim.bitmap.height,
+            mask = maskBitmap.toCollisionMask(alphaThreshold = 18),
+        )
+    }
+    return buildMap {
+        load("swamp.png", "swamp_mask.png")?.let { put(TerrainKind.SWAMP, it) }
+        load("thorns.png", "thorns_mask.png")?.let { put(TerrainKind.THORNS, it) }
+    }
+}
+
+private fun obstacleVisualRect(obstacle: ObstacleRect, sprite: ObstacleSprite?): Rect {
+    if (sprite == null) return Rect(Offset(obstacle.x, obstacle.y), Size(obstacle.width, obstacle.height))
+    val visualHeight = obstacle.height * obstacleVisualHeightMultiplier(obstacle.kind)
+    val visualWidth = visualHeight * (sprite.pixelWidth.toFloat() / sprite.pixelHeight.toFloat())
+    val bottom = obstacle.y + obstacle.height
+    val centerX = obstacle.x + obstacle.width * 0.5f
+    return Rect(Offset(centerX - visualWidth * 0.5f, bottom - visualHeight), Size(visualWidth, visualHeight))
+}
+
+private fun terrainVisualRect(zone: TerrainZone, sprite: TerrainSprite?): Rect {
+    val drawSize = zone.radius * 2.15f
+    return Rect(Offset(zone.center.x - drawSize * 0.5f, zone.center.y - drawSize * 0.5f), Size(drawSize, drawSize))
+}
+
+private fun CollisionMask.containsWorldPoint(position: Vec2, worldRect: Rect): Boolean {
+    if (position.x < worldRect.left || position.x > worldRect.right || position.y < worldRect.top || position.y > worldRect.bottom) return false
+    val u = ((position.x - worldRect.left) / worldRect.width).coerceIn(0f, 0.9999f)
+    val v = ((position.y - worldRect.top) / worldRect.height).coerceIn(0f, 0.9999f)
+    return containsPixel((u * width).toInt(), (v * height).toInt())
+}
+
+private fun isInsideBlockingObstacleByMask(position: Vec2, obstacles: List<ObstacleRect>, sprites: Map<ObstacleKind, ObstacleSprite>): Boolean {
+    val sampleRadius = 14f
+    val samples = arrayOf(
+        position,
+        Vec2(position.x - sampleRadius, position.y),
+        Vec2(position.x + sampleRadius, position.y),
+        Vec2(position.x, position.y - sampleRadius * 0.6f),
+        Vec2(position.x, position.y + sampleRadius * 0.6f),
+    )
+    return obstacles.any { obstacle ->
+        val sprite = sprites[obstacle.kind]
+        val rect = obstacleVisualRect(obstacle, sprite)
+        if (sprite != null) {
+            samples.any { sprite.mask.containsWorldPoint(it, rect) }
+        } else {
+            samples.any { it.x in rect.left..rect.right && it.y in rect.top..rect.bottom }
+        }
+    }
+}
+
+private fun isInsideTerrainByMask(position: Vec2, zone: TerrainZone, sprite: TerrainSprite?): Boolean {
+    if (sprite == null) return (position - zone.center).length() < zone.radius
+    val rect = terrainVisualRect(zone, sprite)
+    return sprite.mask.containsWorldPoint(position, rect)
+}
+
+private fun loadDecorSprites(context: Context, assetDir: String = "decor/items"): List<DecorSprite> {
+    return try {
+        val fileNames = context.assets.list(assetDir)
+            ?.filter { it.endsWith(".png", ignoreCase = true) }
+            ?.sorted()
+            ?: emptyList()
+        fileNames.mapNotNull { fileName ->
+            val path = "$assetDir/$fileName"
+            val bytes = context.assets.open(path).use { it.readBytes() }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@mapNotNull null
+            val heightPx = bitmap.height
+            val baseWorldHeight = when {
+                heightPx <= 40 -> 14f
+                heightPx <= 55 -> 18f
+                heightPx <= 70 -> 24f
+                heightPx <= 85 -> 30f
+                heightPx <= 100 -> 42f
+                heightPx <= 115 -> 58f
+                heightPx <= 130 -> 84f
+                else -> 106f
+            }
+            DecorSprite(
+                assetName = fileName,
+                bitmap = bitmap.asImageBitmap(),
+                pixelWidth = bitmap.width,
+                pixelHeight = bitmap.height,
+                baseWorldHeight = baseWorldHeight,
+            )
+        }
+    } catch (_: Throwable) {
+        emptyList()
+    }
+}
+
+private fun clampInsideWorld(position: Vec2, width: Float, height: Float): Vec2 {
+    return Vec2(position.x.coerceIn(40f, width - 40f), position.y.coerceIn(40f, height - 40f))
+}
+
+private fun pushOutOfObstacles(position: Vec2, obstacles: List<ObstacleRect>): Vec2 {
+    var current = position
+    obstacles.forEach { rect: ObstacleRect ->
+        val insideX = current.x in rect.x..(rect.x + rect.width)
+        val insideY = current.y in rect.y..(rect.y + rect.height)
+        if (insideX && insideY) {
+            val left = current.x - rect.x
+            val right = rect.x + rect.width - current.x
+            val top = current.y - rect.y
+            val bottom = rect.y + rect.height - current.y
+            val minEdge = min(min(left, right), min(top, bottom))
+            current = when (minEdge) {
+                left -> Vec2(rect.x - 28f, current.y)
+                right -> Vec2(rect.x + rect.width + 28f, current.y)
+                top -> Vec2(current.x, rect.y - 28f)
+                else -> Vec2(current.x, rect.y + rect.height + 28f)
+            }
+        }
+    }
+    return current
+}
+
+private fun SpiritType.kit(): SpiritKit = when (this) {
+    SpiritType.FOX -> SpiritKit(
+        title = "Nine-Tailed Fox",
+        emoji = "🦊",
+        blurb = "Мобильный иллюзионист. Быстрые залпы, фантомные хвосты и взрывной темп.",
+        primaryColor = Color(0xFFF97316),
+        secondaryColor = Color(0xFFFFEDD5),
+        bulletColor = Color(0xFFFFB4D0),
+        activeLabel = "Phantom Bloom"
+    )
+    SpiritType.DRAGON -> SpiritKit(
+        title = "Moon Dragon",
+        emoji = "🐉",
+        blurb = "Контроль пространства. Лунный импульс сжигает толпу и держит дистанцию.",
+        primaryColor = Color(0xFF38BDF8),
+        secondaryColor = Color(0xFFDBEAFE),
+        bulletColor = Color(0xFF7DD3FC),
+        activeLabel = "Moon Pulse"
+    )
+    SpiritType.WUKONG -> SpiritKit(
+        title = "Sun Wukong",
+        emoji = "🐒",
+        blurb = "Агрессивный прорыв. Посох, круговой удар и ближний бой без страха.",
+        primaryColor = Color(0xFFF59E0B),
+        secondaryColor = Color(0xFFFEF3C7),
+        bulletColor = Color(0xFFFCD34D),
+        activeLabel = "Sky Breaker"
+    )
+}
+
+private fun mapHeroStats(result: EngineResult): HeroStats {
+    fun normalize(score: Int): Float = ((score.coerceIn(0, 100) - 50f) / 50f).coerceIn(-1f, 1f)
+
+    val moodScore = result.petState.mood.coerceIn(0, 100)
+    val hydrationScore = result.petState.hydration.coerceIn(0, 100)
+    val foodScore = result.petState.hunger.coerceIn(0, 100)
+    val energyScore = result.petState.energy.coerceIn(0, 100)
+
+    val mood = normalize(moodScore)
+    val hydration = normalize(hydrationScore)
+    val food = normalize(foodScore)
+    val energy = normalize(energyScore)
+    val bondScore = ((moodScore + hydrationScore + foodScore + energyScore) / 4f).roundToInt().coerceIn(0, 100)
+    val bond = normalize(bondScore)
+
+    val bondName = when {
+        bondScore >= 78 -> "Spirit Bond"
+        bondScore >= 58 -> "Stable Bond"
+        bondScore >= 38 -> "Weak Bond"
+        else -> "Fractured Bond"
+    }
+    val bondTagline = when {
+        bondScore >= 78 -> "Your pet is synchronized: stronger attacks, safer terrain, and empowered sanctuary healing."
+        bondScore >= 58 -> "Your pet is stable: combat stats stay reliable with light bonuses from today’s care."
+        bondScore >= 38 -> "Your pet is weakened: you can fight, but terrain and cooldowns feel harsher."
+        else -> "Your pet is drained: survival is harder until real-world care improves the bond."
+    }
+
+    val globalBondBonus = if (bond >= 0f) bond * 0.12f else bond * 0.09f
+
+    val hpBonus = (0.24f * food + 0.10f * hydration + 0.14f * energy + globalBondBonus).coerceIn(-0.22f, 0.34f)
+    val damageBonus = (0.30f * food + 0.18f * mood + 0.10f * energy + globalBondBonus).coerceIn(-0.22f, 0.36f)
+    val moveBonus = (0.28f * mood + 0.14f * energy + 0.06f * hydration + globalBondBonus).coerceIn(-0.24f, 0.34f)
+    val attackBonus = (0.22f * mood + 0.26f * energy + globalBondBonus).coerceIn(-0.26f, 0.36f)
+    val regenBonus = (0.42f * hydration + 0.16f * energy + globalBondBonus * 1.25f).coerceIn(-0.28f, 0.48f)
+    val defenseBonus = (0.22f * hydration + 0.10f * food + 0.06f * energy + globalBondBonus).coerceIn(-0.12f, 0.32f)
+    val critBonus = (0.18f * mood + 0.08f * energy + max(0f, bond) * 0.05f).coerceIn(-0.04f, 0.24f)
+    val cooldownBonus = (0.26f * energy + 0.06f * mood + globalBondBonus).coerceIn(-0.22f, 0.34f)
+
+    val sanctuaryHealMultiplier = (1f + max(0f, hydration) * 0.28f + max(0f, energy) * 0.12f + globalBondBonus).coerceIn(0.72f, 1.62f)
+    val swampMoveFactor = (0.34f + (hydrationScore / 100f) * 0.18f + max(0f, bond) * 0.06f - max(0f, -bond) * 0.04f).coerceIn(0.28f, 0.62f)
+    val thornMoveFactor = (0.72f + (hydrationScore / 100f) * 0.10f + (moodScore / 100f) * 0.04f - max(0f, -bond) * 0.05f).coerceIn(0.62f, 0.88f)
+    val thornDamageMultiplier = (1.12f - (hydrationScore / 100f) * 0.36f - max(0f, bond) * 0.10f + max(0f, -bond) * 0.10f).coerceIn(0.54f, 1.28f)
+    val hazardDamageMultiplier = (1.08f - (hydrationScore / 100f) * 0.22f - (foodScore / 100f) * 0.08f - max(0f, bond) * 0.08f + max(0f, -bond) * 0.08f).coerceIn(0.62f, 1.22f)
+    val enemyChallengeSpeedMultiplier = (1f + ((bondScore - 60).coerceAtLeast(0) / 40f) * 0.35f).coerceIn(1f, 1.35f)
+
+    return HeroStats(
+        maxHp = 120f * (1f + hpBonus),
+        damage = 16f * (1f + damageBonus),
+        moveSpeed = 170f * (1f + moveBonus),
+        attackInterval = (0.90f * (1f - attackBonus)).coerceIn(0.42f, 1.18f),
+        critChance = (0.05f + critBonus).coerceIn(0.02f, 0.34f),
+        regenPerSecond = (1.6f * (1f + regenBonus)).coerceAtLeast(0.45f),
+        cooldownFactor = (1f - cooldownBonus).coerceIn(0.66f, 1.16f),
+        defense = (0.08f + defenseBonus).coerceIn(0.02f, 0.34f),
+        bondName = bondName,
+        bondScore = bondScore,
+        bondTagline = bondTagline,
+        sanctuaryHealMultiplier = sanctuaryHealMultiplier,
+        swampMoveFactor = swampMoveFactor,
+        thornMoveFactor = thornMoveFactor,
+        thornDamageMultiplier = thornDamageMultiplier,
+        hazardDamageMultiplier = hazardDamageMultiplier,
+        enemyChallengeSpeedMultiplier = enemyChallengeSpeedMultiplier,
+    )
+}

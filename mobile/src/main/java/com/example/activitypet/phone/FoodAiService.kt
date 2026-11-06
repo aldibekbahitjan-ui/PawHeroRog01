@@ -73,7 +73,7 @@ class FoodAiService(private val apiKey: String, private val language: AppLanguag
         val cleanApiKey = apiKey.trim()
         if (cleanApiKey.isBlank()) {
             return FoodAiResponse(
-                chatResponse = uiTranslate(language, "Gemini API key is missing. Add GEMINI_API_KEY to local.properties and rebuild the app.")
+                chatResponse = if (language == AppLanguage.RU) "Облачный AI пока не подключён. Фото и сообщения не отправлены. Питание можно записать вручную на главном экране; тренировки с камерой и йога работают без AI‑сервиса." else "Cloud AI is not connected. Your photo and message were not sent. Log meals manually from Home; camera workouts and yoga work on device."
             )
         }
 
@@ -84,14 +84,15 @@ class FoodAiService(private val apiKey: String, private val language: AppLanguag
                 val responseText = extractGeminiText(responseBody)?.trim()
 
                 if (responseText.isNullOrBlank()) {
-                    Log.e("Gemini", "Empty response body: $responseBody")
+                    Log.w("Gemini", "Empty model response")
                     FoodAiResponse(chatResponse = uiTranslate(language, extractGeminiError(responseBody) ?: "Gemini returned an empty response."))
                 } else {
-                    Log.d("Gemini", "Response: $responseText")
                     parseFoodOrChat(responseText)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("Gemini", "Error: ${e.message}", e)
+                Log.w("Gemini", "Request failed: ${e.javaClass.simpleName}")
                 FoodAiResponse(
                     chatResponse = uiTranslate(language, "Gemini request failed: ${e.message ?: "unknown error"}")
                 )

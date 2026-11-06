@@ -11,6 +11,7 @@ import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.AndroidViewModel
@@ -19,6 +20,7 @@ import com.example.activitypet.engine.DailyStats
 import com.example.activitypet.engine.DailyChallengeExercise
 import com.example.activitypet.engine.DailyChallengeExerciseProgress
 import com.example.activitypet.engine.DailyChallengeRules
+import com.example.activitypet.engine.HabitInputRules
 import com.example.activitypet.engine.DailyChallengeState
 import com.example.activitypet.engine.DayRecord
 import com.example.activitypet.engine.PetGameEngine
@@ -138,7 +140,7 @@ class PhoneRepository private constructor(private val context: Context) {
         saveState(_state.value)
     }
 
-    private fun getTodayDate(): String = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+    private fun getTodayDate(): String = LocalDate.now().toString()
 
     private fun normalizeRewardedActionCounter(meta: RpgMetaState): RpgMetaState {
         val today = getTodayDate()
@@ -260,7 +262,7 @@ class PhoneRepository private constructor(private val context: Context) {
     ): MealDiaryEntry {
         val message = history[index]
         val savedAt = savedAtOverride ?: message.diarySavedAt ?: System.currentTimeMillis()
-        val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(savedAt))
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date(savedAt))
         val id = "meal_${message.timestamp}"
         val photoFileName = persistMealPhoto(diaryImageForMessage(history, index), id)
         return MealDiaryEntry(
@@ -406,27 +408,7 @@ class PhoneRepository private constructor(private val context: Context) {
     private fun normalizeDailyChallengeForToday(
         challenge: DailyChallengeState,
         today: String,
-    ): DailyChallengeState {
-        if (challenge.date == today) {
-            return challenge.copy(
-                curseActiveDate = challenge.curseActiveDate.takeIf { it == today }.orEmpty()
-            )
-        }
-        if (challenge.date.isBlank()) {
-            return DailyChallengeState(
-                date = today,
-                curseActiveDate = challenge.curseActiveDate.takeIf { it == today }.orEmpty(),
-            )
-        }
-        val daysSinceChallenge = runCatching {
-            ChronoUnit.DAYS.between(LocalDate.parse(challenge.date), LocalDate.parse(today))
-        }.getOrDefault(Long.MAX_VALUE)
-        val failedYesterday = daysSinceChallenge == 1L && challenge.accepted && !challenge.completed
-        return DailyChallengeState(
-            date = today,
-            curseActiveDate = if (failedYesterday) today else "",
-        )
-    }
+    ): DailyChallengeState = DailyChallengeRules.forDate(challenge, today)
 
     fun updateProfile(profile: UserProfile) = updateState { it.copy(profile = profile) }
 
@@ -589,7 +571,9 @@ class PhoneRepository private constructor(private val context: Context) {
         it.copy(appearance = it.appearance.copy(name = name, colorLabel = color, accessory = accessory)) 
     }
 
-    fun addWater(amount: Int = 200) = updateState { it.copy(stats = it.stats.copy(waterMl = it.stats.waterMl + amount)) }
+    fun addWater(amount: Int = 250) = updateState {
+        it.copy(stats = it.stats.copy(waterMl = HabitInputRules.addWater(it.stats.waterMl, amount)))
+    }
     fun addSteps(amount: Int = 1000) = updateState { it.copy(stats = it.stats.copy(steps = it.stats.steps + amount)) }
     fun addSleep(hours: Float = 0.5f) = updateState { it.copy(stats = it.stats.copy(sleepHours = (it.stats.sleepHours + hours).coerceAtMost(12f))) }
 
@@ -686,28 +670,18 @@ class PhoneRepository private constructor(private val context: Context) {
             experience = (state.progress.experience + 1).coerceAtMost(999_999)
         )
         val updatedMeta = state.rpgMeta.copy(
-            crystals = state.rpgMeta.crystals + if (updatedStats.exerciseReps % 10 == 0) 1 else 0
+            crystals = state.rpgMeta.crystals + HabitInputRules.exerciseCrystalReward(
+                state.stats.exerciseReps, updatedStats.exerciseReps
+            )
         )
         val challengeExercise = runCatching {
             DailyChallengeExercise.valueOf(normalizedExerciseType)
         }.getOrNull()
         var updatedChallenge = state.dailyChallenge
         var rewardedStats = updatedStats
-        if (challengeExercise != null && updatedChallenge.accepted && !updatedChallenge.completed) {
-            val nextExercises = updatedChallenge.exercises.map { item ->
-                if (item.exercise == challengeExercise) {
-                    item.copy(completedReps = (item.completedReps + 1).coerceAtMost(item.target))
-                } else item
-            }
-            val justCompleted = nextExercises.size == DailyChallengeRules.REQUIRED_EXERCISES &&
-                nextExercises.all { it.completedReps >= it.target }
-            updatedChallenge = updatedChallenge.copy(
-                exercises = nextExercises,
-                completed = justCompleted,
-                rewardClaimed = justCompleted || updatedChallenge.rewardClaimed,
-                curseActiveDate = if (justCompleted) "" else updatedChallenge.curseActiveDate,
-            )
-            if (justCompleted && !state.dailyChallenge.rewardClaimed) {
+        if (challengeExercise != null) {
+            updatedChallenge = DailyChallengeRules.recordRep(updatedChallenge, challengeExercise)
+            if (updatedChallenge.rewardClaimed && !state.dailyChallenge.rewardClaimed) {
                 rewardedStats = updatedStats.copy(
                     bonusActivitySteps = updatedStats.bonusActivitySteps + DailyChallengeRules.BONUS_ACTIVITY_STEPS
                 )
@@ -853,13 +827,16 @@ class PhoneRepository private constructor(private val context: Context) {
 
             if (canReadSteps) {
                 try {
-                    val stepsResponse = client.readRecords(
-                        ReadRecordsRequest(
-                            recordType = StepsRecord::class,
+                    // Health Connect applies user-selected data-origin priorities and
+                    // deduplicates overlapping phone/watch records for aggregated steps.
+                    val aggregate = client.aggregate(
+                        AggregateRequest(
+                            metrics = setOf(StepsRecord.COUNT_TOTAL),
                             timeRangeFilter = TimeRangeFilter.between(startOfDay, now)
                         )
                     )
-                    updatedSteps = stepsResponse.records.sumOf { it.count }.toInt().coerceAtLeast(0)
+                    updatedSteps = (aggregate[StepsRecord.COUNT_TOTAL] ?: 0L)
+                        .coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
                 } catch (e: SecurityException) {
                     Log.w("HealthConnect", "Steps permission was not available during read", e)
                 } catch (e: Exception) {
@@ -869,58 +846,68 @@ class PhoneRepository private constructor(private val context: Context) {
 
             if (canReadSleep) {
                 try {
-                    val sleepResponse = client.readRecords(
-                        ReadRecordsRequest(
-                            recordType = SleepSessionRecord::class,
+                    // Use the provider's deduplicated duration, never a sum of raw
+                    // sleep sessions contributed by multiple trackers.
+                    val aggregate = client.aggregate(
+                        AggregateRequest(
+                            metrics = setOf(SleepSessionRecord.SLEEP_DURATION_TOTAL),
                             timeRangeFilter = TimeRangeFilter.between(sleepWindowStart, now)
                         )
                     )
-                    if (sleepResponse.records.isNotEmpty()) {
-                        val sessions = sleepResponse.records.sortedBy { it.startTime }
-                        val totalSessionMinutes = sessions.sumOf { record ->
-                            Duration.between(record.startTime, record.endTime).toMinutes().coerceAtLeast(0)
-                        }
-                        val awakeStageMinutesLong = sessions.sumOf { record ->
-                            record.stages.filter { stage ->
-                                stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE ||
-                                    stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED ||
-                                    stage.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED
-                            }.sumOf { stage ->
-                                Duration.between(stage.startTime, stage.endTime).toMinutes().coerceAtLeast(0)
-                            }
-                        }
-                        val sleepStageMinutes = sessions.sumOf { record ->
-                            record.stages.filter { stage ->
-                                stage.stage == SleepSessionRecord.STAGE_TYPE_SLEEPING ||
-                                    stage.stage == SleepSessionRecord.STAGE_TYPE_LIGHT ||
-                                    stage.stage == SleepSessionRecord.STAGE_TYPE_DEEP ||
-                                    stage.stage == SleepSessionRecord.STAGE_TYPE_REM
-                            }.sumOf { stage ->
-                                Duration.between(stage.startTime, stage.endTime).toMinutes().coerceAtLeast(0)
-                            }
-                        }
-                        val actualSleepMinutes = if (sleepStageMinutes > 0L) {
-                            sleepStageMinutes
-                        } else {
-                            (totalSessionMinutes - awakeStageMinutesLong).coerceAtLeast(0)
-                                .takeIf { it > 0L } ?: totalSessionMinutes
-                        }
-
-                        if (actualSleepMinutes > 0L) {
-                            updatedSleep = (actualSleepMinutes / 60f).coerceIn(0f, 12f)
-                        }
-                        if (totalSessionMinutes > 0L) {
-                            sleepEfficiency = (actualSleepMinutes * 100f / totalSessionMinutes)
-                                .coerceIn(0f, 100f)
-                        }
-                        awakeMinutes = awakeStageMinutesLong.toInt().coerceAtLeast(0)
-                        sleepStartEpochMillis = sessions.first().startTime.toEpochMilli()
-                        sleepEndEpochMillis = sessions.last().endTime.toEpochMilli()
+                    // No tracker record is different from a measured zero. Preserve
+                    // a manual sleep check-in when Health Connect has no source.
+                    aggregate[SleepSessionRecord.SLEEP_DURATION_TOTAL]?.let { duration ->
+                        updatedSleep = (duration.toMinutes() / 60f).coerceIn(0f, 12f)
                     }
                 } catch (e: SecurityException) {
                     Log.w("HealthConnect", "Sleep permission was not available during read", e)
                 } catch (e: Exception) {
                     Log.w("HealthConnect", "Sleep sync failed: ${e.message}")
+                }
+
+                // Stages are optional metadata. Derive efficiency from one latest
+                // session, so overlapping watch/phone sessions cannot inflate it.
+                // A failure here must not discard a successful aggregate above.
+                try {
+                    val sessions = mutableListOf<SleepSessionRecord>()
+                    var token: String? = null
+                    do {
+                        val page = client.readRecords(
+                            ReadRecordsRequest(
+                                recordType = SleepSessionRecord::class,
+                                timeRangeFilter = TimeRangeFilter.between(sleepWindowStart, now),
+                                pageToken = token,
+                            )
+                        )
+                        sessions += page.records
+                        token = page.pageToken
+                    } while (token != null)
+                    val latest = sessions.maxWithOrNull(
+                        compareBy<SleepSessionRecord> { it.endTime }.thenBy {
+                            Duration.between(it.startTime, it.endTime).toMillis()
+                        }
+                    )
+                    latest?.let { session ->
+                        val totalMinutes = Duration.between(session.startTime, session.endTime)
+                            .toMinutes().coerceAtLeast(0)
+                        val awake = session.stages.filter { stage ->
+                            stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE ||
+                                stage.stage == SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED ||
+                                stage.stage == SleepSessionRecord.STAGE_TYPE_OUT_OF_BED
+                        }.sumOf { stage ->
+                            Duration.between(stage.startTime, stage.endTime).toMinutes().coerceAtLeast(0)
+                        }.coerceAtMost(totalMinutes)
+                        if (totalMinutes > 0 && session.stages.isNotEmpty()) {
+                            sleepEfficiency = ((totalMinutes - awake) * 100f / totalMinutes).coerceIn(0f, 100f)
+                            awakeMinutes = awake.toInt()
+                        }
+                        sleepStartEpochMillis = session.startTime.toEpochMilli()
+                        sleepEndEpochMillis = session.endTime.toEpochMilli()
+                    }
+                } catch (e: SecurityException) {
+                    Log.w("HealthConnect", "Sleep detail permission unavailable", e)
+                } catch (e: Exception) {
+                    Log.w("HealthConnect", "Sleep details unavailable: ${e.message}")
                 }
             }
 
@@ -963,6 +950,9 @@ class PhoneRepository private constructor(private val context: Context) {
             }
 
             updateState { state ->
+                // A slow sync crossing local midnight must not write yesterday's
+                // activity into the newly reset day.
+                if (state.stats.date != now.atZone(zoneId).toLocalDate().toString()) return@updateState state
                 val updatedStats = state.stats.copy(
                     steps = updatedSteps,
                     sleepHours = updatedSleep.coerceAtMost(12f)
@@ -1031,15 +1021,32 @@ class PhoneRepository private constructor(private val context: Context) {
         }
     }
 
-    fun addMeal(calories: Int, protein: Int, carbs: Int, fat: Int, isHealthy: Boolean) = updateState {
-        it.copy(
-            stats = it.stats.copy(
-                caloriesEaten = it.stats.caloriesEaten + calories,
-                proteinG = it.stats.proteinG + protein,
-                carbsG = it.stats.carbsG + carbs,
-                fatG = it.stats.fatG + fat,
+    fun addMeal(
+        calories: Int, protein: Int, carbs: Int, fat: Int, isHealthy: Boolean,
+        dishName: String = "",
+    ) = updateState { state ->
+        val savedAt = System.currentTimeMillis()
+        val entry = MealDiaryEntry(
+            id = "manual_${UUID.randomUUID()}",
+            date = getTodayDate(),
+            savedAt = savedAt,
+            dishName = dishName.trim().take(160).ifBlank {
+                uiTranslate(state.language, "Meal")
+            },
+            calories = calories.coerceIn(0, 10_000),
+            proteinG = protein.coerceIn(0, 1_000),
+            carbsG = carbs.coerceIn(0, 2_000),
+            fatG = fat.coerceIn(0, 1_000),
+            isHealthy = isHealthy,
+        )
+        state.copy(
+            stats = state.stats.copy(
+                caloriesEaten = (state.stats.caloriesEaten.toLong() + entry.calories).coerceIn(0L, 100_000L).toInt(),
+                proteinG = (state.stats.proteinG.toLong() + entry.proteinG).coerceIn(0L, 10_000L).toInt(),
+                carbsG = (state.stats.carbsG.toLong() + entry.carbsG).coerceIn(0L, 20_000L).toInt(),
+                fatG = (state.stats.fatG.toLong() + entry.fatG).coerceIn(0L, 10_000L).toInt(),
             ),
-            progress = it.progress
+            mealDiary = (state.mealDiary + entry).sortedBy { it.savedAt }.takeLast(1000),
         )
     }
 
@@ -1698,6 +1705,7 @@ class PhoneRepository private constructor(private val context: Context) {
         )
     }
 
+    @Synchronized
     fun checkDayChanged() {
         val normalized = normalizeStateForToday(_state.value)
         if (normalized != _state.value) {
@@ -1706,6 +1714,7 @@ class PhoneRepository private constructor(private val context: Context) {
         }
     }
 
+    @Synchronized
     private fun updateState(transform: (PhoneAppState) -> PhoneAppState) {
         checkDayChanged()
         val currentState = _state.value
@@ -1882,7 +1891,7 @@ class PhoneViewModel(app: android.app.Application) : AndroidViewModel(app) {
 
     fun selectDate(dateString: String) {
         val currentState = repository.state.value
-        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
 
         val dedicatedMeals = repository.mealsForDate(dateString).map { entry ->
             MealArchiveDetails(
@@ -1984,8 +1993,8 @@ class PhoneViewModel(app: android.app.Application) : AndroidViewModel(app) {
     fun addExerciseRep(exerciseType: String) = repository.addExerciseRep(exerciseType)
     fun recordYogaSession(verifiedHoldSeconds: Int, completedPoses: Int) =
         repository.recordYogaSession(verifiedHoldSeconds, completedPoses)
-    fun addMeal(calories: Int, protein: Int, carbs: Int, fat: Int, isHealthy: Boolean) = 
-        repository.addMeal(calories, protein, carbs, fat, isHealthy)
+    fun addMeal(calories: Int, protein: Int, carbs: Int, fat: Int, isHealthy: Boolean, dishName: String = "") =
+        repository.addMeal(calories, protein, carbs, fat, isHealthy, dishName)
 
     fun selectSpirit(spiritType: SpiritType) = repository.selectSpirit(spiritType)
 
