@@ -1,0 +1,9 @@
+{
+  "base_repositories": {
+    "PawHeroRog22": "86463aedf9378437d00f00bb0b74d6356454d43d",
+    "PawHero_1.01": "59f5288d4c384d7bef32d3f3e95e259898a0e7e1"
+  },
+  "prepared_for": "PawHero Android Founders 0.6",
+  "client_date": "2026-11-07",
+  "note": "User supplied both repositories. No original local.properties, .git histories, credentials or signing keys are included."
+}

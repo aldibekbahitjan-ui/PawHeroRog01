@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PawHeroRog"
+rootProject.name = "PawHero"
 include(":mobile")
 include(":wear")
 include(":shared")

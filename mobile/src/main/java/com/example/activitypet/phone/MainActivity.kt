@@ -70,6 +70,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -81,6 +83,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -197,27 +200,20 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(24.dp)
     Surface(
-        modifier = modifier
-            .shadow(
-                elevation = 16.dp,
-                shape = shape,
-                ambientColor = GraphiteText.copy(alpha = 0.05f),
-                spotColor = GraphiteText.copy(alpha = 0.1f)
-            ),
+        modifier = modifier,
         shape = shape,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))
+        color = Color(0xFF1B2033),
+        border = BorderStroke(1.dp, Color(0xFF706780).copy(alpha = 0.38f)),
+        shadowElevation = 4.dp
     ) {
         Column(
             modifier = Modifier
-                .background(Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.8f))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF28243B), Color(0xFF1B2033))))
                 .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
                 .padding(24.dp)
-        ) {
-            content()
-        }
+        ) { content() }
     }
 }
 
@@ -405,13 +401,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(
-                colorScheme = lightColorScheme(
-                    primary = FriendlyUi.Green,
-                    secondary = FriendlyUi.Purple,
-                    background = FriendlyUi.CanvasTop,
-                    surface = FriendlyUi.Surface,
-                    onBackground = FriendlyUi.Text,
-                    onSurface = FriendlyUi.Text
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFFE7A05A),
+                    onPrimary = Color(0xFF101525),
+                    primaryContainer = Color(0xFF49372F),
+                    onPrimaryContainer = Color(0xFFF5D6B4),
+                    secondary = Color(0xFFDAB6D2),
+                    onSecondary = Color(0xFF302643),
+                    secondaryContainer = Color(0xFF302643),
+                    onSecondaryContainer = Color(0xFFE8E3D4),
+                    tertiary = Color(0xFF9DBBB1),
+                    background = Color(0xFF101525),
+                    surface = Color(0xFF1B2033),
+                    surfaceVariant = Color(0xFF302643),
+                    onBackground = Color(0xFFE8E3D4),
+                    onSurface = Color(0xFFE8E3D4),
+                    onSurfaceVariant = Color(0xFFC1BDCC),
+                    outline = Color(0xFF706780),
+                    error = Color(0xFFE89B9F),
+                    onError = Color(0xFF3F1D29)
                 )
             ) {
                 ActivityPetPhoneApp(viewModel)
@@ -423,8 +431,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     val isTestLabBuild = BuildConfig.APPLICATION_ID == "com.pawhero.testlab"
-    var selectedTab by remember { mutableStateOf(if (isTestLabBuild) PhoneTab.CONQUEST else PhoneTab.HOME) }
-    var themeMode by rememberSaveable { mutableStateOf(SpiritPawThemeMode.LIGHT) }
+    var selectedTab by rememberSaveable { mutableStateOf(if (isTestLabBuild) PhoneTab.CONQUEST else PhoneTab.HOME) }
+    var themeMode by rememberSaveable { mutableStateOf(SpiritPawThemeMode.DARK) }
     var isSurvivorRunActive by remember { mutableStateOf(false) }
     var requestedAiTab by rememberSaveable { mutableStateOf(AiAssistantTab.CALORIES) }
     var requestedMotionExerciseName by rememberSaveable { mutableStateOf("SQUAT") }
@@ -433,6 +441,7 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     var showEnergyDetails by rememberSaveable { mutableStateOf(false) }
     var showPawHealthDashboard by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showMealEntry by rememberSaveable { mutableStateOf(false) }
     val appState by viewModel.state.collectAsState()
     val result = remember(appState) {
         PetGameEngine.evaluateDay(appState.profile, appState.stats, appState.progress)
@@ -455,13 +464,13 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     var launchLoadingFinished by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val stageDurations = listOf(520L, 620L, 680L, 520L)
+        val stageDurations = listOf(140L, 180L, 200L, 160L)
         stageDurations.forEachIndexed { index, duration ->
             launchLoadingStage = index
             delay(duration)
         }
         launchLoadingStage = stageDurations.size
-        delay(260L)
+        delay(120L)
         launchLoadingFinished = true
     }
 
@@ -479,6 +488,17 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     val scope = rememberCoroutineScope()
     var hasHealthPermission by remember { mutableStateOf(false) }
     var lastObservedPetLevel by remember { mutableIntStateOf(appState.progress.level) }
+    val foregroundOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(foregroundOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshHealthData()
+            }
+        }
+        foregroundOwner.lifecycle.addObserver(observer)
+        onDispose { foregroundOwner.lifecycle.removeObserver(observer) }
+    }
+
 
     BackHandler(enabled = showPawHealthDashboard) { showPawHealthDashboard = false }
     BackHandler(enabled = showSettings && !showPawHealthDashboard) { showSettings = false }
@@ -563,7 +583,6 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
 
     LaunchedEffect(Unit) {
         WaterReminderScheduler.createChannel(context)
-        requestNotificationsIfNeeded()
 
         val sdkStatus = HealthConnectClient.getSdkStatus(context)
         if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
@@ -638,45 +657,25 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                     onBack = { showSettings = false },
                 )
             } else when (selectedTab) {
-                PhoneTab.HOME -> HomeScreen(
-                    t = t,
-                    appearance = appState.appearance,
-                    profile = appState.profile,
-                    stats = appState.stats,
-                    progress = appState.progress,
-                    dailyChallenge = appState.dailyChallenge,
-                    engineResult = result,
-                    pawHealth = appState.pawHealth,
+                PhoneTab.HOME -> PawHeroHome(
+                    state = appState,
+                    result = result,
                     hasHealthPermission = hasHealthPermission,
-                    themeMode = themeMode,
-                    onThemeModeToggle = {
-                        themeMode = if (themeMode == SpiritPawThemeMode.DARK) SpiritPawThemeMode.LIGHT else SpiritPawThemeMode.DARK
+                    onWater = { viewModel.addWater() },
+                    onHealth = { showPawHealthDashboard = true },
+                    onSleep = { showEnergyDetails = true },
+                    onFood = { showMealEntry = true },
+                    onTraining = {
+                        requestedAiTab = AiAssistantTab.MOTION
+                        selectedTab = PhoneTab.AI_ASSISTANT
                     },
-                    onAddWater = {
-                        requestNotificationsIfNeeded()
-                        viewModel.addWater()
-                        WaterReminderScheduler.schedule(context)
-                    },
-                    onAddSteps = { viewModel.addSteps() },
-                    onOpenEnergy = { showEnergyDetails = true },
-                    onOpenPawHealth = { showPawHealthDashboard = true },
-                    onAddMeal = { viewModel.addMeal(250, 15, 30, 10, true) },
-                    onSync = { viewModel.syncNow() },
-                    onRequestHealth = {
-                        val sdkStatus = HealthConnectClient.getSdkStatus(context)
-                        if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
-                            healthPermissionLauncher.launch(healthPermissions)
-                        } else {
-                            Toast.makeText(context, uiTranslate(lang, "Health Connect unavailable. Install or update Health Connect from Play Store."), Toast.LENGTH_LONG).show()
-                        }
-                    },
-                    onOpenTrainingPlan = { showTrainingPlan = true },
-                    onOpenNutritionPlan = { showNutritionPlan = true },
-                    onOpenStats = { selectedTab = PhoneTab.CALENDAR },
-                    onOpenSettings = { showSettings = true },
-                    onAcceptChallenge = { viewModel.acceptDailyChallenge(it) },
-                    onStartChallengeExercise = { exercise ->
-                        requestedMotionExerciseName = exercise.name
+                    onRog = { launchPawHeroRog(context, appState, result) },
+                    onSurvivor = { context.startActivity(Intent(context, SurvivorPortalActivity::class.java)) },
+                    onStats = { selectedTab = PhoneTab.CALENDAR },
+                    onSettings = { showSettings = true },
+                    onChallenge = { viewModel.acceptDailyChallenge(it) },
+                    onExercise = {
+                        requestedMotionExerciseName = it.name
                         requestedAiTab = AiAssistantTab.MOTION
                         selectedTab = PhoneTab.AI_ASSISTANT
                     }
@@ -809,6 +808,21 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                 )
             }
         }
+    }
+
+    if (showMealEntry) {
+        PawHeroMealEntry(
+            onDismiss = { showMealEntry = false },
+            onSave = { name, calories, protein, carbs, fat ->
+                viewModel.addMeal(calories, protein, carbs, fat, true, name)
+                showMealEntry = false
+            },
+            onPhoto = {
+                showMealEntry = false
+                requestedAiTab = AiAssistantTab.CALORIES
+                selectedTab = PhoneTab.AI_ASSISTANT
+            }
+        )
     }
 
     val ruHomePlans = t.languageName == "Русский"
@@ -1419,7 +1433,7 @@ private fun PersonalizedDailyPlanDialog(
                                         contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = FriendlyUi.Green,
-                                            contentColor = Color.White,
+                                            contentColor = FriendlyUi.CanvasTop,
                                             disabledContainerColor = if (task.completed) FriendlyUi.Green.copy(alpha = 0.18f) else FriendlyUi.Outline.copy(alpha = 0.5f),
                                             disabledContentColor = if (task.completed) FriendlyUi.GreenDark else FriendlyUi.TextMuted,
                                         ),
@@ -1446,14 +1460,14 @@ private fun PersonalizedDailyPlanDialog(
                     onClick = onPrimaryAction,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = FriendlyUi.Green),
+                    colors = ButtonDefaults.buttonColors(containerColor = FriendlyUi.Green, contentColor = FriendlyUi.CanvasTop),
                 ) {
                     Text(
                         when (plan.kind) {
                             PersonalizedPlanKind.NUTRITION -> if (ru) "Открыть дневник питания" else "Open food diary"
                             PersonalizedPlanKind.TRAINING -> if (ru) "Начать тренировку" else "Start workout"
                         },
-                        color = Color.White,
+                        color = FriendlyUi.CanvasTop,
                         fontWeight = FontWeight.Black,
                     )
                 }
@@ -2982,7 +2996,7 @@ private fun FriendlyDailyChallengeCard(
                         onAccept(selected.toList())
                         showPicker = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = FriendlyUi.Green),
+                    colors = ButtonDefaults.buttonColors(containerColor = FriendlyUi.Green, contentColor = FriendlyUi.CanvasTop),
                 ) { Text(if (ru) "Принять задание" else "Accept challenge", color = Color.White, fontWeight = FontWeight.Black) }
             },
             dismissButton = {
@@ -4377,21 +4391,7 @@ private fun SpiritPawAnimatedFoxIdleImage(
     frameDurationMs: Long = 2000L,
     contentDescription: String = "Animated fox spirit"
 ) {
-    var frameIndex by remember { mutableStateOf(0) }
-
-    LaunchedEffect(frameDurationMs) {
-        while (true) {
-            delay(frameDurationMs)
-            frameIndex = (frameIndex + 1) % SpiritPawFoxIdleFrameCount
-        }
-    }
-
-    Image(
-        painter = painterResource(id = spiritPawFoxIdleFrameRes(frameIndex)),
-        contentDescription = contentDescription,
-        modifier = modifier,
-        contentScale = ContentScale.Fit
-    )
+    MoonFoxArt(modifier = modifier, animated = frameDurationMs > 0L)
 }
 
 @Composable
@@ -4472,7 +4472,6 @@ private fun FoxEvolutionAvatar(
     )
 
     val auraAlpha = ((0.05f + readinessClamped / 1200f) * auraPulse + evolutionPulse * 0.11f).coerceIn(0.04f, 0.24f)
-    val assetId = foxEvolutionAssetRes(evolution.currentTails)
     val moodText = petMood.shortLabel
     val moodAccent = petMood.accent
     val moodMotion = petMood.motionMultiplier
@@ -4537,19 +4536,7 @@ private fun FoxEvolutionAvatar(
                 scaleY = breathe
             )
 
-        if (evolution.currentTails <= 1) {
-            SpiritPawAnimatedFoxIdleImage(
-                modifier = foxImageModifier,
-                contentDescription = uiTranslate(LocalAppLanguage.current, "Animated one-tailed fox spirit")
-            )
-        } else {
-            Image(
-                painter = painterResource(id = assetId),
-                contentDescription = uiTranslate(LocalAppLanguage.current, "${evolution.currentTails}-tailed fox spirit"),
-                modifier = foxImageModifier,
-                contentScale = ContentScale.Fit
-            )
-        }
+        MoonFoxArt(modifier = foxImageModifier, animated = false)
     }
 }
 
@@ -5100,8 +5087,8 @@ private fun CommandActionTile(
 
 @Composable
 private fun ActionChip(label: String, onClick: () -> Unit, modifier: Modifier, isPrimary: Boolean = false) {
-    val containerColor = if (isPrimary) AccentBlue else Color.White
-    val contentColor = if (isPrimary) Color.White else GraphiteText
+    val containerColor = if (isPrimary) Color(0xFFE7A05A) else FriendlyUi.Surface
+    val contentColor = if (isPrimary) Color(0xFF101525) else GraphiteText
     
     Surface(
         onClick = onClick,
@@ -5400,9 +5387,7 @@ private fun AiAssistantScreen(
     val ru = language == AppLanguage.RU
     var inputText by remember { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<Bitmap?>(null) }
-    var showRewardedAiAnalysis by remember { mutableStateOf(false) }
-    var pendingMealText by remember { mutableStateOf<String?>(null) }
-    var pendingMealImage by remember { mutableStateOf<Bitmap?>(null) }
+    var oracleBusy by remember { mutableStateOf(false) }
     var selectedAiTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     var selectedMotionExercise by rememberSaveable {
         mutableStateOf(runCatching { MotionExerciseType.valueOf(initialMotionExerciseName) }.getOrDefault(MotionExerciseType.SQUAT))
@@ -5462,7 +5447,8 @@ private fun AiAssistantScreen(
     val chatMessages = remember(history) { history.map { chatMessagePayloadToChatMessage(it) } }
 
     fun submitOracleRequest(text: String?, image: Bitmap?) {
-        if (text.isNullOrBlank() && image == null) return
+        if (oracleBusy || (text.isNullOrBlank() && image == null)) return
+        oracleBusy = true
         val conversation = chatMessages.mapNotNull { message ->
             message.text
                 ?.trim()
@@ -5471,6 +5457,7 @@ private fun AiAssistantScreen(
         }
         onSaveMessage(text, true, image, null, false)
         scope.launch {
+            try {
             val service = FoodAiService(BuildConfig.GEMINI_API_KEY, language)
             val response = service.analyzeFoodCombined(image, text, conversation)
             val normalized = response?.let { normalizeFoodAiResponse(it) }
@@ -5486,34 +5473,16 @@ private fun AiAssistantScreen(
                     false
                 )
             }
+            } finally { oracleBusy = false }
         }
-    }
-
-    fun requestRewardedMealAnalysis(text: String?, image: Bitmap?) {
-        if (text.isNullOrBlank() && image == null) return
-        pendingMealText = text
-        pendingMealImage = image
-        showRewardedAiAnalysis = true
-    }
-
-    fun completeRewardedMealAnalysis() {
-        val text = pendingMealText
-        val image = pendingMealImage
-        showRewardedAiAnalysis = false
-        pendingMealText = null
-        pendingMealImage = null
-        onRewardedAiAnalysisWatched()
-        submitOracleRequest(text, image)
     }
 
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            val bitmap = context.contentResolver.openInputStream(it)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            }
-            selectedImage = bitmap
+            selectedImage = runCatching { readMealPhoto(context, it) }.getOrNull()
+            if (selectedImage == null) Toast.makeText(context, if (ru) "Не удалось открыть фото" else "Unable to open photo", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -5554,24 +5523,6 @@ private fun AiAssistantScreen(
 
     LaunchedEffect(chatMessages.size) {
         if (chatMessages.isNotEmpty()) listState.animateScrollToItem(chatMessages.size - 1)
-    }
-
-    if (showRewardedAiAnalysis) {
-        RewardedActionDevDialog(
-            icon = "✨",
-            title = if (ru) "Анализ блюда" else "Analyze this meal",
-            subtitle = if (ru) "Посмотрите короткую рекламу, чтобы запустить AI-анализ." else "Watch a short ad to receive the AI nutrition estimate now.",
-            reward = if (ru) "Калории, белки, жиры и углеводы" else "Estimated calories, protein, carbs and fat",
-            accent = FriendlyUi.Green,
-            onDismiss = {
-                inputText = pendingMealText.orEmpty()
-                selectedImage = pendingMealImage
-                pendingMealText = null
-                pendingMealImage = null
-                showRewardedAiAnalysis = false
-            },
-            onComplete = { completeRewardedMealAnalysis() }
-        )
     }
 
     Box(
@@ -5627,6 +5578,10 @@ private fun AiAssistantScreen(
                     }
                 }
 
+                if (oracleBusy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = FriendlyUi.Green)
+                    Text(if (ru) "AI обрабатывает запрос…" else "AI is processing…", color = FriendlyUi.TextSecondary)
+                }
                 FriendlyOracleInputDock(
                     inputText = inputText,
                     onInputChange = { inputText = it },
@@ -5635,11 +5590,13 @@ private fun AiAssistantScreen(
                     onCamera = { openCameraWithPermissionCheck() },
                     onGallery = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onSend = {
-                        val text = inputText.trim()
-                        val img = selectedImage
-                        inputText = ""
-                        selectedImage = null
-                        requestRewardedMealAnalysis(text, img)
+                        if (!oracleBusy) {
+                            val text = inputText.trim()
+                            val img = selectedImage
+                            inputText = ""
+                            selectedImage = null
+                            submitOracleRequest(text, img)
+                        }
                     },
                     language = language
                 )
@@ -5706,55 +5663,33 @@ private fun FriendlyAiHeader(
 ) {
     val ru = language == AppLanguage.RU
     Surface(
-        modifier = Modifier.fillMaxWidth().height(142.dp),
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().height(160.dp),
+        shape = RoundedCornerShape(24.dp),
         color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
-        shadowElevation = 3.dp
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.horizontalGradient(listOf(FriendlyUi.InkPanelSoft, FriendlyUi.InkPanel)))
-                .padding(12.dp)
-        ) {
-            Text(
-                if (ru) "AI-НАСТАВНИК" else "AI MENTOR",
-                color = FriendlyUi.CreamText,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.TopStart)
-            )
+        Box(Modifier.fillMaxSize()) {
             Image(
-                painter = painterResource(id = R.drawable.ph_fox_idle_01),
+                painter = painterResource(R.drawable.moon_sanctuary),
                 contentDescription = null,
-                modifier = Modifier.align(Alignment.BottomStart).size(96.dp),
-                contentScale = ContentScale.Fit
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 8.dp)
-                    .widthIn(max = 245.dp),
-                shape = RoundedCornerShape(7.dp),
-                color = FriendlyUi.Surface,
-                border = BorderStroke(2.dp, FriendlyUi.Outline)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xFF101525).copy(alpha = 0.54f), Color(0xFF302643).copy(alpha = 0.90f)))))
+            MoonFoxArt(modifier = Modifier.align(Alignment.BottomStart).size(120.dp))
+            Column(
+                modifier = Modifier.align(Alignment.CenterEnd).padding(start = 124.dp, end = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    if (ru) "Готова к новой тренировке?" else "Ready for a new workout?",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    color = FriendlyUi.Text,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.Black
-                )
+                Text(if (ru) "AI-наставник" else "AI mentor", color = FriendlyUi.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(if (ru) "Тренировки, питание и маленькие шаги к большой цели." else "Training, nutrition and small steps toward your goal.", color = FriendlyUi.TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
             }
             if (messageCount > 0) {
                 FriendlyIconButton(
                     iconRes = R.drawable.ic_ai_trash,
                     contentDescription = uiTranslate(language, "Clear chat"),
                     accent = FriendlyUi.Red,
-                    modifier = Modifier.align(Alignment.TopEnd),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
                     onClick = onClearChat
                 )
             }
@@ -5904,7 +5839,7 @@ private fun FriendlyOracleInputDock(
                 shadowElevation = 3.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text("➤", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text("➤", color = FriendlyUi.CanvasTop, fontSize = 18.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -7349,8 +7284,8 @@ private fun MotionDetectionOverlay(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White.copy(alpha = 0.90f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.72f)),
+        color = Color(0xFF1B2033).copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
         shadowElevation = 3.dp
     ) {
         Row(
@@ -7363,7 +7298,7 @@ private fun MotionDetectionOverlay(
                 color = if (detection.validForExercise) FriendlyUi.Mint else FriendlyUi.OrangeSoft
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(if (detection.validForExercise) "✓" else "○", color = if (detection.validForExercise) FriendlyUi.GreenDark else FriendlyUi.Orange, fontWeight = FontWeight.Black)
+                    Text(if (detection.validForExercise) "✓" else "○", color = if (detection.validForExercise) FriendlyUi.Green else FriendlyUi.Orange, fontWeight = FontWeight.Black)
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -7377,7 +7312,7 @@ private fun MotionDetectionOverlay(
                 )
                 Text(
                     detection.phase,
-                    color = if (detection.validForExercise) FriendlyUi.GreenDark else FriendlyUi.TextSecondary,
+                    color = if (detection.validForExercise) FriendlyUi.Green else FriendlyUi.TextSecondary,
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
@@ -7898,7 +7833,7 @@ private fun TrainingTargetChip(
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text,
-                color = if (selected) Color.White else FriendlyUi.Text,
+                color = if (selected) Color(0xFF101525) else FriendlyUi.Text,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Black,
             )
@@ -11314,7 +11249,7 @@ private fun GardenMvpDialog(
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.90f),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFFF1E5C9),
+            color = Color(0xFF1B2033),
             shadowElevation = 14.dp
         ) {
             Column(
@@ -11338,14 +11273,14 @@ private fun GardenMvpDialog(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             "Магическая ферма",
-                            color = Color(0xFF2D3B28),
+                            color = Color(0xFFE8E3D4),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1
                         )
                         Text(
                             "6 грядок • растения растут между забегами",
-                            color = Color(0xFF6A705F),
+                            color = Color(0xFFBDB7CA),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
@@ -11354,10 +11289,10 @@ private fun GardenMvpDialog(
                     Surface(
                         modifier = Modifier.clickable(onClick = onDismiss),
                         shape = CircleShape,
-                        color = Color(0xFF2D3B28).copy(alpha = 0.08f)
+                        color = Color(0xFFE8E3D4).copy(alpha = 0.08f)
                     ) {
                         Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                            Text("×", color = Color(0xFF3A4534), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("×", color = Color(0xFFE8E3D4), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -11374,7 +11309,7 @@ private fun GardenMvpDialog(
                         .fillMaxWidth()
                         .weight(1f),
                     shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF82A75D),
+                    color = Color(0xFF263D3D),
                     border = BorderStroke(1.dp, Color(0xFF55703D).copy(alpha = 0.34f))
                 ) {
                     Box(
@@ -11383,9 +11318,9 @@ private fun GardenMvpDialog(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color(0xFF99B96E),
-                                        Color(0xFF7FA45D),
-                                        Color(0xFF719452)
+                                        Color(0xFF304C4A),
+                                        Color(0xFF263D3D),
+                                        Color(0xFF202F35)
                                     )
                                 )
                             )
@@ -11433,7 +11368,7 @@ private fun GardenMvpDialog(
                 ) {
                     Text(
                         "Урожай: 🌙 ${meta.moonHerb}   🌺 ${meta.bloodHerb}   💎 ${meta.frostHerb}",
-                        color = Color(0xFF4A5640),
+                        color = Color(0xFFBDB7CA),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
@@ -11442,7 +11377,7 @@ private fun GardenMvpDialog(
                     Surface(
                         modifier = Modifier.clickable(onClick = onDismiss),
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFF5F8E50)
+                        color = Color(0xFF557D73)
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -11468,7 +11403,7 @@ private fun GardenFarmStatPill(
     Surface(
         modifier = modifier.height(44.dp),
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.64f),
+        color = Color(0xFF302643).copy(alpha = 0.70f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.18f))
     ) {
         Row(
@@ -11478,8 +11413,8 @@ private fun GardenFarmStatPill(
         ) {
             Text(icon, fontSize = 14.sp)
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(value.toString(), color = Color(0xFF303B2C), fontSize = 10.sp, fontWeight = FontWeight.Black)
-                Text(label.uppercase(Locale.getDefault()), color = Color(0xFF747A69), fontSize = 5.5.sp, fontWeight = FontWeight.Black)
+                Text(value.toString(), color = Color(0xFFE8E3D4), fontSize = 12.sp, fontWeight = FontWeight.Black)
+                Text(label.uppercase(Locale.getDefault()), color = Color(0xFFBDB7CA), fontSize = 7.sp, fontWeight = FontWeight.Black)
             }
         }
     }
@@ -11811,174 +11746,99 @@ private fun InteractiveRpgVillageMap(
     onOpenDruid: () -> Unit,
     onEnterRiftGate: () -> Unit,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val density = LocalDensity.current
-        val viewportWidthPx = with(density) { maxWidth.toPx() }
-        val viewportHeightPx = with(density) { maxHeight.toPx() }
-        var mapScale by rememberSaveable { mutableFloatStateOf(1.08f) }
-        var mapOffsetX by rememberSaveable { mutableFloatStateOf(0f) }
-        var mapOffsetY by rememberSaveable { mutableFloatStateOf(0f) }
-        var cameraInitialized by rememberSaveable { mutableStateOf(false) }
-        var heroTargetX by rememberSaveable { mutableFloatStateOf(0.50f) }
-        var heroTargetY by rememberSaveable { mutableFloatStateOf(0.53f) }
-        val interactionScope = rememberCoroutineScope()
-        fun moveHeroAndAct(x: Float, y: Float, action: () -> Unit) {
-            heroTargetX = x.coerceIn(0.08f, 0.92f)
-            heroTargetY = y.coerceIn(0.12f, 0.90f)
-            interactionScope.launch {
-                delay(360)
-                action()
-            }
-        }
-
-        LaunchedEffect(viewportWidthPx, viewportHeightPx) {
-            if (!cameraInitialized && viewportWidthPx > 0f && viewportHeightPx > 0f) {
-                mapOffsetX = viewportWidthPx * (1f - mapScale) / 2f
-                mapOffsetY = viewportHeightPx * (1f - mapScale) / 2f
-                cameraInitialized = true
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .pointerInput(viewportWidthPx, viewportHeightPx) {
-                    detectTransformGestures { centroid, pan, zoom, _ ->
-                        val oldScale = mapScale.coerceAtLeast(0.001f)
-                        val newScale = (oldScale * zoom).coerceIn(1f, 2.8f)
-                        val ratio = newScale / oldScale
-                        val candidateX = centroid.x - (centroid.x - mapOffsetX) * ratio + pan.x
-                        val candidateY = centroid.y - (centroid.y - mapOffsetY) * ratio + pan.y
-                        val minX = viewportWidthPx * (1f - newScale)
-                        val minY = viewportHeightPx * (1f - newScale)
-                        mapScale = newScale
-                        mapOffsetX = candidateX.coerceIn(minX, 0f)
-                        mapOffsetY = candidateY.coerceIn(minY, 0f)
-                    }
-                }
+    val ru = LocalAppLanguage.current == AppLanguage.RU
+    val pact = druidRiftPact(selectedRiftPact)
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.moon_village),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101525).copy(alpha = 0.20f), Color(0xFF101525).copy(alpha = 0.50f), Color(0xFF101525).copy(alpha = 0.96f)))))
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, top = 106.dp, end = 16.dp, bottom = 116.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        scaleX = mapScale
-                        scaleY = mapScale
-                        translationX = mapOffsetX
-                        translationY = mapOffsetY
-                        transformOrigin = TransformOrigin(0f, 0f)
+            item {
+                Box(Modifier.fillMaxWidth().height(238.dp)) {
+                    Column(Modifier.align(Alignment.TopStart).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(if (ru) "Лунное убежище" else "Moonlit sanctuary", color = Color(0xFFE8E3D4), fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
+                        Text(if (ru) "Тихий свет перед новым приключением" else "A quiet light before your next adventure", color = Color(0xFFD3CADB), fontSize = 12.sp, lineHeight = 18.sp)
                     }
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.rpg_village_new_background),
-                    contentDescription = "Интерактивная карта RPG-деревни",
-                    modifier = Modifier.matchParentSize(),
-                    contentScale = ContentScale.FillBounds
-                )
-
-                BoxWithConstraints(modifier = Modifier.matchParentSize()) {
-                    InteractiveVillageBuildingAsset(
-                        imageRes = R.drawable.rpg_village_new_farm,
-                        title = "Ферма",
-                        badge = "6 грядок",
-                        leftXPx = 56f,
-                        topYPx = 116f,
-                        widthPx = 390f,
-                        heightPx = 277f,
-                        accent = Color(0xFFB7D96A),
-                        onClick = { moveHeroAndAct(0.29f, 0.31f, onOpenGarden) }
-                    )
-                    InteractiveVillageBuildingAsset(
-                        imageRes = R.drawable.rpg_village_new_alchemy,
-                        title = "Алхимия",
-                        badge = alchemyLevelText,
-                        leftXPx = 565f,
-                        topYPx = 24f,
-                        widthPx = 268f,
-                        heightPx = 402f,
-                        accent = Color(0xFFB85AE8),
-                        onClick = { moveHeroAndAct(0.68f, 0.30f, onOpenAlchemy) }
-                    )
-                    InteractiveVillageBuildingAsset(
-                        imageRes = R.drawable.rpg_village_new_forge,
-                        title = "Кузница",
-                        badge = forgeLevelText,
-                        leftXPx = 12f,
-                        topYPx = 508f,
-                        widthPx = 384f,
-                        heightPx = 257f,
-                        accent = Color(0xFFF28A45),
-                        onClick = { moveHeroAndAct(0.26f, 0.52f, onOpenForge) }
-                    )
-                    InteractiveVillageBuildingAsset(
-                        imageRes = R.drawable.rpg_village_new_hunter,
-                        title = "Охотник",
-                        badge = "Экспедиции",
-                        leftXPx = 609f,
-                        topYPx = 543f,
-                        widthPx = 304f,
-                        heightPx = 203f,
-                        accent = FriendlyUi.Gold,
-                        onClick = { moveHeroAndAct(0.75f, 0.52f, onOpenHunter) }
-                    )
-                    InteractiveVillageBuildingAsset(
-                        imageRes = R.drawable.rpg_village_new_druid,
-                        title = "Друид",
-                        badge = if (druidUnlocked) druidRiftPact(selectedRiftPact).shortLabel else "Закрыто",
-                        leftXPx = 346f,
-                        topYPx = 746f,
-                        widthPx = 263f,
-                        heightPx = 395f,
-                        accent = Color(0xFF76C98A),
-                        onClick = { moveHeroAndAct(0.50f, 0.68f, onOpenDruid) }
-                    )
-                    InteractiveVillageBuildingAsset(
-                        imageRes = R.drawable.rpg_village_new_rift,
-                        title = "Разлом",
-                        badge = "Забег",
-                        leftXPx = 624f,
-                        topYPx = 940f,
-                        widthPx = 257f,
-                        heightPx = 386f,
-                        accent = Color(0xFFA96BFF),
-                        onClick = { moveHeroAndAct(0.80f, 0.80f, onEnterRiftGate) }
-                    )
-                    InteractiveVillageBuildingAsset(
-                        imageRes = R.drawable.rpg_village_new_storage,
-                        title = "Склад",
-                        badge = storageLevelText,
-                        leftXPx = 12f,
-                        topYPx = 1059f,
-                        widthPx = 364f,
-                        heightPx = 242f,
-                        accent = Color(0xFFE3B94F),
-                        onClick = { moveHeroAndAct(0.21f, 0.80f, onOpenStorage) }
-                    )
-
-                    val heroSize = maxWidth * 0.085f
-                    val heroX by animateDpAsState(
-                        targetValue = maxWidth * heroTargetX - heroSize / 2,
-                        animationSpec = tween(360),
-                        label = "village-hero-x"
-                    )
-                    val heroY by animateDpAsState(
-                        targetValue = maxHeight * heroTargetY - heroSize * 0.75f,
-                        animationSpec = tween(360),
-                        label = "village-hero-y"
-                    )
-                    Image(
-                        painter = painterResource(id = R.drawable.ph_fox_idle_01),
-                        contentDescription = "Герой в деревне",
-                        modifier = Modifier
-                            .offset(x = heroX, y = heroY)
-                            .size(heroSize),
-                        contentScale = ContentScale.Fit
-                    )
+                    MoonFoxArt(modifier = Modifier.align(Alignment.BottomCenter).size(182.dp))
                 }
             }
-
+            item {
+                Text(if (ru) "ПОДГОТОВКА К ПУТИ" else "PREPARE FOR THE JOURNEY", color = Color(0xFFDAB6D2), fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoonVillageBuildingCard(if (ru) "Кузница" else "Forge", forgeLevelText, Icons.Outlined.Handyman, Color(0xFFE7A05A), Modifier.weight(1f), onOpenForge)
+                    MoonVillageBuildingCard(if (ru) "Алхимия" else "Alchemy", alchemyLevelText, Icons.Outlined.Science, Color(0xFFDAB6D2), Modifier.weight(1f), onOpenAlchemy)
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoonVillageBuildingCard(if (ru) "Чародей" else "Enchanter", enchanterLevelText, Icons.Outlined.AutoAwesome, Color(0xFFDAB6D2), Modifier.weight(1f), onOpenEnchanter)
+                    MoonVillageBuildingCard(if (ru) "Хранилище" else "Storage", storageLevelText, Icons.Outlined.Inventory2, Color(0xFFADC4DC), Modifier.weight(1f), onOpenStorage)
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoonVillageBuildingCard(if (ru) "Лунный сад" else "Moon garden", if (ru) "Растения и зелья" else "Herbs and potions", Icons.Outlined.Spa, Color(0xFF9DBBB1), Modifier.weight(1f), onOpenGarden)
+                    MoonVillageBuildingCard(if (ru) "Охотник" else "Hunter", if (ru) "Припасы для забега" else "Supplies for the journey", Icons.Outlined.Explore, Color(0xFFE7A05A), Modifier.weight(1f), onOpenHunter)
+                }
+            }
+            item {
+                MoonVillageBuildingCard(
+                    if (ru) "Круг друида" else "Druid circle",
+                    if (druidUnlocked) pact.shortLabel else if (ru) "Нажми, чтобы узнать об открытии" else "Learn how to unlock",
+                    Icons.Outlined.Forest, Color(0xFF9DBBB1), Modifier.fillMaxWidth(), onOpenDruid
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoonVillageBuildingCard(if (ru) "Гильдия" else "Guild", if (ru) "Зал гильдии" else "Guild hall", Icons.Outlined.Groups, Color(0xFFADC4DC), Modifier.weight(1f), onOpenGuild)
+                    MoonVillageBuildingCard(if (ru) "Спутники" else "Recruit", if (ru) "Лагерь спутников" else "Companion camp", Icons.Outlined.PersonAdd, Color(0xFFDAB6D2), Modifier.weight(1f), onOpenRecruit)
+                }
+            }
+            item {
+                MoonVillageBuildingCard(if (ru) "Врата Разлома" else "Rift gate", if (ru) "Выбери путь и начни забег" else "Choose a path and begin a run", Icons.Outlined.BlurOn, Color(0xFFE7A05A), Modifier.fillMaxWidth(), onEnterRiftGate)
+            }
         }
     }
 }
+
+@Composable
+private fun MoonVillageBuildingCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 116.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF1B2033).copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Color(0xFFB6AFC3), modifier = Modifier.size(18.dp))
+            }
+            Text(title, color = Color(0xFFE8E3D4), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Color(0xFFBDB7CA), fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2)
+        }
+    }
+}
+
 
 @Composable
 private fun BoxWithConstraintsScope.InteractiveVillageBuildingAsset(
@@ -12162,27 +12022,17 @@ private fun FriendlyRpgVillageHeader(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = FriendlyUi.InkPanel.copy(alpha = 0.96f),
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
-        shadowElevation = 4.dp
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF1B2033).copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, Color(0xFFDAB6D2).copy(alpha = 0.28f)),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .background(Brush.horizontalGradient(listOf(FriendlyUi.InkPanel, FriendlyUi.InkPanelSoft, FriendlyUi.InkPanel)))
-                .padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().height(74.dp).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ph_fox_idle_01),
-                contentDescription = null,
-                modifier = Modifier.size(51.dp),
-                contentScale = ContentScale.Fit
-            )
-            FriendlyRpgResourceValue(label = "УР.", value = (1 + highestWave / 5).coerceAtLeast(1).toString(), modifier = Modifier.weight(0.72f))
+            MoonFoxArt(modifier = Modifier.size(48.dp), animated = false)
+            FriendlyRpgResourceValue(label = "УР.", value = (1 + highestWave / 5).coerceAtLeast(1).toString(), modifier = Modifier.weight(0.65f))
             FriendlyRpgResourceValue(label = "ВОЛНА", value = highestWave.coerceAtLeast(0).toString(), modifier = Modifier.weight(0.9f))
             FriendlyRpgResourceValue(label = "КРИСТ.", value = formatCompactNumber(crystals), modifier = Modifier.weight(1f))
             FriendlyRpgResourceValue(label = "МАТЕР.", value = formatCompactNumber(materials), modifier = Modifier.weight(1f))
@@ -12196,21 +12046,13 @@ private fun FriendlyRpgResourceValue(
     value: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(5.dp),
-        color = Color.Black.copy(alpha = 0.20f),
-        border = BorderStroke(1.dp, FriendlyUi.Cyan.copy(alpha = 0.28f)),
-        shadowElevation = 0.dp
+    Column(
+        modifier = modifier.padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp)
-        ) {
-            Text(label, color = FriendlyUi.CreamText.copy(alpha = 0.62f), fontSize = 6.sp, fontWeight = FontWeight.Black, maxLines = 1)
-            Text(value, color = FriendlyUi.Cyan, fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        }
+        Text(label, color = Color(0xFFBDB7CA), fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(value, color = Color(0xFFE8E3D4), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -12221,37 +12063,27 @@ private fun FriendlyRpgAdventureBar(
     modifier: Modifier = Modifier,
 ) {
     val stage = highestWave.coerceAtLeast(1).coerceAtMost(10)
+    val ru = LocalAppLanguage.current == AppLanguage.RU
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = FriendlyUi.InkPanel.copy(alpha = 0.97f),
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
-        shadowElevation = 5.dp
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF1B2033).copy(alpha = 0.98f),
+        border = BorderStroke(1.dp, Color(0xFFE7A05A).copy(alpha = 0.30f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.spiritpaw_bg_map_balanced_grove),
-                contentDescription = null,
-                modifier = Modifier.size(width = 70.dp, height = 46.dp).clip(RoundedCornerShape(4.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text("ЛЕС ШЕПОТОВ", color = FriendlyUi.CreamText, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                Text("ЭТАП $stage/10", color = FriendlyUi.Cyan, fontSize = 8.sp, fontWeight = FontWeight.Black)
+            Image(painter = painterResource(R.drawable.moon_world), contentDescription = null, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(if (ru) "Лес шёпотов" else "Whispering woods", color = Color(0xFFE8E3D4), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (ru) "Этап $stage / 10" else "Stage $stage / 10", color = Color(0xFFBDB7CA), fontSize = 10.sp)
             }
-            Surface(
-                modifier = Modifier.height(44.dp).width(104.dp).clickable(onClick = onEnterRiftGate),
-                shape = RoundedCornerShape(6.dp),
-                color = FriendlyUi.Green,
-                border = BorderStroke(2.dp, FriendlyUi.GreenDark)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("В БОЙ", color = FriendlyUi.CreamText, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                }
+            Button(onClick = onEnterRiftGate, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(17.dp), contentPadding = PaddingValues(horizontal = 15.dp)) {
+                Text(if (ru) "В путь" else "Begin", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(5.dp))
+                Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
             }
         }
     }
@@ -13069,7 +12901,7 @@ private fun TribeReferenceVillageHero(
                 .height(330.dp)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.spiritpaw_bg_tribe_village_01),
+                painter = painterResource(id = R.drawable.moon_village),
                 contentDescription = null,
                 modifier = Modifier
                     .matchParentSize()
@@ -15432,7 +15264,7 @@ private fun FriendlyRunPrepHero(
                     .align(Alignment.TopEnd)
                     .padding(10.dp),
                 shape = RoundedCornerShape(999.dp),
-                color = Color.White.copy(alpha = 0.90f),
+                color = FriendlyUi.Surface.copy(alpha = 0.96f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.54f))
             ) {
                 Text(
@@ -15688,7 +15520,7 @@ private fun FriendlyRunRewardPill(
     Surface(
         modifier = modifier.height(48.dp),
         shape = RoundedCornerShape(15.dp),
-        color = Color.White.copy(alpha = 0.76f),
+        color = FriendlyUi.Surface.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.18f))
     ) {
         Row(
@@ -17284,7 +17116,7 @@ private fun FriendlyRiftGateHero(
                     .align(Alignment.TopEnd)
                     .padding(11.dp),
                 shape = RoundedCornerShape(999.dp),
-                color = Color.White.copy(alpha = 0.90f),
+                color = FriendlyUi.Surface.copy(alpha = 0.96f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.60f))
             ) {
                 Row(
@@ -18465,7 +18297,7 @@ private fun riftMapBackgroundRes(map: RpgMapSelection): Int = when (map) {
     RpgMapSelection.SWAMP -> R.drawable.spiritpaw_bg_map_stagnation_swamp
     RpgMapSelection.DESERT -> R.drawable.spiritpaw_bg_map_sunburnt_dunes
     RpgMapSelection.HOLLOW -> R.drawable.spiritpaw_bg_map_hollow_chamber
-    RpgMapSelection.BALANCED -> R.drawable.spiritpaw_bg_map_balanced_grove
+    RpgMapSelection.BALANCED -> R.drawable.moon_world
     RpgMapSelection.AUTO -> R.drawable.spiritpaw_bg_map_auto_rift
 }
 
@@ -19708,9 +19540,9 @@ private fun CalendarScreen(
 private fun PixelStatsSummaryCard(level: Int, streak: Int, weeklyXp: Int) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(22.dp),
         color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
         shadowElevation = 3.dp
     ) {
         Row(
@@ -19721,12 +19553,7 @@ private fun PixelStatsSummaryCard(level: Int, streak: Int, weeklyXp: Int) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ph_fox_idle_01),
-                contentDescription = null,
-                modifier = Modifier.size(50.dp),
-                contentScale = ContentScale.Fit
-            )
+            MoonFoxArt(modifier = Modifier.size(56.dp), animated = false)
             PixelStatsSummaryCell("УРОВЕНЬ", level.toString(), FriendlyUi.Cyan, Modifier.weight(1f))
             PixelStatsSummaryCell("СЕРИЯ", "$streak ДН.", FriendlyUi.Copper, Modifier.weight(1f))
             PixelStatsSummaryCell("ЗА НЕДЕЛЮ", "+$weeklyXp XP", FriendlyUi.Cyan, Modifier.weight(1.25f))
@@ -19741,8 +19568,8 @@ private fun PixelStatsSummaryCell(label: String, value: String, accent: Color, m
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(label, color = FriendlyUi.CreamText.copy(alpha = 0.58f), fontSize = 6.5.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        Text(value, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(label, color = FriendlyUi.CreamText.copy(alpha = 0.58f), fontSize = 9.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(value, color = accent, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
     }
 }
 
@@ -19755,9 +19582,9 @@ private fun FriendlyActivityChartCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(22.dp),
         color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
         shadowElevation = 3.dp
     ) {
         Column(modifier = Modifier.padding(13.dp)) {
@@ -19801,9 +19628,9 @@ private fun PixelTrainingStatsCard(currentWeekStats: List<DailyStats>) {
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(22.dp),
         color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
         shadowElevation = 3.dp
     ) {
         Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -21163,7 +20990,7 @@ private fun FriendlyProfilePetHero(
         border = BorderStroke(1.dp, FriendlyUi.Outline)
     ) {
         Box(Modifier.fillMaxSize()) {
-            FriendlyLandscapeBackdrop()
+            Image(painter = painterResource(R.drawable.moon_sanctuary), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -21193,7 +21020,7 @@ private fun FriendlyProfilePetHero(
                     .align(Alignment.TopStart)
                     .padding(12.dp),
                 shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.92f),
+                color = FriendlyUi.Surface.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, FriendlyUi.Outline)
             ) {
                 Column(Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
@@ -21223,7 +21050,7 @@ private fun FriendlyProfilePetHero(
                 Text(
                     if (ru) "Готовность $daily%" else "Ready $daily%",
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    color = FriendlyUi.GreenDark,
+                    color = FriendlyUi.Green,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Black
                 )
@@ -21235,7 +21062,7 @@ private fun FriendlyProfilePetHero(
                     .padding(12.dp)
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White.copy(alpha = 0.94f),
+                color = FriendlyUi.Surface.copy(alpha = 0.96f),
                 border = BorderStroke(1.dp, FriendlyUi.Outline)
             ) {
                 Row(
@@ -22481,7 +22308,7 @@ private fun SpiritPawPetReferenceHeroCard(
                 .height(430.dp)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.spiritpaw_bg_pet_shrine_01),
+                painter = painterResource(id = R.drawable.moon_sanctuary),
                 contentDescription = null,
                 modifier = Modifier
                     .matchParentSize()
@@ -23933,7 +23760,7 @@ private fun PawAvatarPreview(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.92f), accent))),
+            .background(Brush.verticalGradient(listOf(Color(0xFF302643), Color(0xFF1B2033), accent))),
         contentAlignment = Alignment.Center
     ) {
         Box(modifier = Modifier.size((96 * bodyScale).dp)) {
@@ -24220,7 +24047,7 @@ private fun PawAvatarCloudStatusCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.7f)) {
+                Surface(shape = RoundedCornerShape(999.dp), color = FriendlyUi.SurfaceMuted) {
                     Text(
                         "v${cloudState.localVersion} / cloud ${cloudState.cloudVersion}",
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),

@@ -1,0 +1,227 @@
+name: Android build and device smoke
+
+on:
+  push:
+    paths-ignore:
+      - 'docs/art-direction/**'
+      - '**.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/art-direction/**'
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: 'Existing completed moonlit run ID: reuse its APK artifact without rebuilding'
+        required: false
+        default: ''
+        type: string
+      retest_native:
+        description: 'Rerun native UI smoke on a fresh runner before attaching an existing built artifact'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke:
+    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.artifact_run_id == '' && !inputs.retest_native) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install build SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Build phone, Wear and engine tests
+        run: chmod +x gradlew && ./gradlew :shared:testDebugUnitTest :mobile:assembleDebug :wear:assembleDebug --stacktrace --max-workers=2
+      - name: Save APKs and unit test report
+        uses: actions/upload-artifact@v4
+        with:
+          name: PawHero-debug
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            mobile/build/outputs/apk/debug/*.apk
+            wear/build/outputs/apk/debug/*.apk
+            shared/build/reports/tests/testDebugUnitTest/
+      - name: Release compiler memory before emulator
+        shell: bash
+        run: |
+          ./gradlew --stop
+          # This isolated runner has no other Kotlin builds to preserve.
+          pkill -f '[o]rg.jetbrains.kotlin.daemon.KotlinCompileDaemon' || true
+      - name: Free unused native toolchains for emulator
+        shell: bash
+        run: |
+          rm -rf "${ANDROID_HOME:?}/ndk" "${ANDROID_HOME:?}/cmake"
+          df -h "$ANDROID_HOME"
+      - name: Enable KVM for the hosted runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Launch native Android smoke and capture screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 2048M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048 -partition-size 2048
+          script: python3 tools/android_smoke.py --apk mobile/build/outputs/apk/debug/mobile-debug.apk --output build/device-smoke
+      - name: Save native screenshots and device diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PawHero-device-smoke
+          retention-days: 7
+          if-no-files-found: warn
+          path: build/device-smoke/
+
+  publish-assets:
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id }}
+      RETEST_NATIVE: ${{ inputs.retest_native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify source run and the existing private draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'artifact_run_id must be numeric'; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ARTIFACT_RUN_ID}" > "$RUNNER_TEMP/moonlit-source-run.json"
+          jq -e --arg repository "$GITHUB_REPOSITORY" '
+            .head_branch == "codex/pawhero-moonlit-0.7" and
+            .head_repository.full_name == $repository and .status == "completed"
+          ' "$RUNNER_TEMP/moonlit-source-run.json" > /dev/null
+          if [[ "$RETEST_NATIVE" == "true" ]]; then
+            # Failed/cancelled infrastructure may be retried, but only after a verified build and artifact save.
+            jq -e '.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled"' "$RUNNER_TEMP/moonlit-source-run.json" > /dev/null
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ARTIFACT_RUN_ID}/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/moonlit-source-jobs.json"
+            jq -e '
+              [.jobs[] | select(.name == "build-and-smoke") |
+                select(any(.steps[]; .name == "Build phone, Wear and engine tests" and .conclusion == "success")) |
+                select(any(.steps[]; .name == "Save APKs and unit test report" and .conclusion == "success"))
+              ] | length == 1
+            ' "$RUNNER_TEMP/moonlit-source-jobs.json" > /dev/null
+          else
+            jq -e '.conclusion == "success"' "$RUNNER_TEMP/moonlit-source-run.json" > /dev/null
+          fi
+          VERIFIED_HEAD_SHA=$(jq -r '.head_sha' "$RUNNER_TEMP/moonlit-source-run.json")
+          # Later workflow/documentation edits are fine; APK inputs must still match the tested run.
+          git diff --exit-code "$VERIFIED_HEAD_SHA" HEAD -- mobile shared wear gradle gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties
+          gh api "repos/${GITHUB_REPOSITORY}/releases/437245530" > "$RUNNER_TEMP/moonlit-draft.json"
+          jq -e '.id == 437245530 and .tag_name == "v0.7.0-moonlit" and .draft == true' "$RUNNER_TEMP/moonlit-draft.json" > /dev/null
+          gh api "repos/${GITHUB_REPOSITORY}" --jq '.private' | grep -qx true
+      - name: Download verified APK artifact without rebuilding
+        uses: actions/download-artifact@v4
+        with:
+          name: PawHero-debug
+          path: downloaded
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+      - name: Set up Java for native-only retest
+        if: ${{ inputs.retest_native }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up platform tools for native-only retest
+        if: ${{ inputs.retest_native }}
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Select the existing phone APK for native-only retest
+        if: ${{ inputs.retest_native }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t PHONE_APKS < <(find downloaded -type f -name mobile-debug.apk)
+          [[ ${#PHONE_APKS[@]} -eq 1 ]] || { echo 'Expected exactly one built phone APK'; exit 1; }
+          mkdir -p retest-apk
+          cp "${PHONE_APKS[0]}" retest-apk/mobile-debug.apk
+      - name: Free unused native toolchains for native-only retest
+        if: ${{ inputs.retest_native }}
+        shell: bash
+        run: |
+          rm -rf "${ANDROID_HOME:?}/ndk" "${ANDROID_HOME:?}/cmake"
+          df -h "$ANDROID_HOME"
+      - name: Enable KVM for native-only retest
+        if: ${{ inputs.retest_native }}
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Retest native Android on a fresh runner without a rebuild
+        if: ${{ inputs.retest_native }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 2048M
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048 -partition-size 2048
+          script: python3 tools/android_smoke.py --apk retest-apk/mobile-debug.apk --output build/device-smoke-retest
+      - name: Save native-only retest evidence
+        if: ${{ always() && inputs.retest_native }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PawHero-device-smoke-retest-${{ inputs.artifact_run_id }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: build/device-smoke-retest/
+      # These steps use the default success() gate: a failed fresh smoke cannot attach release assets.
+      - name: Prepare Android Studio source, APKs and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          mapfile -t PHONE_APKS < <(find downloaded -type f -name mobile-debug.apk)
+          mapfile -t WEAR_APKS < <(find downloaded -type f -name wear-debug.apk)
+          [[ ${#PHONE_APKS[@]} -eq 1 && ${#WEAR_APKS[@]} -eq 1 ]] || { echo 'Expected exactly one phone APK and one Wear APK'; exit 1; }
+          cp "${PHONE_APKS[0]}" release-assets/PawHero-0.7.0-moonlit.apk
+          cp "${WEAR_APKS[0]}" release-assets/PawHero-Wear-0.7.0.apk
+          git archive --format=zip --prefix=PawHero/ --output=release-assets/PawHero-AndroidStudio-0.7.0-moonlit.zip HEAD
+          (
+            cd release-assets
+            sha256sum PawHero-0.7.0-moonlit.apk PawHero-Wear-0.7.0.apk PawHero-AndroidStudio-0.7.0-moonlit.zip > SHA256SUMS.txt
+          )
+      - name: Attach assets to the existing draft only
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Draft releases are addressed by their existing ID, never by a public tag lookup.
+          python3 tools/attach_release_assets.py --directory release-assets

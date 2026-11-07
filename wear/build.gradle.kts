@@ -9,11 +9,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.activitypet"
+        applicationId = "com.pawhero.rog"
         minSdk = 30
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.2-training-intelligence-sync"
+        versionCode = 70
+        versionName = "0.7.0-moonlit"
     }
 
     buildFeatures {

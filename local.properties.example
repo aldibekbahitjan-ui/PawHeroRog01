@@ -1,5 +1,5 @@
-# Copy this file to local.properties and set your Android SDK path.
-# Never commit service-role, database, Gemini or other secret keys.
-sdk.dir=C\\:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
-# MAPS_API_KEY=your_maps_key
-# GEMINI_API_KEY=your_gemini_key_for_local_legacy_client_only
+# Android Studio writes sdk.dir for your machine automatically.
+# Optional developer-only Gemini connection. Never commit a real key.
+# GEMINI_API_KEY=
+# MAPS_API_KEY=
+# PAWAVATAR_API_BASE_URL=

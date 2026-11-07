@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -131,131 +132,48 @@ fun RpgModeLoadingScreen(
         label = "rpg_mode_loading_progress",
     )
 
-    // Resolve all five resources on the first composition. Keeping every frame mounted
-    // prevents a blank flash while Android decodes the next frame.
-    val backgroundPainters = listOf(
-        painterResource(R.drawable.rpg_splashscreen_1),
-        painterResource(R.drawable.rpg_splashscreen_2),
-        painterResource(R.drawable.rpg_splashscreen_3),
-        painterResource(R.drawable.rpg_splashscreen_4),
-        painterResource(R.drawable.rpg_splashscreen_5),
-    )
     val interactionSource = remember { MutableInteractionSource() }
-
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {},
-            ),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF101525)).clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = {},
+        ),
     ) {
-        backgroundPainters.forEachIndexed { index, painter ->
-            Image(
-                painter = painter,
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(if (index == safeStage) 1f else 0f),
-                contentScale = ContentScale.Crop,
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0f to Color.Black.copy(alpha = 0.36f),
-                            0.24f to Color.Transparent,
-                            0.62f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = 0.66f),
-                        ),
-                    ),
-                ),
+        Image(
+            painter = painterResource(R.drawable.moon_world),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
         )
-
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101525).copy(alpha = 0.66f), Color(0xFF302643).copy(alpha = 0.16f), Color(0xFF101525).copy(alpha = 0.96f)))))
         Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 52.dp),
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 52.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = "PawHero",
-                color = Color(0xFFF1E6FF),
-                fontSize = 42.sp,
-                lineHeight = 44.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "◇  ${copy.modeLabel}  ◇",
-                color = Color(0xFFD99AFF),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 2.sp,
-                textAlign = TextAlign.Center,
-            )
+            Text("☾  PAWHERO", color = Color(0xFFE8E3D4), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 4.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(12.dp))
+            Text(copy.modeLabel, color = Color(0xFFDAB6D2), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp, textAlign = TextAlign.Center)
         }
-
+        MoonFoxArt(modifier = Modifier.align(Alignment.Center).size(236.dp))
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 28.dp, vertical = 44.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xB3121020))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.horizontalGradient(
-                        listOf(
-                            Color(0xFF8A5BD1).copy(alpha = 0.28f),
-                            Color(0xFFDFA8FF).copy(alpha = 0.76f),
-                            Color(0xFF8A5BD1).copy(alpha = 0.28f),
-                        ),
-                    ),
-                    shape = RoundedCornerShape(22.dp),
-                )
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 30.dp, vertical = 44.dp)
+                .clip(RoundedCornerShape(24.dp)).background(Color(0xFF1B2033).copy(alpha = 0.94f))
+                .border(1.dp, Color(0xFFDAB6D2).copy(alpha = 0.30f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 22.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = copy.stages[safeStage],
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFF5EEFF),
-                fontSize = 16.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(15.dp))
+            Text(copy.stages[safeStage], modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E3D4), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
             LinearProgressIndicator(
                 progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-                color = Color(0xFF9B55F5),
-                trackColor = Color(0xFF211735).copy(alpha = 0.88f),
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                color = Color(0xFFE7A05A),
+                trackColor = Color(0xFF474158),
             )
-            Spacer(Modifier.height(9.dp))
-            Text(
-                text = "${(animatedProgress * 100).roundToInt()}%",
-                color = Color(0xFFD8C6EE),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                textAlign = TextAlign.Center,
-            )
+            Spacer(Modifier.height(12.dp))
+            Text("${(animatedProgress * 100).roundToInt()}%", color = Color(0xFFBDB7CA), fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.example.activitypet.phone
 
 import android.os.Bundle
+import com.example.activitypet.engine.FallenHeroSnapshot
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,7 +61,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +75,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -76,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import java.util.UUID
 
 class PawHeroRogActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,15 +113,24 @@ class PawHeroRogActivity : ComponentActivity() {
             .withDamageMultiplier(intent.getFloatExtra(EXTRA_DAMAGE_MULTIPLIER, 1.0f))
         val mapLabel = intent.getStringExtra(EXTRA_MAP_LABEL).orEmpty().ifBlank { "Древний замок" }
         val repository = PhoneRepository.get(this)
+        val retainedRun = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                RogRunViewModel(boosts, mapLabel) as T
+        })[RogRunViewModel::class.java]
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Color(0xFF64D8FF),
-                    secondary = Color(0xFF8E7CFF),
-                    surface = Color(0xFF171D2C),
+                    primary = Color(0xFFE8AB68),
+                    onPrimary = Color(0xFF191B2B),
+                    secondary = Color(0xFFB0A0CD),
+                    onSurface = Color(0xFFEAE4D8),
+                    outline = Color(0xFF55536E),
+                    surface = Color(0xFF1B2033),
                 )
             ) {
                 PawHeroRogGame(
+                    run = retainedRun.run,
                     boosts = boosts,
                     mapLabel = mapLabel,
                     onBack = { finish() },
@@ -656,8 +676,74 @@ private val skillCatalog = listOf(
     SkillDef(61, "ice_prison", "Ледяная тюрьма", "Когда у двух врагов накоплено по четыре уровня мороза, вся группа получает эффект контроля.", "🧊", SkillRarity.MYTHIC, setOf("FROST", "AOE", "STUN")),
 ).sortedBy { it.number }
 
+/**
+ * A run is a single retained unit: board, build, encounter, choices and reward flags.
+ * Rotation keeps it intact. Process death deliberately starts a fresh expedition;
+ * no partial Bundle is restored over an empty combat/build. Village loot already
+ * committed to PhoneRepository remains durable and is never replayed on recreation.
+ */
+private class RogRunViewModel(boosts: DailyBoosts, mapLabel: String) : ViewModel() {
+    val run = RogRunState(boosts, mapLabel)
+}
+
+private class RogRunState(boosts: DailyBoosts, mapLabel: String) {
+    val phase = mutableStateOf(RogPhase.START_SKILL)
+    val currentCell = mutableIntStateOf(0)
+    val isBoardMoving = mutableStateOf(false)
+    val isTurnLocked = mutableStateOf(false)
+    val moveStepsRemaining = mutableIntStateOf(0)
+    val rollCount = mutableIntStateOf(0)
+    val level = mutableIntStateOf(1)
+    val xp = mutableIntStateOf(0)
+    val maxHp = mutableIntStateOf(100 + boosts.maxHpBonus)
+    val hp = mutableIntStateOf(100 + boosts.maxHpBonus)
+    val lastRoll = mutableIntStateOf(0)
+    val lastDieOne = mutableIntStateOf(0)
+    val lastDieTwo = mutableIntStateOf(0)
+    val message = mutableStateOf("Выберите основной обычный навык для начала экспедиции.")
+    val gold = mutableIntStateOf(0)
+    val consecutiveBattles = mutableIntStateOf(0)
+    val foresightBattles = mutableIntStateOf(0)
+    val deferredEncounterRankName = mutableStateOf<String?>(null)
+    val deferredEncounterCell = mutableIntStateOf(-1)
+    val completeAfterLevelUp = mutableStateOf(false)
+    val boardLayoutCode = mutableStateOf(encodeBoardLayout(generateBoardLayout(mapLabel)))
+    val exercise = mutableStateOf(RogExercise.SQUATS)
+    val lastExerciseName = mutableStateOf<String?>(null)
+    val reps = mutableIntStateOf(0)
+    val targetReps = mutableIntStateOf(1)
+    val secondsLeft = mutableIntStateOf(90)
+    val timerRunning = mutableStateOf(false)
+    val bonusDieRoll = mutableIntStateOf(0)
+    val rewardRarity = mutableStateOf(SkillRarity.BASIC)
+    val pendingRewardSkillId = mutableStateOf<String?>(null)
+    val ownedSkills = mutableStateOf(listOf<OwnedSkill>())
+    val levelChoices = mutableStateOf(listOf<SkillDef>())
+    val startChoices = mutableStateOf(comboCapableStartingSkills().shuffled().take(3))
+    val mythicChoices = mutableStateOf(listOf<SkillDef>())
+    val shopChoices = mutableStateOf(listOf<SkillDef>())
+    val showSkillBook = mutableStateOf(false)
+    val villageRewardGranted = mutableStateOf(false)
+    val combatState = mutableStateOf<CombatState?>(null)
+    val activeCombatEvent = mutableStateOf<CombatVisualEvent?>(null)
+    val activeCombatEventToken = mutableIntStateOf(0)
+    val currentEncounterRank = mutableStateOf(EncounterRank.NORMAL)
+    val defeatedEnemyNames = mutableStateOf("")
+    val victoryXp = mutableIntStateOf(0)
+    val victoryHeal = mutableIntStateOf(0)
+    val victoryGold = mutableIntStateOf(0)
+    // Keep the rolled outcome while its visual timeline is interrupted by rotation
+    // or onStop. Resuming does not roll a different attack or apply damage twice.
+    var pendingResolvedTurn: CombatState? = null
+    var pendingEventIndex: Int = 0
+    var runId: String = UUID.randomUUID().toString()
+    var fallenRecorded: Boolean = false
+    val activeSeconds = mutableIntStateOf(0)
+}
+
 @Composable
 private fun PawHeroRogGame(
+    run: RogRunState,
     boosts: DailyBoosts,
     mapLabel: String,
     onBack: () -> Unit,
@@ -665,60 +751,95 @@ private fun PawHeroRogGame(
     onSeedDrop: (Boolean) -> Unit,
     onRunCompleted: (Int) -> Unit,
 ) {
-    var phase by rememberSaveable { mutableStateOf(RogPhase.START_SKILL) }
-    var currentCell by rememberSaveable { mutableIntStateOf(0) }
-    var isBoardMoving by rememberSaveable { mutableStateOf(false) }
-    var isTurnLocked by rememberSaveable { mutableStateOf(false) }
-    var moveStepsRemaining by rememberSaveable { mutableIntStateOf(0) }
-    var rollCount by rememberSaveable { mutableIntStateOf(0) }
-    var level by rememberSaveable { mutableIntStateOf(1) }
-    var xp by rememberSaveable { mutableIntStateOf(0) }
-    var maxHp by rememberSaveable { mutableIntStateOf(100 + boosts.maxHpBonus) }
-    var hp by rememberSaveable { mutableIntStateOf(100 + boosts.maxHpBonus) }
-    var lastRoll by rememberSaveable { mutableIntStateOf(0) }
-    var lastDieOne by rememberSaveable { mutableIntStateOf(0) }
-    var lastDieTwo by rememberSaveable { mutableIntStateOf(0) }
-    var message by rememberSaveable { mutableStateOf("Выберите основной обычный навык для начала экспедиции.") }
-    var gold by rememberSaveable { mutableIntStateOf(0) }
-    var consecutiveBattles by rememberSaveable { mutableIntStateOf(0) }
-    var foresightBattles by rememberSaveable { mutableIntStateOf(0) }
-    var deferredEncounterRankName by rememberSaveable { mutableStateOf<String?>(null) }
-    var deferredEncounterCell by rememberSaveable { mutableIntStateOf(-1) }
-    var completeAfterLevelUp by rememberSaveable { mutableStateOf(false) }
-    var boardLayoutCode by rememberSaveable {
-        mutableStateOf(encodeBoardLayout(generateBoardLayout(mapLabel)))
-    }
+    val context = LocalContext.current
+    val legacyStore = remember(context) { SurvivorLegacyStore(context.applicationContext) }
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val isForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    var phase by run.phase
+    var currentCell by run.currentCell
+    var isBoardMoving by run.isBoardMoving
+    var isTurnLocked by run.isTurnLocked
+    var moveStepsRemaining by run.moveStepsRemaining
+    var rollCount by run.rollCount
+    var level by run.level
+    var xp by run.xp
+    var maxHp by run.maxHp
+    var hp by run.hp
+    var lastRoll by run.lastRoll
+    var lastDieOne by run.lastDieOne
+    var lastDieTwo by run.lastDieTwo
+    var message by run.message
+    var gold by run.gold
+    var consecutiveBattles by run.consecutiveBattles
+    var foresightBattles by run.foresightBattles
+    var deferredEncounterRankName by run.deferredEncounterRankName
+    var deferredEncounterCell by run.deferredEncounterCell
+    var completeAfterLevelUp by run.completeAfterLevelUp
+    var boardLayoutCode by run.boardLayoutCode
     val boardLayout = remember(boardLayoutCode, mapLabel) { decodeBoardLayout(boardLayoutCode, mapLabel) }
 
     LaunchedEffect(mapLabel, boardLayout.size) {
         if (currentCell !in boardLayout.indices) currentCell = 0
     }
 
-    var exercise by rememberSaveable { mutableStateOf(RogExercise.SQUATS) }
-    var lastExerciseName by rememberSaveable { mutableStateOf<String?>(null) }
-    var reps by rememberSaveable { mutableIntStateOf(0) }
-    var targetReps by rememberSaveable { mutableIntStateOf(1) }
-    var secondsLeft by rememberSaveable { mutableIntStateOf(90) }
-    var timerRunning by rememberSaveable { mutableStateOf(false) }
-    var bonusDieRoll by rememberSaveable { mutableIntStateOf(0) }
-    var rewardRarity by rememberSaveable { mutableStateOf(SkillRarity.BASIC) }
-    var pendingRewardSkillId by rememberSaveable { mutableStateOf<String?>(null) }
-    var ownedSkills by remember { mutableStateOf(listOf<OwnedSkill>()) }
-    var levelChoices by remember { mutableStateOf(listOf<SkillDef>()) }
-    var startChoices by remember { mutableStateOf(comboCapableStartingSkills().shuffled().take(3)) }
-    var mythicChoices by remember { mutableStateOf(listOf<SkillDef>()) }
-    var shopChoices by remember { mutableStateOf(listOf<SkillDef>()) }
-    var showSkillBook by rememberSaveable { mutableStateOf(false) }
-    var villageRewardGranted by rememberSaveable { mutableStateOf(false) }
+    var exercise by run.exercise
+    var lastExerciseName by run.lastExerciseName
+    var reps by run.reps
+    var targetReps by run.targetReps
+    var secondsLeft by run.secondsLeft
+    var timerRunning by run.timerRunning
+    var bonusDieRoll by run.bonusDieRoll
+    var rewardRarity by run.rewardRarity
+    var pendingRewardSkillId by run.pendingRewardSkillId
+    var ownedSkills by run.ownedSkills
+    var levelChoices by run.levelChoices
+    var startChoices by run.startChoices
+    var mythicChoices by run.mythicChoices
+    var shopChoices by run.shopChoices
+    var showSkillBook by run.showSkillBook
+    var villageRewardGranted by run.villageRewardGranted
 
-    var combatState by remember { mutableStateOf<CombatState?>(null) }
-    var activeCombatEvent by remember { mutableStateOf<CombatVisualEvent?>(null) }
-    var activeCombatEventToken by remember { mutableIntStateOf(0) }
-    var currentEncounterRank by rememberSaveable { mutableStateOf(EncounterRank.NORMAL) }
-    var defeatedEnemyNames by rememberSaveable { mutableStateOf("") }
-    var victoryXp by rememberSaveable { mutableIntStateOf(0) }
-    var victoryHeal by rememberSaveable { mutableIntStateOf(0) }
-    var victoryGold by rememberSaveable { mutableIntStateOf(0) }
+    var combatState by run.combatState
+    var activeCombatEvent by run.activeCombatEvent
+    var activeCombatEventToken by run.activeCombatEventToken
+    var currentEncounterRank by run.currentEncounterRank
+    var defeatedEnemyNames by run.defeatedEnemyNames
+    var victoryXp by run.victoryXp
+    var victoryHeal by run.victoryHeal
+    var victoryGold by run.victoryGold
+
+    LaunchedEffect(isForeground) {
+        if (!isForeground) return@LaunchedEffect
+        while (true) {
+            delay(1_000L)
+            if (phase != RogPhase.GAME_OVER && phase != RogPhase.RUN_COMPLETE) {
+                run.activeSeconds.intValue += 1
+            }
+        }
+    }
+
+    fun recordFallenHero() {
+        if (run.fallenRecorded) return
+        // Rog combat is turn based. Preserve actual level, HP and baseline attack;
+        // map the strongest corresponding skill family to the survivor's 3 paths.
+        // This is a cross-mode conversion, not an exact copy of situational procs.
+        fun pathLevel(vararg ids: String): Int = ownedSkills
+            .filter { it.id in ids }.maxOfOrNull { it.level }?.coerceIn(1, 5) ?: 1
+        val name = PhoneRepository.get(context).state.value.appearance.name.ifBlank { "Лис" }
+        legacyStore.save(FallenHeroSnapshot(
+            id = run.runId,
+            name = name,
+            level = level,
+            maxHp = maxHp.toFloat(),
+            damage = ((8 + level * 2 + boosts.attackBonus) * boosts.damageMultiplier).coerceAtLeast(1f),
+            moveSpeed = 170f * (1f + boosts.dodgeBonus),
+            bladeLevel = pathLevel("serrated_blade", "chain_attack", "wide_swing", "steel_storm"),
+            fireballLevel = pathLevel("burning_edge", "fire_wave", "burning_revenge", "fire_trail"),
+            riftLevel = pathLevel("charged_start", "reaction_energy", "overload", "focused_answer"),
+            survivedSeconds = run.activeSeconds.intValue,
+        ))
+        run.fallenRecorded = true
+    }
 
     fun xpToNextLevel(): Int = 20 + level * 10
     fun ownedLevel(id: String): Int = ownedSkills.firstOrNull { it.id == id }?.level ?: 0
@@ -895,6 +1016,8 @@ private fun PawHeroRogGame(
     }
 
     fun finishVictory() {
+        // A queued second tap must not grant village loot for the same victory.
+        if (phase != RogPhase.VICTORY) return
         hp = combatState?.heroHp?.coerceAtLeast(1) ?: hp
         xp += victoryXp
         gold += victoryGold
@@ -935,14 +1058,17 @@ private fun PawHeroRogGame(
         }
     }
 
-    LaunchedEffect(phase, villageRewardGranted) {
-        if (phase == RogPhase.RUN_COMPLETE && !villageRewardGranted) {
+    LaunchedEffect(phase, villageRewardGranted, isForeground) {
+        if (isForeground && phase == RogPhase.RUN_COMPLETE && !villageRewardGranted) {
             villageRewardGranted = true
             onRunCompleted(level)
         }
     }
 
     fun resetRun() {
+        run.runId = UUID.randomUUID().toString()
+        run.fallenRecorded = false
+        run.activeSeconds.intValue = 0
         villageRewardGranted = false
         phase = RogPhase.START_SKILL
         currentCell = 0
@@ -967,8 +1093,18 @@ private fun PawHeroRogGame(
         boardLayoutCode = encodeBoardLayout(generateBoardLayout(mapLabel))
         startChoices = comboCapableStartingSkills().shuffled().take(3)
         levelChoices = emptyList()
+        mythicChoices = emptyList()
+        shopChoices = emptyList()
+        defeatedEnemyNames = ""
+        victoryXp = 0
+        victoryHeal = 0
+        victoryGold = 0
+        exercise = RogExercise.SQUATS
+        rewardRarity = SkillRarity.BASIC
         showSkillBook = false
         combatState = null
+        run.pendingResolvedTurn = null
+        run.pendingEventIndex = 0
         activeCombatEvent = null
         timerRunning = false
         reps = 0
@@ -981,8 +1117,10 @@ private fun PawHeroRogGame(
         message = "Выберите основной обычный навык."
     }
 
-    LaunchedEffect(rollCount) {
-        if (!isBoardMoving || phase != RogPhase.BOARD) return@LaunchedEffect
+    LaunchedEffect(rollCount, isForeground) {
+        // A paused transition may have completed its walking part while the turn
+        // is still locked for the zoom/landing. Resume both parts as one turn.
+        if (!isForeground || !isTurnLocked || phase != RogPhase.BOARD) return@LaunchedEffect
 
         // Сначала камера плавно отдаляется до широкого обзора (зелёная зона).
         delay(420L)
@@ -1016,8 +1154,8 @@ private fun PawHeroRogGame(
         isTurnLocked = false
     }
 
-    LaunchedEffect(timerRunning, phase, reps, targetReps, exercise) {
-        if (timerRunning && phase == RogPhase.EXERCISE) {
+    LaunchedEffect(timerRunning, phase, reps, targetReps, exercise, isForeground) {
+        if (isForeground && timerRunning && phase == RogPhase.EXERCISE) {
             if (exercise == RogExercise.PLANK) {
                 secondsLeft = (targetReps - reps).coerceAtLeast(0)
                 if (reps >= targetReps) {
@@ -1041,27 +1179,36 @@ private fun PawHeroRogGame(
         }
     }
 
-    LaunchedEffect(phase, combatState?.serial, combatState?.running) {
+    LaunchedEffect(phase, combatState?.serial, combatState?.running, isForeground) {
         val state = combatState ?: return@LaunchedEffect
-        if (phase != RogPhase.COMBAT || !state.running) return@LaunchedEffect
+        if (!isForeground || phase != RogPhase.COMBAT || !state.running) return@LaunchedEffect
 
         delay(180L)
-        val resolved = if (state.turn == CombatTurn.HERO) {
+        val resolved = run.pendingResolvedTurn ?: (if (state.turn == CombatTurn.HERO) {
             resolveHeroTurn(state, ownedSkills, level, boosts)
         } else {
             resolveEnemyPhase(state, ownedSkills, level, boosts, if (foresightBattles > 0) 0.20f else 0f)
+        }).also {
+            run.pendingResolvedTurn = it
+            run.pendingEventIndex = 0
         }
 
-        compactCombatTimeline(resolved.visualEvents).forEach { event ->
+        val timeline = compactCombatTimeline(resolved.visualEvents)
+        while (run.pendingEventIndex < timeline.size) {
+            val event = timeline[run.pendingEventIndex]
             activeCombatEventToken += 1
             activeCombatEvent = event
             delay(event.durationMs)
+            run.pendingEventIndex += 1
         }
         activeCombatEvent = null
         val next = resolved.copy(visualEvents = emptyList())
         combatState = next
+        run.pendingResolvedTurn = null
+        run.pendingEventIndex = 0
 
         if (next.heroHp <= 0) {
+            recordFallenHero()
             phase = RogPhase.GAME_OVER
             return@LaunchedEffect
         }
@@ -2111,17 +2258,17 @@ private fun enemyGroupFor(
     val deadLake = isDeadLakeBoard(mapLabel)
     val normalEnemies = if (deadLake) {
         listOf(
-            Triple("Зомби", "🧟", RogSpriteKind.ZOMBIE),
-            Triple("Скелет", "💀", RogSpriteKind.SKELETON),
-            Triple("Банши", "👻", RogSpriteKind.BANSHI),
+            Triple("Пепельный разбойник", "🧟", RogSpriteKind.ZOMBIE),
+            Triple("Безмолвный охотник", "💀", RogSpriteKind.SKELETON),
+            Triple("Плакальщица колоколов", "👻", RogSpriteKind.BANSHI),
         )
     } else {
         listOf(
-            Triple("Гоблин-разведчик", "🗡️", RogSpriteKind.GOBLIN),
-            Triple("Сумеречный волк", "🐺", RogSpriteKind.WOLF),
-            Triple("Лазурный слизень", "💧", RogSpriteKind.SLIME),
-            Triple("Гоблин-мародёр", "⚔️", RogSpriteKind.GOBLIN),
-            Triple("Каменный волк", "🌑", RogSpriteKind.WOLF),
+            Triple("Терновый разведчик", "🗡️", RogSpriteKind.GOBLIN),
+            Triple("Сумеречный охотник", "🐺", RogSpriteKind.WOLF),
+            Triple("Ведьма росы", "💧", RogSpriteKind.SLIME),
+            Triple("Терновый разбойник", "⚔️", RogSpriteKind.GOBLIN),
+            Triple("Лунный охотник", "🌑", RogSpriteKind.WOLF),
         )
     }
     val baseHp = 24 + heroLevel * 6 + rollCount * 2 + cell / 4
@@ -2172,11 +2319,11 @@ private fun enemyGroupFor(
             }
             // Elite/Epic encounters still use the three regular Dead Lake mob species.
             EncounterRank.ELITE -> listOf(
-                special("Банши", "👻", RogSpriteKind.BANSHI, rank, 1.65f, 3),
+                special("Плакальщица колоколов", "👻", RogSpriteKind.BANSHI, rank, 1.65f, 3),
                 normal(0.85f),
             )
             EncounterRank.EPIC -> listOf(
-                special("Скелет", "💀", RogSpriteKind.SKELETON, rank, 2.05f, 5),
+                special("Безмолвный охотник", "💀", RogSpriteKind.SKELETON, rank, 2.05f, 5),
                 normal(0.90f),
                 normal(0.90f),
             )
@@ -2187,7 +2334,7 @@ private fun enemyGroupFor(
                 normal(0.95f),
             )
             EncounterRank.BOSS -> listOf(
-                special("Рунный лич", "☾", RogSpriteKind.LICH, rank, 3.35f, 9),
+                special("Ведьма затмения", "☾", RogSpriteKind.LICH, rank, 3.35f, 9),
                 normal(1.05f),
                 normal(1.05f),
             )
@@ -2204,21 +2351,21 @@ private fun enemyGroupFor(
             List(count) { normal(1f + it * 0.08f) }
         }
         EncounterRank.ELITE -> listOf(
-            special("Вожак гоблинов", "🟣", RogSpriteKind.GOBLIN, rank, 1.65f, 3),
+            special("Вожак терновников", "🟣", RogSpriteKind.GOBLIN, rank, 1.65f, 3),
             normal(0.85f),
         )
         EncounterRank.EPIC -> listOf(
-            special("Крысиный лорд", "💜", RogSpriteKind.RAT_LORD, rank, 2.05f, 5),
+            special("Ведьма колоколов", "💜", RogSpriteKind.RAT_LORD, rank, 2.05f, 5),
             normal(0.90f),
             normal(0.90f),
         )
         EncounterRank.MINI_BOSS -> listOf(
-            special("Древний лесной страж", "🟠", RogSpriteKind.ANT, rank, 2.60f, 7),
+            special("Древний каменный страж", "🟠", RogSpriteKind.ANT, rank, 2.60f, 7),
             normal(0.95f),
             normal(0.95f),
         )
         EncounterRank.BOSS -> listOf(
-            special("Король крыс", "🔴", RogSpriteKind.RAT_LORD, rank, 3.35f, 9),
+            special("Хранительница разлома", "🔴", RogSpriteKind.RAT_LORD, rank, 3.35f, 9),
             normal(1.05f),
             normal(1.05f),
         )
@@ -2251,17 +2398,17 @@ private fun rarityForDie(roll: Int): SkillRarity = when (roll.coerceIn(1, 6)) {
     else -> SkillRarity.MYTHIC
 }
 
-private val RogNavy = Color(0xFF17324B)
-private val RogNavyDeep = Color(0xFF0C2034)
-private val RogSky = Color(0xFFDDF4FF)
-private val RogGrass = Color(0xFF8FCB91)
-private val RogStone = Color(0xFFE7D8B9)
-private val RogStoneDark = Color(0xFFB69A70)
-private val RogGold = Color(0xFFE9B94E)
-private val RogLeather = Color(0xFF795034)
-private val RogGreen = Color(0xFF4FA75C)
-private val RogInk = Color(0xFF183047)
-private val RogWarmSurface = Color(0xFFF8F0DE)
+private val RogNavy = Color(0xFF24263C)
+private val RogNavyDeep = Color(0xFF121726)
+private val RogSky = Color(0xFFEAE4D8)
+private val RogGrass = Color(0xFF91B9A6)
+private val RogStone = Color(0xFF303149)
+private val RogStoneDark = Color(0xFF666078)
+private val RogGold = Color(0xFFE8AB68)
+private val RogLeather = Color(0xFFE8AB68)
+private val RogGreen = Color(0xFFE8AB68)
+private val RogInk = Color(0xFFEAE4D8)
+private val RogWarmSurface = Color(0xFF1B2033)
 
 private fun phaseTitle(phase: RogPhase): String = when (phase) {
     RogPhase.START_SKILL -> "Выбор основного навыка"
@@ -2317,7 +2464,7 @@ private fun RogScreenHeader(title: String, onBack: () -> Unit) {
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
-                Text("PAWHERO ROG", color = Color(0xFFBFEFFF), fontWeight = FontWeight.Black, fontSize = 9.sp)
+                Text("PAWHERO ROG", color = Color(0xFFEAE4D8), fontWeight = FontWeight.Black, fontSize = 10.sp)
                 Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp, maxLines = 1)
             }
             Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.12f)) {
@@ -2325,7 +2472,7 @@ private fun RogScreenHeader(title: String, onBack: () -> Unit) {
                     "61 навыков",
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                     color = Color.White,
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -2413,7 +2560,9 @@ private fun BoardScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .background(RogNavyDeep.copy(alpha = 0.94f), RoundedCornerShape(22.dp))
+                .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             DiceActionRow(
@@ -2427,7 +2576,7 @@ private fun BoardScreen(
             Text(
                 text = message,
                 color = Color.White.copy(alpha = 0.84f),
-                fontSize = if (compact) 9.sp else 10.sp,
+                fontSize = if (compact) 10.sp else 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
@@ -2452,58 +2601,29 @@ private fun BoardTopBar(
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TopHudCircleButton(symbol = "‹", onClick = onBack, compact = compact)
-            Spacer(Modifier.width(8.dp))
-            TopHudCircleButton(symbol = "📖", onClick = onOpenSkills, compact = compact)
-            Spacer(Modifier.width(8.dp))
-            Surface(
-                modifier = Modifier.size(if (compact) 42.dp else 48.dp),
-                shape = CircleShape,
-                color = RogGold,
-                border = BorderStroke(2.dp, Color(0xFFFFE9A7)),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("🐾", fontSize = if (compact) 20.sp else 22.sp)
+    Surface(modifier, shape = RoundedCornerShape(21.dp), color = RogNavyDeep.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, RogGold.copy(alpha = 0.22f))) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TopHudCircleButton("‹", onBack, compact)
+                Column(Modifier.weight(1f)) {
+                    Text("ЛУННАЯ ЭКСПЕДИЦИЯ", color = RogInk, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Путь $rollCount / $FINAL_ROLL", color = Color(0xFFB5B3C4), fontSize = 10.sp)
+                }
+                Text("◈ $gold", color = RogGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                TopHudCircleButton("✧", onOpenSkills, compact)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = RoundedCornerShape(10.dp), color = RogGold.copy(alpha = 0.14f)) {
+                    Text("УР. $level", Modifier.padding(horizontal = 9.dp, vertical = 9.dp), color = RogGold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HudProgressLine("♥", "$hp / $maxHp", (hp.toFloat() / maxHp.coerceAtLeast(1)).coerceIn(0f, 1f), Color(0xFFE48D87), compact)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    HudProgressLine("✦", "$xp / $xpTarget ОП", (xp.toFloat() / xpTarget.coerceAtLeast(1)).coerceIn(0f, 1f), RogGold, compact)
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("PAWHERO ROG", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (compact) 13.sp else 15.sp)
-                Text("🪙 $gold gold", color = RogGold, fontSize = if (compact) 10.sp else 11.sp, fontWeight = FontWeight.Black)
-            }
-        }
-
-        Spacer(Modifier.width(12.dp))
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = "LV $level   •   Бросок $rollCount/$FINAL_ROLL",
-                color = Color.White.copy(alpha = 0.88f),
-                fontSize = if (compact) 9.sp else 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            HudProgressLine(
-                icon = "❤",
-                label = "hp: $hp/$maxHp",
-                progress = (hp.toFloat() / maxHp.coerceAtLeast(1)).coerceIn(0f, 1f),
-                fillColor = Color(0xFFE53935),
-                compact = compact,
-            )
-            HudProgressLine(
-                icon = "✦",
-                label = "exp: ${((xp.toFloat() / xpTarget.coerceAtLeast(1)) * 100f).roundToInt()}%",
-                progress = (xp.toFloat() / xpTarget.coerceAtLeast(1)).coerceIn(0f, 1f),
-                fillColor = RogGold,
-                compact = compact,
-            )
         }
     }
 }
@@ -2515,7 +2635,7 @@ private fun TopHudCircleButton(symbol: String, onClick: () -> Unit, compact: Boo
             .size(if (compact) 38.dp else 44.dp)
             .clickable(onClick = onClick),
         shape = CircleShape,
-        color = Color(0xFF16324A).copy(alpha = 0.78f),
+        color = Color(0xFF1B2033).copy(alpha = 0.78f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
         shadowElevation = 4.dp,
     ) {
@@ -2537,12 +2657,12 @@ private fun HudProgressLine(
         Text(icon, fontSize = if (compact) 13.sp else 15.sp)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = Color.White, fontSize = if (compact) 9.sp else 10.sp, fontWeight = FontWeight.Black)
+            Text(label, color = Color.White, fontSize = if (compact) 10.sp else 11.sp, fontWeight = FontWeight.Black)
             LinearProgressIndicator(
                 progress = { progress.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(if (compact) 5.dp else 6.dp),
                 color = fillColor,
-                trackColor = Color.White.copy(alpha = 0.82f),
+                trackColor = Color(0xFF36374F),
             )
         }
     }
@@ -2560,7 +2680,7 @@ private fun SpecialEncounterCard(
     Surface(
         modifier = Modifier.fillMaxWidth().height(if (compact) 50.dp else 58.dp),
         shape = RoundedCornerShape(17.dp),
-        color = if (danger) Color(0xFFFFE2E1) else Color(0xFFF1E9FF),
+        color = if (danger) Color(0xFF3A2638) else Color(0xFF2E2944),
         border = BorderStroke(1.dp, if (danger) Color(0xFFCC5964) else Color(0xFF8B68BC)),
         shadowElevation = 3.dp,
     ) {
@@ -2571,7 +2691,7 @@ private fun SpecialEncounterCard(
             Surface(
                 modifier = Modifier.size(if (compact) 36.dp else 44.dp),
                 shape = CircleShape,
-                color = if (danger) Color(0xFF8A3342) else Color(0xFF5D3E8A),
+                color = if (danger) Color(0xFFE48D87) else Color(0xFFB9A5D2),
                 border = BorderStroke(2.dp, Color.White.copy(alpha = 0.72f)),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -2580,16 +2700,16 @@ private fun SpecialEncounterCard(
             }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
-                Text("СЛЕДУЮЩАЯ ОСОБАЯ ВСТРЕЧА", color = Color(0xFF6D527D), fontSize = 7.sp, fontWeight = FontWeight.Black)
+                Text("СЛЕДУЮЩАЯ ОСОБАЯ ВСТРЕЧА", color = Color(0xFFB5B3C4), fontSize = 10.sp, fontWeight = FontWeight.Black)
                 Text(rank.title, color = RogInk, fontSize = if (compact) 12.sp else 14.sp, fontWeight = FontWeight.Black)
                 Text(
                     if (remaining == 0) "Сейчас" else "через $remaining брос.",
-                    color = if (danger) Color(0xFFB13E4E) else Color(0xFF7A54A6),
-                    fontSize = 9.sp,
+                    color = if (danger) Color(0xFFE48D87) else Color(0xFFB9A5D2),
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
-            Text("⚔", color = if (danger) Color(0xFFB13E4E) else Color(0xFF7A54A6), fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("⚔", color = if (danger) Color(0xFFE48D87) else Color(0xFFB9A5D2), fontSize = 22.sp, fontWeight = FontWeight.Black)
         }
     }
 }
@@ -2637,12 +2757,10 @@ private fun LoopBoard(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
-        modifier = modifier
-            .background(Color(0xFF090A1B), RoundedCornerShape(18.dp))
-            .graphicsLayer {
-                clip = true
-                shape = RoundedCornerShape(18.dp)
-            },
+        modifier = modifier.background(RogNavyDeep).graphicsLayer {
+            clip = true
+            shape = RoundedCornerShape(18.dp)
+        },
     ) {
         val density = LocalDensity.current
         val boardWidth = maxWidth
@@ -2650,131 +2768,102 @@ private fun LoopBoard(
         val widthPx = with(density) { boardWidth.toPx() }
         val heightPx = with(density) { boardHeight.toPx() }
         val routePoints = boardRoutePointsForMap(mapLabel)
-        val backgroundDrawable = boardBackgroundDrawable(mapLabel)
-
         val targetPoint = routePoints.getOrElse(currentCell) { routePoints.first() }
-        val cameraTargetX by animateFloatAsState(
-            targetValue = targetPoint.first,
-            animationSpec = tween(durationMillis = if (isMoving) 240 else 620),
-            label = "board-camera-x",
-        )
-        val cameraTargetY by animateFloatAsState(
-            targetValue = targetPoint.second,
-            animationSpec = tween(durationMillis = if (isMoving) 240 else 620),
-            label = "board-camera-y",
-        )
-        val cameraZoom by animateFloatAsState(
-            // Во время движения камера показывает широкую зелёную область.
-            // После остановки приближается до более тесной красной области.
-            targetValue = if (isMoving) 1.68f else 2.30f,
-            animationSpec = tween(durationMillis = if (isMoving) 420 else 680),
-            label = "board-camera-zoom",
-        )
-
-        // Герой расположен немного ниже центра кадра: впереди по маршруту видно больше пространства.
-        val cameraAnchorX = widthPx * 0.50f
-        val cameraAnchorY = heightPx * 0.60f
-        val scaledTargetX = widthPx * 0.5f + (widthPx * cameraTargetX - widthPx * 0.5f) * cameraZoom
-        val scaledTargetY = heightPx * 0.5f + (heightPx * cameraTargetY - heightPx * 0.5f) * cameraZoom
+        val cameraTargetX by animateFloatAsState(targetPoint.first, tween(if (isMoving) 240 else 620), label = "board-camera-x")
+        val cameraTargetY by animateFloatAsState(targetPoint.second, tween(if (isMoving) 240 else 620), label = "board-camera-y")
+        val cameraZoom by animateFloatAsState(if (isMoving) 1.45f else 1.72f, tween(580), label = "board-camera-zoom")
         val maxTranslationX = widthPx * (cameraZoom - 1f) * 0.5f
         val maxTranslationY = heightPx * (cameraZoom - 1f) * 0.5f
-        val cameraTranslationX = (cameraAnchorX - scaledTargetX)
+        val cameraTranslationX = (widthPx * 0.5f - (widthPx * 0.5f + (widthPx * cameraTargetX - widthPx * 0.5f) * cameraZoom))
             .coerceIn(-maxTranslationX, maxTranslationX)
-        val cameraTranslationY = (cameraAnchorY - scaledTargetY)
+        val cameraTranslationY = (heightPx * 0.55f - (heightPx * 0.5f + (heightPx * cameraTargetY - heightPx * 0.5f) * cameraZoom))
             .coerceIn(-maxTranslationY, maxTranslationY)
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    transformOrigin = TransformOrigin.Center
-                    scaleX = cameraZoom
-                    scaleY = cameraZoom
-                    translationX = cameraTranslationX
-                    translationY = cameraTranslationY
-                },
-        ) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            transformOrigin = TransformOrigin.Center
+            scaleX = cameraZoom
+            scaleY = cameraZoom
+            translationX = cameraTranslationX
+            translationY = cameraTranslationY
+        }) {
             Image(
-                painter = painterResource(backgroundDrawable),
-                contentDescription = "Карта $mapLabel",
+                painterResource(R.drawable.moon_world),
+                contentDescription = "Лунная карта · $mapLabel",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.FillBounds,
             )
-
-            val deadLake = isDeadLakeBoard(mapLabel)
-            val tileWidth = if (deadLake) {
-                boardWidth * (61f / 941f)
-            } else {
-                (boardWidth * 0.073f).coerceIn(23.dp, 40.dp)
-            }
-            val tileHeight = if (deadLake) {
-                boardHeight * (59f / 1672f)
-            } else {
-                tileWidth * 0.92f
-            }
-            val heroSize = tileWidth * 0.72f
-
-            routePoints.forEachIndexed { index, point ->
-                val kind = boardLayout.getOrElse(index) { StageKind.NORMAL }
-                val selected = index == currentCell
-                val crownHere = selected && activeSpecial != null
-                val drawable = if (crownHere) specialCellDrawable(mapLabel) else stageDrawable(kind, mapLabel)
-                val tileScale = if (deadLake) 1f else if (selected) 1.10f else 1f
-
-                Box(
-                    modifier = Modifier
-                        // Чем ниже клетка, тем выше её слой.
-                        .zIndex(point.second)
-                        .offset(
-                            x = boardWidth * point.first - tileWidth / 2f,
-                            y = boardHeight * point.second - tileHeight / 2f,
-                        )
-                        .width(tileWidth)
-                        .height(tileHeight)
-                        .graphicsLayer {
-                            scaleX = tileScale
-                            scaleY = tileScale
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(drawable),
-                        contentDescription = if (crownHere) activeSpecial?.title else kind.title,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
+            // The route is rendered from the actual gameplay coordinates; the illustration contains no baked cells.
+            Canvas(Modifier.fillMaxSize()) {
+                (routePoints + routePoints.first()).zipWithNext().forEachIndexed { index, (from, to) ->
+                    val start = Offset(size.width * from.first, size.height * from.second)
+                    val end = Offset(size.width * to.first, size.height * to.second)
+                    drawLine(Color(0xEE30394C), start, end, 14.dp.toPx(), StrokeCap.Round)
+                    drawLine(Color(0x66575D71), start, end, 16.dp.toPx(), StrokeCap.Round)
+                    drawLine(
+                        if (index < currentCell) RogGold.copy(alpha = 0.65f) else Color(0x667E8397),
+                        start, end, 1.2.dp.toPx(), StrokeCap.Round,
                     )
                 }
             }
-
-            // Маркер героя рисуется отдельно от клетки и плавно перемещается между координатами.
-            val animatedHeroX by animateFloatAsState(
-                targetValue = targetPoint.first,
-                animationSpec = tween(durationMillis = 240),
-                label = "board-hero-x",
-            )
-            val animatedHeroY by animateFloatAsState(
-                targetValue = targetPoint.second,
-                animationSpec = tween(durationMillis = 240),
-                label = "board-hero-y",
-            )
-            Image(
-                painter = painterResource(R.drawable.spiritpaw_pet_fox_idle_01),
-                contentDescription = "Позиция героя",
-                modifier = Modifier
-                    .zIndex(animatedHeroY + 0.20f)
-                    .offset(
-                        x = boardWidth * animatedHeroX - heroSize / 2f,
-                        y = boardHeight * animatedHeroY - heroSize * 0.70f,
-                    )
-                    .size(heroSize)
-                    .graphicsLayer {
+            val tileSize = (boardWidth * 0.067f).coerceIn(20.dp, 30.dp)
+            val heroSize = tileSize * 2.05f
+            routePoints.forEachIndexed { index, point ->
+                val kind = boardLayout.getOrElse(index) { StageKind.NORMAL }
+                val selected = index == currentCell
+                val special = selected && activeSpecial != null
+                val accent = when {
+                    special -> Color(0xFFE48D87)
+                    selected || index < currentCell -> RogGold
+                    kind == StageKind.NORMAL -> Color(0xFFC18A8C)
+                    kind == StageKind.CAMP || kind == StageKind.TRAINING -> Color(0xFF91B9A6)
+                    kind == StageKind.PORTAL || kind == StageKind.MAGIC_ORB -> Color(0xFFB3A0D1)
+                    else -> Color(0xFFB8AD91)
+                }
+                val symbol = if (special) "♛" else when (kind) {
+                    StageKind.START -> "✦"
+                    StageKind.NORMAL -> "⚔"
+                    StageKind.TRAINING -> "↑"
+                    StageKind.CAMP -> "♧"
+                    StageKind.TREASURE -> "◇"
+                    StageKind.GOLD -> "◈"
+                    StageKind.PORTAL -> "◎"
+                    StageKind.ELIXIR -> "+"
+                    StageKind.SHOP -> "⌂"
+                    StageKind.MAGIC_ORB -> "☽"
+                }
+                Box(
+                    modifier = Modifier.zIndex(point.second)
+                        .offset(boardWidth * point.first - tileSize / 2f, boardHeight * point.second - tileSize / 2f)
+                        .size(tileSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(Color(0xFF151B2D), radius = size.minDimension * 0.47f)
+                        drawCircle(accent.copy(alpha = if (selected) 1f else 0.75f), radius = size.minDimension * 0.45f, style = Stroke(1.1.dp.toPx()))
+                        if (selected) drawCircle(accent.copy(alpha = 0.35f), radius = size.minDimension * 0.58f, style = Stroke(1.dp.toPx()))
+                    }
+                    Text(symbol, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            val animatedHeroX by animateFloatAsState(targetPoint.first, tween(240), label = "board-hero-x")
+            val animatedHeroY by animateFloatAsState(targetPoint.second, tween(240), label = "board-hero-y")
+            MoonFoxArt(
+                modifier = Modifier.zIndex(animatedHeroY + 0.2f)
+                    .offset(boardWidth * animatedHeroX - heroSize / 2f, boardHeight * animatedHeroY - heroSize * 0.90f)
+                    .size(heroSize).graphicsLayer {
                         scaleX = heroScale
                         scaleY = heroScale
-                        rotationZ = if (isMoving) 2.5f else 0f
+                        rotationZ = if (isMoving) 2f else 0f
                     },
-                contentScale = ContentScale.Fit,
+                animated = true,
             )
         }
+        // Soft framing keeps HUD text readable while the central playfield retains its slate colours.
+        Spacer(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to RogNavyDeep.copy(alpha = 0.72f),
+            0.20f to Color.Transparent,
+            0.76f to Color.Transparent,
+            1f to RogNavyDeep.copy(alpha = 0.94f),
+        )))
     }
 }
 
@@ -2801,12 +2890,12 @@ private fun DiceActionRow(
             enabled = enabled,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = RogGreen,
-                contentColor = Color.White,
-                disabledContainerColor = Color(0xFF88958A),
+                containerColor = RogGold,
+                contentColor = RogNavyDeep,
+                disabledContainerColor = Color(0xFF45475A),
             ),
             shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(2.dp, Color(0xFF2D7040)),
+            border = BorderStroke(2.dp, Color(0xFFE8AB68)),
         ) {
             Text(
                 if (enabled) "БРОСИТЬ 2 КУБИКА" else "ЗАБЕГ ЗАВЕРШЁН",
@@ -2823,12 +2912,24 @@ private fun DiceFace(value: Int, rotation: Float, modifier: Modifier = Modifier)
     Surface(
         modifier = modifier.graphicsLayer { rotationZ = rotation },
         shape = RoundedCornerShape(14.dp),
-        color = Color.White,
-        border = BorderStroke(2.dp, RogGold),
+        color = Color(0xFFEAE4D8),
+        border = BorderStroke(1.dp, RogGold.copy(alpha = 0.7f)),
         shadowElevation = 5.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(if (value in 1..6) value.toString() else "?", color = RogInk, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            if (value !in 1..6) {
+                Text("?", color = RogNavyDeep, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            } else Canvas(Modifier.fillMaxSize().padding(11.dp)) {
+                val pips = when (value) {
+                    1 -> listOf(0.5f to 0.5f)
+                    2 -> listOf(0.18f to 0.18f, 0.82f to 0.82f)
+                    3 -> listOf(0.18f to 0.18f, 0.5f to 0.5f, 0.82f to 0.82f)
+                    4 -> listOf(0.18f to 0.18f, 0.82f to 0.18f, 0.18f to 0.82f, 0.82f to 0.82f)
+                    5 -> listOf(0.18f to 0.18f, 0.82f to 0.18f, 0.5f to 0.5f, 0.18f to 0.82f, 0.82f to 0.82f)
+                    else -> listOf(0.18f to 0.18f, 0.82f to 0.18f, 0.18f to 0.5f, 0.82f to 0.5f, 0.18f to 0.82f, 0.82f to 0.82f)
+                }
+                pips.forEach { (x, y) -> drawCircle(RogNavyDeep, radius = size.minDimension * 0.095f, center = Offset(size.width * x, size.height * y)) }
+            }
         }
     }
 }
@@ -2859,7 +2960,7 @@ private fun BoardBottomNav(skillCount: Int, compact: Boolean) {
                     Text(
                         if (selected) "$label · $skillCount" else label,
                         color = if (selected) Color(0xFF8FE99F) else Color(0xFFC6D7E3),
-                        fontSize = if (compact) 6.sp else 7.sp,
+                        fontSize = if (compact) 10.sp else 11.sp,
                         fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
                         maxLines = 1,
                     )
@@ -2881,7 +2982,7 @@ private fun SkillChoiceScreen(
     val scrollState = rememberScrollState()
     GameCard(modifier = modifier) {
         Text(title, color = RogLeather, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        Text(subtitle, color = RogInk.copy(alpha = 0.78f), fontSize = 8.5.sp, textAlign = TextAlign.Center, lineHeight = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, color = RogInk.copy(alpha = 0.78f), fontSize = 10.sp, textAlign = TextAlign.Center, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -2896,7 +2997,7 @@ private fun SkillChoiceScreen(
                         .fillMaxWidth()
                         .clickable { onPick(skill) },
                     shape = RoundedCornerShape(14.dp),
-                    color = Color.White.copy(alpha = 0.86f),
+                    color = Color(0xFF292C43),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
@@ -2906,15 +3007,15 @@ private fun SkillChoiceScreen(
                         Spacer(Modifier.width(7.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(skill.name, color = RogInk, fontWeight = FontWeight.Black, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(skill.description, color = Color(0xFF4B5D69), fontSize = 7.5.sp, lineHeight = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(skill.description, color = Color(0xFFB5B3C4), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(6.dp))
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(skill.rarity.title, color = skill.rarity.color, fontSize = 7.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                            Text(skill.rarity.title, color = skill.rarity.color, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
                             Text(
                                 oldLevel?.let { "ур. $it → ${(it + 1).coerceAtMost(5)}" } ?: "Взять",
                                 color = RogInk.copy(alpha = 0.64f),
-                                fontSize = 7.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                             )
@@ -2923,7 +3024,7 @@ private fun SkillChoiceScreen(
                 }
             }
         }
-        Text("Нажмите на навык, чтобы выбрать", color = RogInk.copy(alpha = 0.46f), fontSize = 7.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Text("Нажмите на навык, чтобы выбрать", color = RogInk.copy(alpha = 0.46f), fontSize = 10.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
     }
 }
 
@@ -2931,7 +3032,7 @@ private fun SkillChoiceScreen(
 private fun BonusOfferScreen(onAccept: () -> Unit, onSkip: () -> Unit, modifier: Modifier = Modifier) {
     GameCard(modifier = modifier, centered = true) {
         Text("✨", fontSize = 62.sp)
-        Text("БОНУСНОЕ ИСПЫТАНИЕ", color = Color(0xFF76519A), fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+        Text("БОНУСНОЕ ИСПЫТАНИЕ", color = Color(0xFFB9A5D2), fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
         Text(
             "Короткое добровольное упражнение может дать способность. Пропуск всегда разрешён и не создаёт штрафов.",
             color = RogInk,
@@ -2939,7 +3040,7 @@ private fun BonusOfferScreen(onAccept: () -> Unit, onSkip: () -> Unit, modifier:
             fontSize = 11.sp,
             lineHeight = 15.sp,
         )
-        Text("Остановитесь при боли, головокружении или дискомфорте.", color = Color(0xFFB25F32), fontSize = 9.sp, textAlign = TextAlign.Center)
+        Text("Остановитесь при боли, головокружении или дискомфорте.", color = Color(0xFFE1AD8F), fontSize = 10.sp, textAlign = TextAlign.Center)
         Button(onClick = onAccept, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = RogGreen)) {
             Text("ПРОЙТИ ИСПЫТАНИЕ", fontWeight = FontWeight.Black)
         }
@@ -3006,12 +3107,12 @@ private fun ExerciseScreen(
                 Text(exercise.title, color = RogInk, fontSize = 16.sp, fontWeight = FontWeight.Black)
                 Text(
                     if (exercise == RogExercise.PLANK) "Таймер идёт только при правильной позе" else "Локальный камерный трекер · максимум 90 секунд",
-                    color = Color(0xFF647783),
-                    fontSize = 8.sp
+                    color = Color(0xFFB5B3C4),
+                    fontSize = 10.sp
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(String.format("%02d:%02d", seconds / 60, seconds % 60), color = if (seconds < 15) Color(0xFFB43A49) else Color(0xFF237C9C), fontSize = 21.sp, fontWeight = FontWeight.Black)
+                Text(String.format("%02d:%02d", seconds / 60, seconds % 60), color = if (seconds < 15) Color(0xFFE48D87) else Color(0xFFA7BFD0), fontSize = 21.sp, fontWeight = FontWeight.Black)
                 Text(
                     if (exercise == RogExercise.PLANK) "$reps / $targetReps сек" else "$reps / $targetReps",
                     color = rewardRarity.color,
@@ -3024,7 +3125,7 @@ private fun ExerciseScreen(
             progress = { (reps.toFloat() / targetReps.coerceAtLeast(1)).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth().height(7.dp),
             color = rewardRarity.color,
-            trackColor = Color(0xFFD8D3C6),
+            trackColor = Color(0xFF36374F),
         )
         RogExerciseTracker(
             exercise = exercise,
@@ -3043,7 +3144,7 @@ private fun BonusRewardScreen(skill: SkillDef, exercise: RogExercise, reps: Int,
         Text("${skill.rarity.title.uppercase()} НАВЫК", color = skill.rarity.color, fontSize = 20.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
         Text(skill.icon, fontSize = 70.sp)
         Text(skill.name, color = RogInk, fontSize = 19.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-        Text(skill.description, color = Color(0xFF4D5F6A), textAlign = TextAlign.Center, fontSize = 11.sp, lineHeight = 15.sp)
+        Text(skill.description, color = Color(0xFFB5B3C4), textAlign = TextAlign.Center, fontSize = 11.sp, lineHeight = 15.sp)
         Text(
             if (exercise == RogExercise.PLANK) "Испытание выполнено: $reps секунд планки." else "Испытание выполнено: $reps повтор.",
             color = skill.rarity.color,
@@ -3059,10 +3160,10 @@ private fun BonusRewardScreen(skill: SkillDef, exercise: RogExercise, reps: Int,
 @Composable
 private fun VictoryScreen(enemyNames: String, xpReward: Int, healReward: Int, goldReward: Int, stage: Int, onContinue: () -> Unit, modifier: Modifier = Modifier) {
     GameCard(modifier = modifier, centered = true) {
-        Text("ПОБЕДА", color = Color(0xFF2B8A4A), fontSize = 24.sp, fontWeight = FontWeight.Black)
-        Text("🦊✨", fontSize = 68.sp)
+        Text("ПОБЕДА", color = Color(0xFF91B9A6), fontSize = 24.sp, fontWeight = FontWeight.Black)
+        MoonFoxArt(Modifier.size(104.dp))
         Text("Группа повержена", color = RogInk, fontWeight = FontWeight.Black, fontSize = 15.sp)
-        Text(enemyNames, color = Color(0xFF536873), textAlign = TextAlign.Center, fontSize = 10.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(enemyNames, color = Color(0xFFB5B3C4), textAlign = TextAlign.Center, fontSize = 10.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Text("Клетка $stage · +$xpReward опыта · +$goldReward золота${if (healReward > 0) " · +$healReward HP" else ""}", color = RogLeather, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
         Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = RogGreen)) {
             Text("ПРОДОЛЖИТЬ", fontWeight = FontWeight.Black)
@@ -3073,10 +3174,10 @@ private fun VictoryScreen(enemyNames: String, xpReward: Int, healReward: Int, go
 @Composable
 private fun GameOverScreen(stage: Int, onRestart: () -> Unit, modifier: Modifier = Modifier) {
     GameCard(modifier = modifier, centered = true) {
-        Text("ЭКСПЕДИЦИЯ ЗАВЕРШЕНА", color = Color(0xFFB43A49), fontSize = 21.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-        Text("🌙🦊", fontSize = 68.sp)
+        Text("ЭКСПЕДИЦИЯ ЗАВЕРШЕНА", color = Color(0xFFE48D87), fontSize = 21.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+        MoonFoxArt(Modifier.size(104.dp), echo = true)
         Text("Забег завершён на клетке $stage.", color = RogInk, textAlign = TextAlign.Center)
-        Text("Собранная метапрогрессия PawHero остаётся сохранённой.", color = Color(0xFF5A6D77), fontSize = 10.sp, textAlign = TextAlign.Center)
+        Text("Собранная метапрогрессия PawHero остаётся сохранённой.", color = Color(0xFFB5B3C4), fontSize = 10.sp, textAlign = TextAlign.Center)
         Button(onClick = onRestart, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = RogGreen)) {
             Text("НОВЫЙ ЗАБЕГ", fontWeight = FontWeight.Black)
         }
@@ -3086,10 +3187,10 @@ private fun GameOverScreen(stage: Int, onRestart: () -> Unit, modifier: Modifier
 @Composable
 private fun RunCompleteScreen(level: Int, skillCount: Int, onRestart: () -> Unit, modifier: Modifier = Modifier) {
     GameCard(modifier = modifier, centered = true) {
-        Text("РАЗЛОМ ПОБЕЖДЁН", color = Color(0xFF9B6717), fontSize = 23.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-        Text("🦊👑", fontSize = 72.sp)
+        Text("РАЗЛОМ ПОБЕЖДЁН", color = Color(0xFFE8AB68), fontSize = 23.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+        MoonFoxArt(Modifier.size(112.dp))
         Text("Главный босс побеждён после $FINAL_ROLL бросков.", color = RogInk, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-        Text("Финальный уровень: $level · способностей: $skillCount", color = Color(0xFF287C9D), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+        Text("Финальный уровень: $level · способностей: $skillCount", color = Color(0xFFA7BFD0), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
         Button(onClick = onRestart, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = RogGreen)) {
             Text("НОВАЯ ЭКСПЕДИЦИЯ", fontWeight = FontWeight.Black)
         }
@@ -3100,7 +3201,7 @@ private fun RunCompleteScreen(level: Int, skillCount: Int, onRestart: () -> Unit
 private fun BoardModalOverlay(
     visible: Boolean,
     widthFraction: Float = 0.88f,
-    heightFraction: Float = 0.38f,
+    heightFraction: Float = 0.68f,
     maxCardWidth: Dp = 360.dp,
     content: @Composable () -> Unit,
 ) {
@@ -3112,7 +3213,7 @@ private fun BoardModalOverlay(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.44f))
+                .background(RogNavyDeep.copy(alpha = 0.76f))
                 // Consume taps on the modal scrim so they never reach the board
                 // (especially the dice button underneath the modal card).
                 .clickable { },
@@ -3120,7 +3221,7 @@ private fun BoardModalOverlay(
         ) {
             val requestedModalWidth = maxWidth * widthFraction
             val modalWidth = if (requestedModalWidth <= maxCardWidth) requestedModalWidth else maxCardWidth
-            val modalHeight = maxHeight * heightFraction
+            val modalHeight = (maxHeight * heightFraction).coerceAtLeast(340.dp).coerceAtMost(maxHeight * 0.88f)
             Box(
                 modifier = Modifier
                     .width(modalWidth)
@@ -3166,7 +3267,7 @@ private fun SkillBookContent(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color(0xFF292C43),
                         border = BorderStroke(1.dp, skill.rarity.color.copy(alpha = 0.85f)),
                     ) {
                         Row(
@@ -3177,8 +3278,8 @@ private fun SkillBookContent(
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(skill.name, color = RogInk, fontWeight = FontWeight.Black, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${skill.rarity.title} · ур. ${owned.level}", color = skill.rarity.color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                Text(skill.description, color = Color(0xFF4B5D69), fontSize = 8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("${skill.rarity.title} · ур. ${owned.level}", color = skill.rarity.color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(skill.description, color = Color(0xFFB5B3C4), fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -3198,12 +3299,14 @@ private fun GameCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = RogWarmSurface,
+        border = BorderStroke(1.dp, RogGold.copy(alpha = 0.3f)),
         shadowElevation = 5.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(10.dp),
+                .then(if (centered) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(14.dp),
             horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
             verticalArrangement = if (centered) Arrangement.spacedBy(8.dp, Alignment.CenterVertically) else Arrangement.spacedBy(7.dp),
             content = content,
@@ -3221,15 +3324,15 @@ private fun CompactStatPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.18f) else Color(0xFF9BB6C4)),
+        color = Color(0xFF292C43),
+        border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.18f) else Color(0xFF55536E)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(label, color = if (dark) Color(0xFFBFD3DF) else Color(0xFF59717F), fontSize = 6.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(value, color = if (dark) Color.White else RogInk, fontWeight = FontWeight.Black, fontSize = 8.sp, maxLines = 1)
+            Text(label, color = if (dark) Color(0xFFBFD3DF) else Color(0xFFB5B3C4), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(value, color = if (dark) Color.White else RogInk, fontWeight = FontWeight.Black, fontSize = 10.sp, maxLines = 1)
         }
     }
 }
@@ -3239,9 +3342,9 @@ private fun PortalOfferScreen(onEnter: () -> Unit, onSkip: () -> Unit, modifier:
     GameCard(modifier = modifier, centered = true) {
         Text("🌀", fontSize = 38.sp)
         Text("НЕИЗВЕСТНЫЙ ПОРТАЛ", color = RogInk, fontWeight = FontWeight.Black, fontSize = 16.sp, textAlign = TextAlign.Center)
-        Text("Случайное событие. Результат неизвестен.", color = RogInk.copy(alpha = 0.72f), textAlign = TextAlign.Center, fontSize = 9.sp)
-        Button(onClick = onEnter, modifier = Modifier.fillMaxWidth().height(40.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("ВОЙТИ", fontSize = 9.sp, fontWeight = FontWeight.Black) }
-        OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(38.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("ПРОЙТИ МИМО", fontSize = 9.sp) }
+        Text("Случайное событие. Результат неизвестен.", color = RogInk.copy(alpha = 0.72f), textAlign = TextAlign.Center, fontSize = 10.sp)
+        Button(onClick = onEnter, modifier = Modifier.fillMaxWidth().height(40.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("ВОЙТИ", fontSize = 10.sp, fontWeight = FontWeight.Black) }
+        OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(38.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("ПРОЙТИ МИМО", fontSize = 10.sp) }
     }
 }
 
@@ -3250,9 +3353,9 @@ private fun ElixirChoiceScreen(onHeal: () -> Unit, onMaxHp: () -> Unit, modifier
     GameCard(modifier = modifier, centered = true) {
         Text("🧪", fontSize = 38.sp)
         Text("ЭЛИКСИР", color = RogInk, fontWeight = FontWeight.Black, fontSize = 16.sp, textAlign = TextAlign.Center)
-        Text("Выберите один эффект", color = RogInk.copy(alpha = 0.66f), fontSize = 9.sp)
-        Button(onClick = onHeal, modifier = Modifier.fillMaxWidth().height(40.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("❤️ ВОССТАНОВИТЬ 40% HP", fontSize = 9.sp, fontWeight = FontWeight.Black) }
-        OutlinedButton(onClick = onMaxHp, modifier = Modifier.fillMaxWidth().height(40.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("🛡 +12 MAX HP", fontSize = 9.sp, fontWeight = FontWeight.Black) }
+        Text("Выберите один эффект", color = RogInk.copy(alpha = 0.66f), fontSize = 10.sp)
+        Button(onClick = onHeal, modifier = Modifier.fillMaxWidth().height(40.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("❤️ ВОССТАНОВИТЬ 40% HP", fontSize = 10.sp, fontWeight = FontWeight.Black) }
+        OutlinedButton(onClick = onMaxHp, modifier = Modifier.fillMaxWidth().height(40.dp), contentPadding = PaddingValues(vertical = 0.dp)) { Text("🛡 +12 MAX HP", fontSize = 10.sp, fontWeight = FontWeight.Black) }
     }
 }
 
@@ -3296,7 +3399,7 @@ private fun ShopScreen(
                         .fillMaxWidth()
                         .clickable(enabled = canBuy) { onBuy(skill, price) },
                     shape = RoundedCornerShape(14.dp),
-                    color = if (canBuy) Color.White.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.50f),
+                    color = if (canBuy) Color(0xFF292C43) else Color(0xFF202337),
                 ) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(skill.icon, fontSize = 21.sp)
@@ -3310,7 +3413,7 @@ private fun ShopScreen(
                                     else -> skill.rarity.title
                                 },
                                 color = skill.rarity.color,
-                                fontSize = 7.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                             )
@@ -3318,7 +3421,7 @@ private fun ShopScreen(
                         Text(
                             if (maxed) "MAX" else "🪙 $price",
                             color = if (canBuy || maxed) RogLeather else RogInk.copy(alpha = 0.42f),
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
                         )
@@ -3330,6 +3433,6 @@ private fun ShopScreen(
             onClick = onClose,
             modifier = Modifier.fillMaxWidth().height(40.dp),
             contentPadding = PaddingValues(vertical = 0.dp)
-        ) { Text("ЗАКРЫТЬ", fontSize = 9.sp, fontWeight = FontWeight.Black) }
+        ) { Text("ЗАКРЫТЬ", fontSize = 10.sp, fontWeight = FontWeight.Black) }
     }
 }

@@ -17,7 +17,7 @@ data class PetAppearance(
     val name: String = "Lumi",
     val colorLabel: String = "Pink",
     val accessory: String = "Star bow",
-    val emoji: String = "🐱"
+    val emoji: String = "🦊"
 )
 
 @Serializable
@@ -120,23 +120,75 @@ object DailyChallengeRules {
 
     val selectableExercises: List<DailyChallengeExercise> = DailyChallengeExercise.entries
 
+    // These are small daily sets, not a prescription or a maximum capacity test.
+    // The existing level is retained, so saved challenges remain compatible.
     fun targetFor(exercise: DailyChallengeExercise, petLevel: Int): Int {
-        val level = petLevel.coerceIn(1, PetGameEngine.PET_MAX_LEVEL)
+        val growth = petLevel.coerceIn(1, PetGameEngine.PET_MAX_LEVEL) - 1
         return when (exercise) {
-            DailyChallengeExercise.PUSH_UP -> 60 + (level - 1) * 10
-            DailyChallengeExercise.SQUAT -> 80 + (level - 1) * 20
-            DailyChallengeExercise.PULL_UP -> 10 + (level - 1) * 5
-            DailyChallengeExercise.ABS -> 30 + (level - 1) * 10
-            DailyChallengeExercise.DUMBBELL -> when (level) {
-                1 -> 40
-                2 -> 60
-                3 -> 80
-                else -> 100
-            }
+            DailyChallengeExercise.PUSH_UP -> 6 + growth * 2
+            DailyChallengeExercise.SQUAT -> 10 + growth * 3
+            DailyChallengeExercise.PULL_UP -> 1 + growth / 2
+            DailyChallengeExercise.ABS -> 8 + growth * 2
+            DailyChallengeExercise.DUMBBELL -> 8 + growth * 2
         }
     }
 
+    /** Advance only a valid chosen set. Completion claims its reward once. */
+    fun recordRep(state: DailyChallengeState, exercise: DailyChallengeExercise): DailyChallengeState {
+        if (!state.accepted || state.completed || state.rewardClaimed) return state
+        if (state.exercises.size != REQUIRED_EXERCISES ||
+            state.exercises.map { it.exercise }.distinct().size != REQUIRED_EXERCISES ||
+            state.exercises.any { it.target <= 0 }
+        ) return state
+        if (state.exercises.none { it.exercise == exercise }) return state
+        val exercises = state.exercises.map { item ->
+            if (item.exercise == exercise) {
+                item.copy(completedReps = (item.completedReps.toLong() + 1)
+                    .coerceIn(0L, item.target.toLong()).toInt())
+            } else item
+        }
+        val completed = exercises.all { it.completedReps >= it.target }
+        return state.copy(
+            exercises = exercises,
+            completed = completed,
+            rewardClaimed = completed,
+            curseActiveDate = if (completed) "" else state.curseActiveDate,
+        )
+    }
+
+    fun forDate(challenge: DailyChallengeState, today: String): DailyChallengeState {
+        if (challenge.date == today) {
+            return challenge.copy(curseActiveDate = challenge.curseActiveDate.takeIf { it == today }.orEmpty())
+        }
+        if (challenge.date.isBlank()) {
+            return DailyChallengeState(date = today,
+                curseActiveDate = challenge.curseActiveDate.takeIf { it == today }.orEmpty())
+        }
+        val elapsed = runCatching {
+            ChronoUnit.DAYS.between(LocalDate.parse(challenge.date), LocalDate.parse(today))
+        }.getOrDefault(Long.MAX_VALUE)
+        val failedYesterday = elapsed == 1L && challenge.accepted && !challenge.completed
+        return DailyChallengeState(date = today, curseActiveDate = if (failedYesterday) today else "")
+    }
+
     fun protectionCapacity(petLevel: Int): Int = if (petLevel >= PetGameEngine.PET_MAX_LEVEL) 3 else 2
+}
+
+/** Validation limits for diary input; these limits are not drinking targets. */
+object HabitInputRules {
+    const val MAX_WATER_ENTRY_ML = 2_000
+    const val MAX_DAILY_WATER_ML = 10_000
+
+    fun addWater(currentMl: Int, amountMl: Int): Int {
+        if (amountMl !in 1..MAX_WATER_ENTRY_ML) return currentMl.coerceIn(0, MAX_DAILY_WATER_ML)
+        return (currentMl.toLong().coerceAtLeast(0L) + amountMl)
+            .coerceAtMost(MAX_DAILY_WATER_ML.toLong()).toInt()
+    }
+
+    // Do not mint another crystal when the daily rep counter has saturated.
+    fun exerciseCrystalReward(previousReps: Int, nextReps: Int): Int =
+        ((nextReps.coerceIn(0, 1_000) / 10) - (previousReps.coerceIn(0, 1_000) / 10))
+            .coerceAtLeast(0)
 }
 
 @Serializable
@@ -278,7 +330,7 @@ data class PhoneAppState(
     val pawHealthHistory: List<PawHealthDailyRecord> = emptyList(),
     val avatar: PawAvatar = PawAvatar(),
     val avatarCloud: PawAvatarCloudState = PawAvatarCloudState(),
-    val language: AppLanguage = AppLanguage.EN,
+    val language: AppLanguage = AppLanguage.RU,
     val onboardingCompleted: Boolean = false
 )
 
@@ -398,7 +450,7 @@ object PetGameEngine {
         finalizeDay: Boolean = false,
     ): EngineResult {
         val targets = buildTargets(profile)
-        val activitySteps = (stats.steps + stats.bonusActivitySteps).coerceAtLeast(0)
+        val activitySteps = (stats.steps.toLong() + stats.bonusActivitySteps).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
         val stepScore = ratioScore(activitySteps.toFloat(), targets.stepGoal.toFloat())
         val activeMinuteScore = ratioScore(
             stats.activeMinutes.toFloat(),
@@ -431,7 +483,7 @@ object PetGameEngine {
 
         val updatedProgress = when {
             dayCompleted && !alreadyCountedToday -> {
-                val nextStreak = if (normalizedProgress.streak <= 0) 1 else normalizedProgress.streak + 1
+                val nextStreak = (normalizedProgress.streak.toLong() + 1).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
                 val counted = normalizeProgress(
                     normalizedProgress.copy(
                         streak = nextStreak,

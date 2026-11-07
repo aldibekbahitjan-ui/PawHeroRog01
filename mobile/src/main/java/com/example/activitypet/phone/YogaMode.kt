@@ -205,7 +205,7 @@ internal fun FriendlyTrainingModeSwitcher(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
         color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
     ) {
         Row(
             modifier = Modifier.padding(4.dp),
@@ -261,7 +261,7 @@ internal fun FriendlyVoiceCoachToggle(
             }
             Text(
                 if (enabled) uiTranslate(language, "ON") else uiTranslate(language, "OFF"),
-                color = if (enabled) FriendlyUi.GreenDark else FriendlyUi.TextMuted,
+                color = if (enabled) FriendlyUi.Green else FriendlyUi.TextMuted,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Black,
             )
@@ -509,7 +509,7 @@ internal fun YogaTrainingTab(
                     Text(
                         if (hasCameraPermission) uiTranslate(language, "Start yoga")
                         else uiTranslate(language, "Allow camera and start"),
-                        color = FriendlyUi.GreenDark,
+                        color = FriendlyUi.Green,
                         fontWeight = FontWeight.Black,
                     )
                 }
@@ -594,7 +594,7 @@ private fun YogaPoseChoiceCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 uiTranslate(language, pose.title),
-                color = if (selected) FriendlyUi.GreenDark else FriendlyUi.Text,
+                color = if (selected) FriendlyUi.Green else FriendlyUi.Text,
                 fontSize = 10.sp,
                 lineHeight = 12.sp,
                 fontWeight = FontWeight.Black,
@@ -622,7 +622,7 @@ private fun YogaDurationChip(
         Box(contentAlignment = Alignment.Center) {
             Text(
                 formatYogaTime(seconds),
-                color = if (selected) Color.White else FriendlyUi.Text,
+                color = if (selected) Color(0xFF101525) else FriendlyUi.Text,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Black,
             )
@@ -809,7 +809,7 @@ private fun YogaActiveSessionDialog(
                         Text(pose.icon, fontSize = 20.sp)
                         Column {
                             Text(uiTranslate(language, pose.title), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                            Text("MoveNet Thunder", color = Color.White.copy(alpha = 0.68f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text(if (language == AppLanguage.RU) "Помощник позы" else "Pose guide", color = Color.White.copy(alpha = 0.68f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -852,7 +852,7 @@ private fun YogaActiveSessionDialog(
                     )
                     Text(
                         uiTranslate(language, if (phase == YogaHoldPhase.HOLDING) "HOLD" else "READY"),
-                        color = if (phase == YogaHoldPhase.HOLDING) Color(0xFF71E6A8) else Color.White.copy(alpha = 0.70f),
+                        color = if (phase == YogaHoldPhase.HOLDING) Color(0xFFA3C5B3) else Color.White.copy(alpha = 0.70f),
                         fontSize = 9.sp,
                         letterSpacing = 1.4.sp,
                         fontWeight = FontWeight.Black,
@@ -884,7 +884,7 @@ private fun YogaActiveSessionDialog(
                             color = if (evaluation.matched) FriendlyUi.Green else Color(0xFFFFB14A),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(if (evaluation.matched) "✓" else "○", color = Color.White, fontWeight = FontWeight.Black)
+                                Text(if (evaluation.matched) "✓" else "○", color = Color(0xFF101525), fontWeight = FontWeight.Black)
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -1449,7 +1449,7 @@ private fun MoveNetPoseOverlay(
         val drawH = sourceH * scale
         val left = (size.width - drawW) / 2f
         val top = (size.height - drawH) / 2f
-        val lineColor = if (matched) Color(0xFF65E6A0) else Color(0xFFFFC36B)
+        val lineColor = if (matched) Color(0xFF9DBBB1) else Color(0xFFE7A05A)
 
         fun map(point: MoveNetPoint): Offset {
             val normalizedX = if (pose.mirrored) 1f - point.x else point.x

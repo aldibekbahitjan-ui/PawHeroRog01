@@ -21,8 +21,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 52
-        versionName = "0.5.51-meshy-master-base"
+        versionCode = 70
+        versionName = "0.7.0-moonlit"
         
         val geminiApiKey = localProperties.getProperty("GEMINI_API_KEY") ?: ""
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
@@ -32,6 +32,13 @@ android {
 
         val pawAvatarApiBaseUrl = localProperties.getProperty("PAWAVATAR_API_BASE_URL") ?: ""
         buildConfigField("String", "PAWAVATAR_API_BASE_URL", "\"$pawAvatarApiBaseUrl\"")
+    }
+
+    buildTypes {
+        getByName("release") {
+            // Personal development keys must never ship in a release APK.
+            buildConfigField("String", "GEMINI_API_KEY", "\"\"")
+        }
     }
 
     buildFeatures {
