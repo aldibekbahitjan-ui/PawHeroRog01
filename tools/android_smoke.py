@@ -21,12 +21,28 @@ PACKAGE = "com.pawhero.rog"
 MAIN = f"{PACKAGE}/com.example.activitypet.phone.MainActivity"
 ROG = "com.example.activitypet.phone.PawHeroRogActivity"
 PORTAL = "com.example.activitypet.phone.SurvivorPortalActivity"
+CRASH_LOG_COMMAND = ("logcat", "-b", "crash", "-d", "-v", "threadtime")
+EVENT_LOG_COMMAND = ("logcat", "-b", "events", "-d", "-v", "threadtime",
+                     "am_anr:V", "am_crash:V", "*:S")
 
 
 def adb(*args: str, timeout: int = 40, check: bool = True, binary: bool = False):
     return subprocess.run(["adb", *args], check=check, timeout=timeout,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=not binary).stdout
+
+
+def has_app_failure(crash_logs: str, event_logs: str) -> bool:
+    """Match the crashed process, not package mentions in another process's stack/reason."""
+    process = re.escape(PACKAGE) + r"(?::[^\s,\]<>]+)?"
+    crash_process = re.compile(r"\b(?:Process:|Cmdline:|ANR in)\s*" + process + r"(?=\s|,|$)")
+    native_process = re.compile(r">>>\s*" + process + r"\s*<<<")
+    # API29 ActivityManager events: [userId, pid, processName, flags, ...].
+    app_event = re.compile(r"\bam_(?:anr|crash)\s*:\s*\[\s*-?\d+\s*,\s*\d+\s*,\s*"
+                           + process + r"\s*,")
+    return (any(crash_process.search(line) or native_process.search(line)
+                for line in crash_logs.splitlines())
+            or any(app_event.search(line) for line in event_logs.splitlines()))
 
 
 class Smoke:
@@ -128,11 +144,14 @@ class Smoke:
         self.step(name, "Native screenshot recorded" + (" with fresh accessibility tree" if hierarchy else "; animated screen, hierarchy inspected after pause/navigation"))
 
     def assert_no_crash(self):
-        logs = adb("logcat", "-d", "-v", "threadtime", timeout=30)
-        # Crashes from unrelated emulator services must not be attributed to PawHero.
-        fatal = re.search(r"FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,4}[^\n]*Process: " + re.escape(PACKAGE), logs)
-        if fatal or f"ANR in {PACKAGE}" in logs:
-            raise RuntimeError("PawHero crash/ANR detected; see device-logcat.txt")
+        # Dedicated buffers retain crashes/ANRs since our initial clear without dumping
+        # a growing stream of unrelated main/system logs at every checkpoint.
+        crashes = adb(*CRASH_LOG_COMMAND, timeout=20)
+        (self.output / "device-crash.txt").write_text(crashes, encoding="utf-8")
+        events = adb(*EVENT_LOG_COMMAND, timeout=20)
+        (self.output / "device-events.txt").write_text(events, encoding="utf-8")
+        if has_app_failure(crashes, events):
+            raise RuntimeError("PawHero crash/ANR detected; see device-crash.txt and device-events.txt")
 
     def home(self):
         adb("shell", "am", "start", "-W", "-f", "0x24000000", "-n", MAIN)
@@ -265,7 +284,7 @@ class Smoke:
         adb("install", "-r", "-t", str(apk), timeout=180)
         adb("shell", "am", "force-stop", PACKAGE)
         adb("shell", "pm", "clear", PACKAGE)
-        adb("logcat", "-c")
+        adb("logcat", "-b", "all", "-c")
         self.home()
         time.sleep(2)
         self.capture("01-onboarding")
@@ -312,7 +331,10 @@ class Smoke:
 
     def diagnostics(self):
         for name, command in (
-            ("device-logcat.txt", ("logcat", "-d", "-v", "threadtime")),
+            ("device-logcat.txt", ("logcat", "-b", "main", "-b", "system", "-d", "-v", "threadtime",
+                                   "-t", "2500", "-m", "2500")),
+            ("device-crash.txt", CRASH_LOG_COMMAND),
+            ("device-events.txt", EVENT_LOG_COMMAND),
             ("device-activity.txt", ("shell", "dumpsys", "activity", "activities")),
             ("device-window.txt", ("shell", "dumpsys", "window", "windows")),
         ):
