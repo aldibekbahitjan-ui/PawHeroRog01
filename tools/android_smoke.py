@@ -129,7 +129,7 @@ class Smoke:
             raise RuntimeError("PawHero crash/ANR detected; see device-logcat.txt")
 
     def home(self):
-        adb("shell", "am", "start", "-W", "-n", MAIN)
+        adb("shell", "am", "start", "-W", "-f", "0x24000000", "-n", MAIN)
         time.sleep(2)
         self.deny_permissions()
         self.activity("com.example.activitypet.phone.MainActivity")
