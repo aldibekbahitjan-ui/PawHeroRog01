@@ -75,10 +75,10 @@ class Smoke:
                 return node
         return None
 
-    def click(self, node: ET.Element):
+    def click(self, node: ET.Element, *, settle: float = 1.2):
         x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds", "")))
         adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-        time.sleep(1.2)
+        time.sleep(settle)
 
     def scroll_up(self):
         adb("shell", "input", "swipe", str(self.width // 2), str(int(self.height * .79)),
@@ -140,7 +140,125 @@ class Smoke:
         self.deny_permissions()
         self.activity("com.example.activitypet.phone.MainActivity")
 
-    def run(self, apk: Path):
+    def exact_label(self, labels: tuple[str, ...], tree: ET.Element | None = None) -> ET.Element | None:
+        """Match navigation labels without confusing World with a longer card title."""
+        wanted = {label.casefold() for label in labels}
+        root = tree if tree is not None else self.tree()
+        matches = [node for node in root.iter("node")
+                   if node.get("enabled", "true") == "true" and self.visible(node)
+                   and (node.get("text", "").strip().casefold() in wanted
+                        or node.get("content-desc", "").strip().casefold() in wanted)]
+        # A bottom navigation item wins over an identically named title in the content.
+        return max(matches, key=lambda node: int(re.findall(r"-?\d+", node.get("bounds", ""))[3]),
+                   default=None)
+
+    def hero_status(self, tree: ET.Element) -> dict:
+        pattern = r"village_hero:x=(-?\d+(?:\.\d+)?);y=(-?\d+(?:\.\d+)?);state=([a-z_]+)"
+        for node in tree.iter("node"):
+            match = re.search(pattern, node.get("content-desc", ""))
+            if match and self.visible(node):
+                return {"x": float(match[1]), "y": float(match[2]), "state": match[3]}
+        raise RuntimeError("Live village hero position/state is missing from the fresh accessibility tree")
+
+    def forge_sheet(self, tree: ET.Element) -> bool:
+        # Checking only the title could mistake the village marker for an opened building.
+        return (self.find(("кузница", "forge"), tree) is not None
+                and self.find(("стоимость", "cost"), tree) is not None
+                and self.find(("текущий бонус", "current bonus"), tree) is not None)
+
+    def wait_village(self, *, forge: bool = False) -> ET.Element:
+        deadline = time.monotonic() + 20
+        while True:
+            root = self.tree()
+            if forge and self.forge_sheet(root):
+                return root
+            if not forge and self.find(("pawhero_village_scene",), root) is not None:
+                if self.hero_status(root)["state"] == "idle":
+                    return root
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Village did not reach " + ("the Forge building sheet" if forge else "an idle hero"))
+            time.sleep(1)
+
+    @staticmethod
+    def moved(first: dict, second: dict) -> bool:
+        return (first["x"] - second["x"]) ** 2 + (first["y"] - second["y"]) ** 2 > 25 ** 2
+
+    def village(self):
+        world = self.exact_label(("мир", "world"))
+        if world is None:
+            raise RuntimeError("World bottom-navigation action is not reachable")
+        self.click(world)
+        root = self.wait_village()
+        initial = self.hero_status(root)
+        all_places = self.find(("все места деревни", "village destinations"), root)
+        if all_places is None:
+            raise RuntimeError("Village destinations action is not reachable")
+        self.capture("village-01-idle")
+
+        forge = self.find(("village_destination:forge",), root)
+        if forge is None:
+            raise RuntimeError("The live village Forge marker is not reachable")
+        self.click(forge, settle=.15)
+        # Interrupt promptly, before screenshot/log capture can consume the walk duration.
+        # Reuse the stable header bounds; hierarchy inspection would wait until arrival.
+        self.click(all_places, settle=.3)
+        time.sleep(5)
+        interrupted = self.tree()
+        destinations_title = any(
+            node.get("text", "").strip().casefold() in {"места убежища", "village destinations"}
+            and self.visible(node) for node in interrupted.iter("node"))
+        if not destinations_title or self.forge_sheet(interrupted):
+            raise RuntimeError("An interrupted walk opened the Forge over the village destinations sheet")
+        self.capture("village-interrupted")
+        self.step("village-route-interruption", "Destinations sheet stayed open past the cancelled Forge arrival")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+        root = self.wait_village()
+        forge = self.find(("village_destination:forge",), root)
+        if forge is None:
+            raise RuntimeError("The Forge marker did not return after closing village destinations")
+        self.click(forge, settle=.6)
+        self.capture("village-02-walking-to-forge", hierarchy=False)
+        time.sleep(5)
+        self.wait_village(forge=True)
+        self.capture("village-03-forge-open")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(1)
+        self.activity("com.example.activitypet.phone.MainActivity")
+        root = self.wait_village()
+        arrived = self.hero_status(root)
+        if not self.moved(initial, arrived):
+            raise RuntimeError("Forge opened without the hero moving from its initial position")
+        self.step("village-forge-arrival", json.dumps({"from": initial, "to": arrived}))
+        self.capture("village-04-return-from-forge")
+
+        scene = self.find(("pawhero_village_scene",), root)
+        if scene is None:
+            raise RuntimeError("Live village viewport is missing after closing the building")
+        x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", scene.get("bounds", "")))
+        # Tap the open central avenue using the scene viewport, never fixed device pixels.
+        adb("shell", "input", "tap", str(round(x1 + (x2 - x1) * .50)),
+            str(round(y1 + (y2 - y1) * .74)))
+        time.sleep(.6)
+        self.capture("village-05-ground-walk", hierarchy=False)
+        time.sleep(5)
+        root = self.wait_village()
+        ground = self.hero_status(root)
+        if not self.moved(arrived, ground):
+            raise RuntimeError("Ground tap did not move the live village hero")
+        if self.forge_sheet(root):
+            raise RuntimeError("A ground tap unexpectedly opened the Forge sheet")
+        self.step("village-ground-arrival", json.dumps({"from": arrived, "to": ground}))
+        self.capture("village-06-ground-arrival")
+
+        home = self.exact_label(("главная", "home"), root)
+        if home is None:
+            raise RuntimeError("Home bottom-navigation action is not reachable from the village")
+        self.click(home)
+        if self.find(("pawhero",)) is None:
+            raise RuntimeError("Home did not return after the village walk")
+
+    def run(self, apk: Path, *, village: bool = False):
         adb("wait-for-device", timeout=90)
         adb("install", "-r", "-t", str(apk), timeout=180)
         adb("shell", "am", "force-stop", PACKAGE)
@@ -156,6 +274,9 @@ class Smoke:
         if self.find(("pawhero",)) is None:
             raise RuntimeError("Home brand is not visible after onboarding")
         self.capture("02-home")
+
+        if village:
+            self.village()
 
         if not self.click_label(("начать путь", "begin your journey", "в поход"), scrolls=2):
             raise RuntimeError("Home journey action is not reachable")
@@ -203,16 +324,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("build/device-smoke"))
+    parser.add_argument("--village", action="store_true", help="Also exercise live village walking, Forge arrival and a ground tap")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"success": False, "package": PACKAGE, "steps": [],
               "scope": "Native launch, normal default onboarding, home, Rog entry, survivor entry and pause. No physical integrations or gameplay balance coverage."}
+    if args.village:
+        report["scope"] += " Live village: walking screenshots, hero displacement, cancellation by destinations sheet, Forge sheet on a later arrival, return and ground-tap movement; no purchase or upgrade is performed."
     smoke = None
     try:
         if not args.apk.is_file():
             raise FileNotFoundError(args.apk)
         smoke = Smoke(args.output)
-        smoke.run(args.apk)
+        smoke.run(args.apk, village=args.village)
         report["success"] = True
     except Exception as exc:
         report["error"] = str(exc)

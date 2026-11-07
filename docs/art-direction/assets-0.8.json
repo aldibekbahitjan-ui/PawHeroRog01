@@ -1,0 +1,20 @@
+{
+  "version": "0.8.0-living-village",
+  "date": "2026-11-07",
+  "assets": [
+    {
+      "file": "mobile/src/main/res/drawable-nodpi/moon_village_ground.png",
+      "sha256": "bc453c62584fba4a65c8993f4cc0075e9738528683badefd8cb1595a44e87b38",
+      "generated_original": "exec-36a396e9-3404-48aa-b06c-5ed01e50c36c.png",
+      "reference": "moon_village.png",
+      "purpose": "walkable ground"
+    },
+    {
+      "file": "mobile/src/main/res/drawable-nodpi/moon_village_buildings.png",
+      "sha256": "5f47228c4100146b871fb791ff1d11631a8352538f62626388a25945b05e7357",
+      "generated_original": "exec-4897af0b-53bf-4f19-a6f0-116f27e62537.png",
+      "reference": "moon_village.png",
+      "purpose": "4x3 transparent independent building sprites"
+    }
+  ]
+}
