@@ -172,7 +172,7 @@ class Smoke:
         # Native Back should pause rather than silently lose the running game.
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1)
-        if not self.find(("продолжить забег", "продолжить", "paused", "resume")):
+        if self.find(("продолжить забег", "продолжить", "paused", "resume")) is None:
             raise RuntimeError("Native Back did not expose a survivor resume action")
         self.capture("06-survivor-paused")
         self.assert_no_crash()
