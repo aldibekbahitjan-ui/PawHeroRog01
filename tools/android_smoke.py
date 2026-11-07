@@ -46,13 +46,18 @@ class Smoke:
     def tree(self) -> ET.Element:
         error = None
         for _ in range(3):
+            remote = f"/sdcard/pawhero-smoke-{time.monotonic_ns()}.xml"
             try:
-                adb("shell", "uiautomator", "dump", "--compressed", "/sdcard/pawhero-smoke.xml", timeout=35)
-                raw = adb("exec-out", "cat", "/sdcard/pawhero-smoke.xml")
+                status = adb("shell", "uiautomator", "dump", "--compressed", remote, timeout=35)
+                if "ERROR" in status.upper():
+                    raise ValueError(f"Android hierarchy dump failed: {status.strip()}")
+                raw = adb("exec-out", "cat", remote)
                 return ET.fromstring(raw[raw.index("<?xml"):])
             except (ValueError, ET.ParseError, subprocess.SubprocessError) as exc:
                 error = exc
                 time.sleep(1)
+            finally:
+                adb("shell", "rm", "-f", remote, check=False)
         raise RuntimeError(f"Unable to inspect Android accessibility tree: {error}")
 
     def visible(self, node: ET.Element) -> bool:
@@ -111,15 +116,16 @@ class Smoke:
             raise RuntimeError(f"Unexpected foreground activity: {resumed}")
         return resumed.strip()
 
-    def capture(self, name: str):
+    def capture(self, name: str, *, hierarchy: bool = True):
         png = adb("exec-out", "screencap", "-p", binary=True)
         if not png.startswith(b"\x89PNG\r\n\x1a\n"):
             raise RuntimeError("Android screenshot is not a PNG")
         (self.output / f"{name}.png").write_bytes(png)
-        ET.ElementTree(self.tree()).write(self.output / f"{name}.xml", encoding="utf-8", xml_declaration=True)
+        if hierarchy:
+            ET.ElementTree(self.tree()).write(self.output / f"{name}.xml", encoding="utf-8", xml_declaration=True)
         self.activity()
         self.assert_no_crash()
-        self.step(name, "Native screenshot and accessibility tree recorded")
+        self.step(name, "Native screenshot recorded" + (" with fresh accessibility tree" if hierarchy else "; animated screen, hierarchy inspected after pause/navigation"))
 
     def assert_no_crash(self):
         logs = adb("logcat", "-d", "-v", "threadtime", timeout=30)
@@ -155,7 +161,7 @@ class Smoke:
             raise RuntimeError("Home journey action is not reachable")
         time.sleep(2)
         self.activity(ROG)
-        self.capture("03-rog-entry")
+        self.capture("03-rog-entry", hierarchy=False)
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1)
         self.home()
@@ -168,11 +174,15 @@ class Smoke:
         if not self.click_label(("открыть портал", "open portal"), scrolls=5):
             raise RuntimeError("Portal start action is not reachable")
         time.sleep(4)
-        self.capture("05-survivor")
+        self.activity(PORTAL)
+        self.capture("05-survivor", hierarchy=False)
         # Native Back should pause rather than silently lose the running game.
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1)
-        if self.find(("продолжить забег", "продолжить", "paused", "resume")) is None:
+        self.activity(PORTAL)
+        paused_tree = self.tree()
+        if (self.find(("продолжить забег",), paused_tree) is None
+                or self.find(("волна", "wave"), paused_tree) is None):
             raise RuntimeError("Native Back did not expose a survivor resume action")
         self.capture("06-survivor-paused")
         self.assert_no_crash()
