@@ -36,60 +36,62 @@ class SurvivorPortalActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFE7A05A), background = Color(0xFF101525),
-                surface = Color(0xFF1C2035), onBackground = Color(0xFFE8E3D4),
-                onSurface = Color(0xFFE8E3D4), onPrimary = Color(0xFF101525),
-            )) {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val repository = remember { PhoneRepository.get(this) }
-                    val state by repository.state.collectAsStateWithLifecycle()
-                    val engine = remember(state.profile, state.stats, state.progress) {
-                        PetGameEngine.evaluateDay(state.profile, state.stats, state.progress)
-                    }
-                    val legacyStore = remember { SurvivorLegacyStore(this) }
-                    var running by remember { mutableStateOf(false) }
-                    var selectedMapName by rememberSaveable { mutableStateOf(RpgMapSelection.BALANCED.name) }
-                    var runId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-                    val selectedMap = RpgMapSelection.valueOf(selectedMapName)
-                    if (running) {
-                        SpiritSurvivorScreen(
-                            engineResult = engine,
-                            meta = state.rpgMeta,
-                            onSelectSpirit = repository::selectSpirit,
-                            onSaveRun = { time, kills, crystals, wave, resources, ratLord, moonfang, potions, defeatedEchoId ->
-                                legacyStore.deliverRunOnce(runId) {
-                                    repository.saveRpgRun(
-                                        bestTimeSeconds = time, kills = kills, crystals = crystals, highestWave = wave,
-                                        wood = resources.wood, slime = resources.slime, stone = resources.stone,
-                                        ironScrap = resources.ironScrap, runeDust = resources.runeDust,
-                                        spiritShard = resources.spiritShard, toxicSpores = resources.toxicSpores,
-                                        graveBone = resources.graveBone, wardenSeal = resources.wardenSeal,
-                                        swampHeart = resources.swampHeart, lichSigil = resources.lichSigil,
-                                        ratLordDefeated = ratLord, moonfangHunterDefeated = moonfang,
-                                        consumedPotionIds = potions,
-                                    )
-                                    // The old echo retires only after its loot is committed.
-                                    defeatedEchoId?.let(legacyStore::markDefeated)
-                                }
-                            },
-                            onRunActiveChange = { active -> if (!active) running = false },
-                            startInRun = true,
-                            selectedMap = selectedMap,
-                        )
-                    } else {
-                        BackHandler { finish() }
-                        val previousHero = legacyStore.load()
-                        MoonPortalLobby(
-                            dailyScore = engine.scores.dailyScore,
-                            highestWave = state.rpgMeta.highestWave,
-                            totalRuns = state.rpgMeta.totalRuns,
-                            previousHero = previousHero,
-                            selectedMap = selectedMap,
-                            onMapSelected = { selectedMapName = it.name },
-                            onStart = { runId = UUID.randomUUID().toString(); running = true },
-                            onBack = { finish() },
-                        )
+            val repository = remember { PhoneRepository.get(this) }
+            val state by repository.state.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalAppLanguage provides state.language) {
+                MaterialTheme(colorScheme = darkColorScheme(
+                    primary = Color(0xFFE7A05A), background = Color(0xFF101525),
+                    surface = Color(0xFF1C2035), onBackground = Color(0xFFE8E3D4),
+                    onSurface = Color(0xFFE8E3D4), onPrimary = Color(0xFF101525),
+                )) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        val engine = remember(state.profile, state.stats, state.progress) {
+                            PetGameEngine.evaluateDay(state.profile, state.stats, state.progress)
+                        }
+                        val legacyStore = remember { SurvivorLegacyStore(this) }
+                        var running by remember { mutableStateOf(false) }
+                        var selectedMapName by rememberSaveable { mutableStateOf(RpgMapSelection.BALANCED.name) }
+                        var runId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+                        val selectedMap = RpgMapSelection.valueOf(selectedMapName)
+                        if (running) {
+                            SpiritSurvivorScreen(
+                                engineResult = engine,
+                                meta = state.rpgMeta,
+                                onSelectSpirit = repository::selectSpirit,
+                                onSaveRun = { time, kills, crystals, wave, resources, ratLord, moonfang, potions, defeatedEchoId ->
+                                    legacyStore.deliverRunOnce(runId) {
+                                        repository.saveRpgRun(
+                                            bestTimeSeconds = time, kills = kills, crystals = crystals, highestWave = wave,
+                                            wood = resources.wood, slime = resources.slime, stone = resources.stone,
+                                            ironScrap = resources.ironScrap, runeDust = resources.runeDust,
+                                            spiritShard = resources.spiritShard, toxicSpores = resources.toxicSpores,
+                                            graveBone = resources.graveBone, wardenSeal = resources.wardenSeal,
+                                            swampHeart = resources.swampHeart, lichSigil = resources.lichSigil,
+                                            ratLordDefeated = ratLord, moonfangHunterDefeated = moonfang,
+                                            consumedPotionIds = potions,
+                                        )
+                                        // The old echo retires only after its loot is committed.
+                                        defeatedEchoId?.let(legacyStore::markDefeated)
+                                    }
+                                },
+                                onRunActiveChange = { active -> if (!active) running = false },
+                                startInRun = true,
+                                selectedMap = selectedMap,
+                            )
+                        } else {
+                            BackHandler { finish() }
+                            val previousHero = legacyStore.load()
+                            MoonPortalLobby(
+                                dailyScore = engine.scores.dailyScore,
+                                highestWave = state.rpgMeta.highestWave,
+                                totalRuns = state.rpgMeta.totalRuns,
+                                previousHero = previousHero,
+                                selectedMap = selectedMap,
+                                onMapSelected = { selectedMapName = it.name },
+                                onStart = { runId = UUID.randomUUID().toString(); running = true },
+                                onBack = { finish() },
+                            )
+                        }
                     }
                 }
             }
