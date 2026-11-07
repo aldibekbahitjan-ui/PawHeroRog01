@@ -1,0 +1,91 @@
+{
+  "style": "Approved dark fairytale / anthropomorphic chibi, study06",
+  "assets": [
+    {
+      "file": "moon_arena.png",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "d62abbf29511ce0658f5364d9e068df4bdf162191ccd0bcd9c93791cac6f12d1",
+      "alpha": false
+    },
+    {
+      "file": "moon_enemy_atlas.png",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "6152e3fd024f8e912cc59d41ed3718f7aa9eaec5c56bf141a6566d2fd0da5284",
+      "alpha": true
+    },
+    {
+      "file": "moon_hero_actions.png",
+      "width": 1261,
+      "height": 1247,
+      "sha256": "10e33feab4586fbc7cc07821f4c04409720fbe1003ae7e8f698725947fd89d5c",
+      "alpha": true
+    },
+    {
+      "file": "moon_hero_atlas.png",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "8fb3c3fe51e150692a7704e96bd23b85d6c7e48b5ebe910e0ec41502456e7969",
+      "alpha": true
+    },
+    {
+      "file": "moon_hero_portrait.png",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "084153a8e48bf7c06851d10dac88c5832acee68b3d194c6cd2fd8cc7b14fef32",
+      "alpha": true
+    },
+    {
+      "file": "moon_launcher.png",
+      "width": 1254,
+      "height": 1254,
+      "sha256": "f971b39d808b286e793b87b6f623bb82b4d32bf4ac83eb4eb0f3204a0be62ca8",
+      "alpha": false
+    },
+    {
+      "file": "moon_sanctuary.png",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "024843efdf69515d7dea7f0d7265253f8c3737b55a378fec01be4a461a0eb078",
+      "alpha": false
+    },
+    {
+      "file": "moon_village.png",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "17ec8cd46406b6f704d2112d97018a961c8e11f78a70932e75b7e0bbaab42b40",
+      "alpha": false
+    },
+    {
+      "file": "moon_world.png",
+      "width": 1024,
+      "height": 1536,
+      "sha256": "2d730869b6fd57eb8596b4f4a8eef6660858a9e479a25a8c4b3542e4603fdbf0",
+      "alpha": false
+    }
+  ],
+  "atlas_layout": {
+    "moon_hero_atlas": [
+      "front",
+      "right",
+      "back",
+      "left"
+    ],
+    "moon_hero_actions": [
+      "attack",
+      "cast",
+      "hit",
+      "defeat"
+    ],
+    "moon_enemy_atlas": [
+      "bandit",
+      "warden",
+      "hunter",
+      "bell_witch"
+    ]
+  },
+  "columns": 4,
+  "rows": 4,
+  "read_policy": "Integer division endpoints cover non-divisible dimensions; bitmaps cached per composition, no per-frame slicing."
+}

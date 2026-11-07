@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -77,6 +78,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import com.example.activitypet.engine.EngineResult
 import com.example.activitypet.engine.FallenHeroSnapshot
@@ -100,6 +103,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+
+private val MoonInk = Color(0xFFE8E3D4)
+private val MoonPanel = Color(0xFF171B30)
+private val MoonAmber = Color(0xFFE7A05A)
+private val MoonCoral = Color(0xFFE98883)
 
 private enum class FoxWalkDirection {
     DOWN,
@@ -1727,138 +1735,16 @@ private fun SpiritRunView(
     val skill1Title = if (isMageCaster) "Flame Rune" else "Rift"
     val skill2Title = if (isMageCaster) "Frost Rune" else "Fireball"
     val skill3Title = if (isMageCaster) "Cast Spell" else "Push"
-    val kitStatusText = if (isMageCaster) "Mage Caster kit active" else null
+    val kitStatusText = if (isMageCaster) "Руны пламени и инея готовы" else null
     val worldWidth = 2816f
     val worldHeight = 4224f
     val random = remember(seed) { Random(seed) }
     val context = LocalContext.current
     val isDeadLake = theme.type == BiomeType.DEAD_LAKE
-    val groundTexture = remember(theme.type) {
-        loadGroundTexture(context, if (isDeadLake) "maps/dead_lake.png" else "maps/grass.png")
-    }
-    val tmxGroundMap = remember(theme.type) {
-        if (isDeadLake) null else loadGroundMap(context)
-    }
-    val foxWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.fox_walk_down,
-        downLeft = R.drawable.fox_walk_down_left,
-        downRight = R.drawable.fox_walk_down_right,
-        left = R.drawable.fox_walk_left,
-        right = R.drawable.fox_walk_right,
-        up = R.drawable.fox_walk_up,
-        upLeft = R.drawable.fox_walk_up_left,
-        upRight = R.drawable.fox_walk_up_right,
-    )
-    val casterWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.caster_walk_down,
-        downLeft = R.drawable.caster_walk_down_left,
-        downRight = R.drawable.caster_walk_down_right,
-        left = R.drawable.caster_walk_left,
-        right = R.drawable.caster_walk_right,
-        up = R.drawable.caster_walk_up,
-        upLeft = R.drawable.caster_walk_up_left,
-        upRight = R.drawable.caster_walk_up_right,
-    )
-    val eliteWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.elite_walk_down,
-        downLeft = R.drawable.elite_walk_down_left,
-        downRight = R.drawable.elite_walk_down_right,
-        left = R.drawable.elite_walk_left,
-        right = R.drawable.elite_walk_right,
-        up = R.drawable.elite_walk_up,
-        upLeft = R.drawable.elite_walk_up_left,
-        upRight = R.drawable.elite_walk_up_right,
-    )
-    val bossWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.boss_walk_down,
-        downLeft = R.drawable.boss_walk_down_left,
-        downRight = R.drawable.boss_walk_down_right,
-        left = R.drawable.boss_walk_left,
-        right = R.drawable.boss_walk_right,
-        up = R.drawable.boss_walk_up,
-        upLeft = R.drawable.boss_walk_up_left,
-        upRight = R.drawable.boss_walk_up_right,
-    )
-    val graveWardenWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.grave_warden_walk_down,
-        downLeft = R.drawable.grave_warden_walk_down_left,
-        downRight = R.drawable.grave_warden_walk_down_right,
-        left = R.drawable.grave_warden_walk_left,
-        right = R.drawable.grave_warden_walk_right,
-        up = R.drawable.grave_warden_walk_up,
-        upLeft = R.drawable.grave_warden_walk_up_left,
-        upRight = R.drawable.grave_warden_walk_up_right,
-    )
-    val swampMatriarchWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.swamp_matriarch_walk_down,
-        downLeft = R.drawable.swamp_matriarch_walk_down_left,
-        downRight = R.drawable.swamp_matriarch_walk_down_right,
-        left = R.drawable.swamp_matriarch_walk_left,
-        right = R.drawable.swamp_matriarch_walk_right,
-        up = R.drawable.swamp_matriarch_walk_up,
-        upLeft = R.drawable.swamp_matriarch_walk_up_left,
-        upRight = R.drawable.swamp_matriarch_walk_up_right,
-    )
-    val ratLordWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.rat_lord_walk_down,
-        downLeft = R.drawable.rat_lord_walk_down_left,
-        downRight = R.drawable.rat_lord_walk_down_right,
-        left = R.drawable.rat_lord_walk_left,
-        right = R.drawable.rat_lord_walk_right,
-        up = R.drawable.rat_lord_walk_up,
-        upLeft = R.drawable.rat_lord_walk_up_left,
-        upRight = R.drawable.rat_lord_walk_up_right,
-    )
-    val runeLichWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.rune_lich_walk_down,
-        downLeft = R.drawable.rune_lich_walk_down_left,
-        downRight = R.drawable.rune_lich_walk_down_right,
-        left = R.drawable.rune_lich_walk_left,
-        right = R.drawable.rune_lich_walk_right,
-        up = R.drawable.rune_lich_walk_up,
-        upLeft = R.drawable.rune_lich_walk_up_left,
-        upRight = R.drawable.rune_lich_walk_up_right,
-    )
-    val banshiWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.banshi_walk_down,
-        downLeft = R.drawable.banshi_walk_down_left,
-        downRight = R.drawable.banshi_walk_down_right,
-        left = R.drawable.banshi_walk_left,
-        right = R.drawable.banshi_walk_right,
-        up = R.drawable.banshi_walk_up,
-        upLeft = R.drawable.banshi_walk_up_left,
-        upRight = R.drawable.banshi_walk_up_right,
-    )
-    val moonfangHunterWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.moonfang_hunter_walk_down,
-        downLeft = R.drawable.moonfang_hunter_walk_down_left,
-        downRight = R.drawable.moonfang_hunter_walk_down_right,
-        left = R.drawable.moonfang_hunter_walk_left,
-        right = R.drawable.moonfang_hunter_walk_right,
-        up = R.drawable.moonfang_hunter_walk_up,
-        upLeft = R.drawable.moonfang_hunter_walk_up_left,
-        upRight = R.drawable.moonfang_hunter_walk_up_right,
-    )
-    val scoutWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.scout_walk_down,
-        downLeft = R.drawable.scout_walk_down_left,
-        downRight = R.drawable.scout_walk_down_right,
-        left = R.drawable.scout_walk_left,
-        right = R.drawable.scout_walk_right,
-        up = R.drawable.scout_walk_up,
-        upLeft = R.drawable.scout_walk_up_left,
-        upRight = R.drawable.scout_walk_up_right,
-    )
-    val tankWalkSprites = rememberFoxWalkSprites(
-        down = R.drawable.tank_walk_down,
-        downLeft = R.drawable.tank_walk_down_left,
-        downRight = R.drawable.tank_walk_down_right,
-        left = R.drawable.tank_walk_left,
-        right = R.drawable.tank_walk_right,
-        up = R.drawable.tank_walk_up,
-        upLeft = R.drawable.tank_walk_up_left,
-        upRight = R.drawable.tank_walk_up_right,
-    )
+    // Decode the shared atlases once for the entire run, never per entity.
+    val moonHeroAtlas = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_hero_atlas) }
+    val moonEnemyAtlas = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_enemy_atlas) }
+    val moonHeroActions = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_hero_actions) }
     val decorSprites = remember(theme.type) {
         loadDecorSprites(context, if (theme.type == BiomeType.DEAD_LAKE) "decor/dead_lake" else "decor/items")
     }
@@ -1967,6 +1853,7 @@ private fun SpiritRunView(
     var testGodMode by remember(seed) { mutableStateOf(false) }
     var testChainInitialized by remember(seed) { mutableStateOf(false) }
     var playerCastGlow by remember { mutableFloatStateOf(0f) }
+    var playerHitVisualTimer by remember { mutableFloatStateOf(0f) }
     var attackCooldown by remember { mutableFloatStateOf(0f) }
     var bonusHp by remember { mutableFloatStateOf(0f) }
     var damageMul by remember { mutableFloatStateOf(1f) }
@@ -3727,6 +3614,8 @@ private fun SpiritRunView(
             }
 
             attackCooldown -= dt
+            playerCastGlow = max(0f, playerCastGlow - dt)
+            playerHitVisualTimer = max(0f, playerHitVisualTimer - dt)
             riftCooldown -= dt
             fireballCooldown -= dt
             pulseCooldown -= dt
@@ -4722,6 +4611,8 @@ private fun SpiritRunView(
                 val nextAlpha = item.second - dt
                 if (nextAlpha <= 0f) trailIterator.remove() else trailIterator.set(item.first to nextAlpha)
             }
+            // Presentation only: the damage calculation above remains authoritative.
+            if (hpBeforeCombatWhileRoot - hp > 0.01f && playerHitVisualTimer <= 0f) playerHitVisualTimer = 0.20f
             screenShake = max(0f, screenShake - dt * 1.8f)
 
             val particleIterator = particles.iterator()
@@ -4806,149 +4697,110 @@ private fun SpiritRunView(
                     }
                 }
         ) {
+            // A single illustrated world layer keeps the battlefield calm and the silhouettes legible.
+            drawRect(Color(0xFF5F7088))
             drawImage(
                 image = mapBackground,
-                dstOffset = IntOffset(0, 0),
-                dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-                alpha = 0.42f
+                dstOffset = IntOffset((-camera.x + size.width * 0.5f).roundToInt(), (-camera.y + size.height * 0.5f).roundToInt()),
+                dstSize = IntSize(worldWidth.roundToInt(), worldHeight.roundToInt()),
             )
-            drawRect(brush = Brush.verticalGradient(listOf(theme.skyTop.copy(alpha = 0.50f), theme.skyBottom.copy(alpha = 0.76f))), size = size)
-            drawWorldGround(theme, camera, worldWidth, worldHeight, groundTexture, tmxGroundMap)
+            drawRect(theme.haze.copy(alpha = 0.10f))
 
-            terrainZones.forEach { zone: TerrainZone ->
+            terrainZones.forEach { zone ->
                 val p = toScreen(zone.center)
-                val terrainSprite = terrainSprites[zone.kind]
-                val drawSize = zone.radius * 2.15f
-                if (p.x > -drawSize && p.x < size.width + drawSize && p.y > -drawSize && p.y < size.height + drawSize) {
-                    if (terrainSprite != null) {
-                        drawImage(
-                            image = terrainSprite.bitmap,
-                            dstOffset = IntOffset((p.x - drawSize * 0.5f).roundToInt(), (p.y - drawSize * 0.5f).roundToInt()),
-                            dstSize = IntSize(drawSize.roundToInt().coerceAtLeast(1), drawSize.roundToInt().coerceAtLeast(1)),
-                            alpha = if (zone.kind == TerrainKind.SWAMP) 0.76f else 0.86f
-                        )
-                    } else {
-                        val color = if (zone.kind == TerrainKind.SWAMP) Color(0xFF0F766E) else Color(0xFF365314)
-                        drawCircle(color.copy(alpha = 0.22f), radius = zone.radius, center = p)
+                if (p.x > -zone.radius && p.x < size.width + zone.radius && p.y > -zone.radius && p.y < size.height + zone.radius) {
+                    val color = if (zone.kind == TerrainKind.SWAMP) Color(0xFF75958D) else MoonCoral
+                    drawCircle(color.copy(alpha = 0.15f), zone.radius, p)
+                    drawCircle(color.copy(alpha = 0.48f), zone.radius, p, style = Stroke(2f))
+                    if (zone.kind == TerrainKind.THORNS) {
+                        repeat(8) { i ->
+                            val angle = i * PI.toFloat() / 4f
+                            val point = p + Offset(cos(angle), sin(angle)) * zone.radius * 0.72f
+                            drawLine(color.copy(alpha = 0.68f), point, point + Offset(-6f, -12f), 2f, StrokeCap.Round)
+                        }
                     }
                 }
             }
 
-            decor.forEachIndexed { index, node: DecorPlacement ->
+            decor.forEachIndexed { index, node ->
                 if (destroyedSoulDecorIndices.contains(index)) return@forEachIndexed
                 val sprite = decorSprites.getOrNull(node.spriteIndex) ?: return@forEachIndexed
                 val anchor = toScreen(node.anchor)
-                val topLeft = Offset(anchor.x - node.worldWidth * 0.5f, anchor.y - node.worldHeight)
-                if (topLeft.x < size.width + 160f && topLeft.x + node.worldWidth > -160f && topLeft.y < size.height + 160f && topLeft.y + node.worldHeight > -160f) {
-                    drawOval(
-                        color = Color.Black.copy(alpha = node.shadowAlpha),
-                        topLeft = Offset(anchor.x - node.worldWidth * 0.22f, anchor.y - node.worldHeight * 0.10f),
-                        size = Size(node.worldWidth * 0.44f, max(8f, node.worldHeight * 0.18f))
-                    )
-                    drawImage(
-                        image = sprite.bitmap,
-                        dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
-                        dstSize = IntSize(node.worldWidth.roundToInt().coerceAtLeast(1), node.worldHeight.roundToInt().coerceAtLeast(1)),
-                        alpha = node.alpha
-                    )
-                }
-            }
-
-            hazards.forEach { zone: HazardZone ->
-                val center = toScreen(zone.center)
-                val radius = zone.radius
-                if (center.x > -radius && center.x < size.width + radius && center.y > -radius && center.y < size.height + radius) {
-                    drawCircle(Color(0xFFF43F5E).copy(alpha = 0.06f), radius = radius + sin(elapsed * 2f) * 4f, center = center)
-                    drawCircle(Color(0xFFF43F5E).copy(alpha = 0.24f), radius = radius, center = center, style = Stroke(width = 3f))
-                }
-            }
-
-            shrines.forEach { shrine: ShrineZone ->
-                val center = toScreen(shrine.center)
-                val radius = shrine.radius
-                if (center.x > -radius * 2.8f && center.x < size.width + radius * 2.8f && center.y > -radius * 2.8f && center.y < size.height + radius * 2.8f) {
-                    drawCircle(theme.accent.copy(alpha = 0.07f), radius = radius + sin(elapsed * 2.4f) * 6f, center = center)
-                    drawCircle(theme.accent.copy(alpha = 0.18f), radius = radius, center = center, style = Stroke(width = 3f))
-                    val sanctuary = sanctuarySprites.getOrNull(shrine.spriteIndex % sanctuarySprites.size.coerceAtLeast(1))
-                    if (sanctuary != null) {
-                        val visualHeight = radius * 2.55f
-                        val visualWidth = visualHeight * (sanctuary.pixelWidth.toFloat() / sanctuary.pixelHeight.toFloat())
-                        val topLeft = Offset(
-                            x = center.x - visualWidth * 0.5f,
-                            y = center.y - visualHeight * 0.64f
-                        )
-                        drawOval(
-                            color = Color.Black.copy(alpha = 0.18f),
-                            topLeft = Offset(center.x - visualWidth * 0.30f, center.y + visualHeight * 0.24f),
-                            size = Size(visualWidth * 0.60f, max(10f, visualHeight * 0.13f))
-                        )
-                        drawImage(
-                            image = sanctuary.bitmap,
-                            dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
-                            dstSize = IntSize(visualWidth.roundToInt().coerceAtLeast(1), visualHeight.roundToInt().coerceAtLeast(1)),
-                            alpha = 0.98f
-                        )
+                if (anchor.x > -120f && anchor.x < size.width + 120f && anchor.y > -120f && anchor.y < size.height + 120f) {
+                    if (sprite.assetName.contains("soul", ignoreCase = true)) {
+                        drawCircle(MoonInk.copy(alpha = 0.09f), 17f, anchor)
+                        drawDiamond(anchor + Offset(0f, -10f), 8f, MoonInk.copy(alpha = 0.85f))
+                    } else {
+                        // Low, dark storybook foliage replaces the mixed pixel-art props.
+                        val h = (node.worldHeight * 0.36f).coerceIn(20f, 72f)
+                        val w = (node.worldWidth * 0.35f).coerceIn(14f, 48f)
+                        val foliage = Path().apply {
+                            moveTo(anchor.x - w, anchor.y)
+                            quadraticBezierTo(anchor.x - w * 0.8f, anchor.y - h, anchor.x - w * 0.12f, anchor.y - h * 0.74f)
+                            quadraticBezierTo(anchor.x + w * 0.40f, anchor.y - h * 1.2f, anchor.x + w, anchor.y)
+                            close()
+                        }
+                        drawPath(foliage, Color(0xFF273445).copy(alpha = node.alpha * 0.80f))
+                        drawLine(Color(0xFF75958D).copy(alpha = 0.34f), anchor, anchor + Offset(-w * 0.1f, -h * 0.68f), 2f)
                     }
                 }
             }
 
-            obstacles.forEach { obstacle: ObstacleRect ->
+            hazards.forEach { zone ->
+                val p = toScreen(zone.center)
+                if (p.x > -zone.radius && p.x < size.width + zone.radius && p.y > -zone.radius && p.y < size.height + zone.radius) {
+                    drawCircle(MoonCoral.copy(alpha = 0.09f), zone.radius, p)
+                    drawCircle(MoonCoral.copy(alpha = 0.75f), zone.radius, p, style = Stroke(2.5f))
+                    drawLine(MoonCoral.copy(alpha = 0.75f), p + Offset(-7f, -7f), p + Offset(7f, 7f), 2.5f)
+                    drawLine(MoonCoral.copy(alpha = 0.75f), p + Offset(7f, -7f), p + Offset(-7f, 7f), 2.5f)
+                }
+            }
+
+            shrines.forEach { shrine ->
+                val p = toScreen(shrine.center)
+                if (p.x > -shrine.radius && p.x < size.width + shrine.radius && p.y > -shrine.radius && p.y < size.height + shrine.radius) {
+                    drawCircle(MoonAmber.copy(alpha = 0.06f), shrine.radius, p)
+                    drawCircle(MoonAmber.copy(alpha = 0.48f), shrine.radius, p, style = Stroke(2f))
+                    drawOval(Color(0xFF172238).copy(alpha = 0.5f), p + Offset(-35f, 12f), Size(70f, 18f))
+                    drawArc(MoonInk, 42f, 275f, false, p + Offset(-30f, -64f), Size(60f, 74f), style = Stroke(7f, cap = StrokeCap.Round))
+                    drawDiamond(p + Offset(0f, -27f + sin(elapsed * 2f) * 3f), 10f, MoonAmber)
+                }
+            }
+
+            obstacles.forEach { obstacle ->
                 val topLeft = toScreen(Vec2(obstacle.x, obstacle.y))
                 val rect = Rect(topLeft, Size(obstacle.width, obstacle.height))
-                if (rect.right > -180f && rect.left < size.width + 180f && rect.bottom > -220f && rect.top < size.height + 180f) {
-                    drawOval(
-                        color = Color.Black.copy(alpha = 0.24f),
-                        topLeft = Offset(rect.left - obstacle.width * 0.08f, rect.bottom - obstacle.height * 0.12f),
-                        size = Size(obstacle.width * 1.16f, obstacle.height * 0.24f)
-                    )
-                    val sprite = obstacleSprites[obstacle.kind]
-                    if (sprite != null) {
-                        val visualHeight = obstacle.height * obstacleVisualHeightMultiplier(obstacle.kind)
-                        val visualWidth = visualHeight * (sprite.pixelWidth.toFloat() / sprite.pixelHeight.toFloat())
-                        val visualTopLeft = Offset(
-                            x = rect.center.x - visualWidth * 0.5f,
-                            y = rect.bottom - visualHeight
-                        )
-                        drawImage(
-                            image = sprite.bitmap,
-                            dstOffset = IntOffset(visualTopLeft.x.roundToInt(), visualTopLeft.y.roundToInt()),
-                            dstSize = IntSize(visualWidth.roundToInt().coerceAtLeast(1), visualHeight.roundToInt().coerceAtLeast(1)),
-                            alpha = 0.98f
-                        )
-                    } else {
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(listOf(theme.groundB, theme.groundA)),
-                            topLeft = topLeft,
-                            size = Size(obstacle.width, obstacle.height),
-                            cornerRadius = CornerRadius(24f, 24f)
-                        )
-                    }
+                if (rect.right > -80f && rect.left < size.width + 80f && rect.bottom > -80f && rect.top < size.height + 80f) {
+                    // The visible stone follows the existing collision footprint.
+                    drawRoundRect(Color(0xFF263047).copy(alpha = 0.94f), topLeft, rect.size, CornerRadius(28f, 28f))
+                    drawRoundRect(Color(0xFF8B93AA).copy(alpha = 0.40f), topLeft + Offset(5f, 4f), Size((obstacle.width - 10f).coerceAtLeast(1f), (obstacle.height - 8f).coerceAtLeast(1f)), CornerRadius(24f, 24f), style = Stroke(2f))
+                    drawLine(Color(0xFF9CA5B7).copy(alpha = 0.25f), rect.center - Offset(obstacle.width * 0.20f, 8f), rect.center + Offset(obstacle.width * 0.16f, 7f), 2f)
                 }
             }
 
             if (riftCooldown <= 0.05f) {
-                drawCircle(kit.primaryColor.copy(alpha = 0.10f + 0.04f * sin(elapsed * 6f)), radius = 54f + 8f * sin(elapsed * 7f), center = toScreen(player))
+                drawCircle(MoonAmber.copy(alpha = 0.30f), radius = 29f, center = toScreen(player) + Offset(0f, 18f), style = Stroke(2f))
             }
 
             playerTrail.forEach { (trailPos, alphaValue) ->
-                drawCircle(kit.secondaryColor.copy(alpha = 0.18f * alphaValue), radius = 20f + 10f * alphaValue, center = toScreen(trailPos))
+                drawCircle(MoonAmber.copy(alpha = 0.06f * alphaValue), radius = 20f + 10f * alphaValue, center = toScreen(trailPos))
             }
 
             pickups.forEach { pickup: Pickup ->
                 val p = toScreen(pickup.position)
                 if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
-                    drawDiamond(p, 10f + sin(elapsed * 5f) * 2f, theme.accent)
+                    drawDiamond(p, 8f + sin(elapsed * 3f), MoonAmber)
                 }
             }
 
             bossTelegraphs.forEach { telegraph: BossAoeTelegraph ->
                 val p = toScreen(telegraph.center)
                 val progress = (1f - telegraph.delay / telegraph.maxDelay).coerceIn(0f, 1f)
-                val alpha = 0.16f + 0.22f * progress
+                val alpha = 0.08f + 0.10f * progress
                 val radius = telegraph.radius
                 if (p.x > -radius && p.x < size.width + radius && p.y > -radius && p.y < size.height + radius) {
-                    drawCircle(telegraph.color.copy(alpha = alpha), radius = radius, center = p)
-                    drawCircle(telegraph.color.copy(alpha = 0.82f), radius = radius, center = p, style = Stroke(width = 3f + 4f * progress))
+                    drawCircle(MoonCoral.copy(alpha = alpha), radius = radius, center = p)
+                    drawCircle(MoonCoral.copy(alpha = 0.82f), radius = radius, center = p, style = Stroke(width = 3f + 4f * progress))
                     drawCircle(Color.White.copy(alpha = 0.45f * progress), radius = radius * progress, center = p, style = Stroke(width = 2f))
                 }
             }
@@ -4961,16 +4813,16 @@ private fun SpiritRunView(
                 val sweep = halfAngle * 2f * 180f / PI.toFloat()
                 val topLeft = Offset(center.x - arc.radius, center.y - arc.radius)
                 drawArc(
-                    color = arc.color.copy(alpha = 0.26f),
+                    color = MoonCoral.copy(alpha = 0.26f),
                     startAngle = directionAngle - sweep * 0.5f,
                     sweepAngle = sweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = Size(arc.radius * 2f, arc.radius * 2f),
-                    style = Stroke(width = arc.thickness + 12f, cap = StrokeCap.Round),
+                    style = Stroke(width = arc.thickness + 4f, cap = StrokeCap.Round),
                 )
                 drawArc(
-                    color = arc.color.copy(alpha = 0.92f),
+                    color = MoonCoral.copy(alpha = 0.92f),
                     startAngle = directionAngle - sweep * 0.5f,
                     sweepAngle = sweep,
                     useCenter = false,
@@ -4982,9 +4834,9 @@ private fun SpiritRunView(
 
             bossHomingChains.forEach { chain: BossHomingChain ->
                 val p = toScreen(chain.position)
-                drawCircle(Color(0xFFD6C6A6).copy(alpha = 0.24f), radius = 25f, center = p)
-                drawCircle(Color(0xFFE7D7B8), radius = 13f, center = p, style = Stroke(width = 6f))
-                drawLine(Color(0xFFE7D7B8).copy(alpha = 0.78f), p - Offset(24f, 0f), p + Offset(24f, 0f), strokeWidth = 5f)
+                drawCircle(MoonCoral.copy(alpha = 0.24f), radius = 25f, center = p)
+                drawCircle(MoonCoral, radius = 13f, center = p, style = Stroke(width = 6f))
+                drawLine(MoonCoral.copy(alpha = 0.78f), p - Offset(24f, 0f), p + Offset(24f, 0f), strokeWidth = 5f)
             }
 
             bossGroundWaves.forEach { groundWave: BossGroundWave ->
@@ -4999,7 +4851,7 @@ private fun SpiritRunView(
                     cap = StrokeCap.Round,
                 )
                 drawLine(
-                    color = Color(0xFFD6C6A6).copy(alpha = 0.92f),
+                    color = MoonCoral.copy(alpha = 0.92f),
                     start = center - sideOffset,
                     end = center + sideOffset,
                     strokeWidth = 8f,
@@ -5013,7 +4865,7 @@ private fun SpiritRunView(
                 val tracking = line.trackingTime > 0f
                 val alpha = if (tracking) 0.38f else 0.92f
                 drawLine(
-                    color = line.color.copy(alpha = alpha),
+                    color = MoonCoral.copy(alpha = alpha),
                     start = start,
                     end = end,
                     strokeWidth = line.halfWidth * 2f,
@@ -5026,12 +4878,10 @@ private fun SpiritRunView(
                 )
             }
 
-            playerCastEffects.forEach { effect: PlayerCastEffect ->
-                when (effect.type) {
-                    PlayerCastEffectType.RIFT -> drawRiftCastEffect(effect, ::toScreen)
-                    PlayerCastEffectType.FIREBALL -> drawFireballCastEffect(effect, elapsed, ::toScreen)
-                    PlayerCastEffectType.PUSH -> drawPushCastEffect(effect, elapsed, ::toScreen)
-                }
+            playerCastEffects.forEach { effect ->
+                val p = toScreen(effect.center)
+                val fade = (effect.life / effect.maxLife).coerceIn(0f, 1f)
+                drawCircle(MoonAmber.copy(alpha = fade * 0.46f), 24f + (1f - fade) * 36f, p, style = Stroke(2.5f))
             }
 
             areaEffects.forEach { effect: SkillAreaEffect ->
@@ -5039,8 +4889,8 @@ private fun SpiritRunView(
                 val alpha = if (effect.persistentUntilBossDeath) 0.88f else (effect.life / effect.maxLife).coerceIn(0f, 1f)
                 val radius = if (effect.persistentUntilBossDeath) effect.maxRadius else effect.maxRadius * (1f - 0.45f * alpha)
                 if (p.x > -radius && p.x < size.width + radius && p.y > -radius && p.y < size.height + radius) {
-                    drawCircle(effect.color.copy(alpha = 0.12f * alpha), radius = radius, center = p)
-                    drawCircle(effect.color.copy(alpha = 0.62f * alpha), radius = radius, center = p, style = Stroke(width = 4f))
+                    drawCircle(MoonAmber.copy(alpha = 0.12f * alpha), radius = radius, center = p)
+                    drawCircle(MoonAmber.copy(alpha = 0.62f * alpha), radius = radius, center = p, style = Stroke(width = 4f))
                 }
             }
 
@@ -5048,7 +4898,7 @@ private fun SpiritRunView(
                 val p = toScreen(particle.position)
                 if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
                     val alpha = (particle.life / particle.maxLife).coerceIn(0f, 1f)
-                    drawCircle(particle.color.copy(alpha = alpha), radius = particle.size * alpha, center = p)
+                    drawCircle(MoonAmber.copy(alpha = alpha * 0.45f), radius = particle.size * alpha * 0.70f, center = p)
                 }
             }
 
@@ -5056,35 +4906,26 @@ private fun SpiritRunView(
                 if (shot.activationDelay > 0f) return@forEach
                 val p = toScreen(shot.position)
                 if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
-                    drawCircle(shot.color.copy(alpha = 0.18f), radius = shot.radius + 9f, center = p)
-                    drawCircle(shot.color, radius = shot.radius, center = p)
+                    drawCircle(MoonCoral.copy(alpha = 0.18f), radius = shot.radius + 9f, center = p)
+                    drawCircle(MoonCoral, radius = shot.radius, center = p)
                 }
             }
 
             projectiles.forEach { projectile: Projectile ->
                 val p = toScreen(projectile.position)
                 if (p.x > -40f && p.x < size.width + 40f && p.y > -40f && p.y < size.height + 40f) {
-                    drawCircle(projectile.color.copy(alpha = 0.20f), radius = projectile.radius + 6f, center = p)
-                    drawCircle(projectile.color, radius = projectile.radius, center = p)
+                    drawCircle(MoonAmber.copy(alpha = 0.20f), radius = projectile.radius + 6f, center = p)
+                    drawCircle(MoonAmber, radius = projectile.radius, center = p)
                 }
             }
 
             enemies.forEach { enemy: Enemy ->
                 val p = toScreen(enemy.position)
                 if (p.x > -80f && p.x < size.width + 80f && p.y > -80f && p.y < size.height + 80f) {
-                    if (enemy.banshiSoulWailCastTimer > 0f) {
-                        val castProgress = (1f - enemy.banshiSoulWailCastTimer).coerceIn(0f, 1f)
-                        drawCircle(Color(0xFF67E8F9).copy(alpha = 0.24f), 64f + castProgress * 18f, p)
-                        drawCircle(Color(0xFFA5F3FC), 58f, p, style = Stroke(width = 4f + castProgress * 4f))
+                    if (enemy.banshiSoulWailCastTimer > 0f || enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f) {
+                        drawCircle(MoonCoral.copy(alpha = 0.70f), enemy.radius + 12f, p, style = Stroke(2.5f))
                     }
-                    if (enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f) {
-                        drawCircle(Color(0xFFBAE6FD).copy(alpha = 0.22f), 72f + sin(elapsed * 10f) * 7f, p)
-                        drawCircle(Color(0xFF67E8F9).copy(alpha = 0.88f), 64f, p, style = Stroke(width = 5f))
-                    }
-                    if (enemy.graveCasterEnhanced) {
-                        drawCircle(Color(0xFFD6C6A6).copy(alpha = 0.82f), enemy.radius + 7f, p, style = Stroke(width = 4f))
-                    }
-                    drawEnemy(enemy, p, elapsed, casterWalkSprites, eliteWalkSprites, bossWalkSprites, graveWardenWalkSprites, swampMatriarchWalkSprites, ratLordWalkSprites, runeLichWalkSprites, banshiWalkSprites, moonfangHunterWalkSprites, scoutWalkSprites, tankWalkSprites, foxWalkSprites)
+                    drawEnemy(enemy, p, elapsed, moonEnemyAtlas, moonHeroAtlas)
                 }
             }
 
@@ -5098,34 +4939,55 @@ private fun SpiritRunView(
             val playerOffset = toScreen(player)
             if (huntersMarkTimer > 0f) {
                 val pulse = 36f + sin(elapsed * 9f) * 5f
-                drawCircle(Color(0xFFFF334D).copy(alpha = 0.18f), radius = pulse + 8f, center = playerOffset)
-                drawCircle(Color(0xFFFF334D).copy(alpha = 0.90f), radius = pulse, center = playerOffset, style = Stroke(width = 4f))
+                drawCircle(MoonCoral.copy(alpha = 0.18f), radius = pulse + 8f, center = playerOffset)
+                drawCircle(MoonCoral.copy(alpha = 0.90f), radius = pulse, center = playerOffset, style = Stroke(width = 2.5f))
             }
             if (playerRootTimer > 0f) {
-                drawCircle(Color(0xFF65A30D).copy(alpha = 0.26f), radius = 38f, center = playerOffset)
-                drawCircle(Color(0xFF84CC16).copy(alpha = 0.88f), radius = 34f, center = playerOffset, style = Stroke(width = 5f))
+                drawCircle(MoonCoral.copy(alpha = 0.26f), radius = 38f, center = playerOffset)
+                drawCircle(MoonCoral.copy(alpha = 0.88f), radius = 34f, center = playerOffset, style = Stroke(width = 2.5f))
             }
             if (persistentPoisonActive || timedPoisonTimer > 0f) {
-                drawCircle(Color(0xFF22C55E).copy(alpha = 0.32f), radius = 25f + sin(elapsed * 7f) * 3f, center = playerOffset, style = Stroke(width = 3f))
+                drawCircle(MoonCoral.copy(alpha = 0.32f), radius = 25f + sin(elapsed * 7f) * 3f, center = playerOffset, style = Stroke(width = 3f))
             }
-            drawSpiritCompanion(spirit, kit, playerOffset + Offset(42f, -36f), elapsed, playerOffset)
-            if (spirit == SpiritType.FOX) {
-                val isMoving = dragVector.length() > 0.08f && playerStunTimer <= 0f && playerRootTimer <= 0f
-                val idleFrames = intArrayOf(0, 1, 2, 1)
-                val idleIndex = ((elapsed * 3.2f).toInt() % idleFrames.size).coerceIn(0, idleFrames.lastIndex)
-                drawFoxWalkSprite(
+            val companion = playerOffset + Offset(34f, -43f + sin(elapsed * 2f) * 4f)
+            drawCircle(MoonInk.copy(alpha = 0.10f), 12f, companion)
+            drawDiamond(companion, 5f, MoonInk.copy(alpha = 0.88f))
+            val isMoving = dragVector.length() > 0.08f && playerStunTimer <= 0f && playerRootTimer <= 0f
+            val heroHeight = 48.dp.toPx().coerceIn(108f, 160f)
+            val castEffect = playerCastEffects.lastOrNull { it.life > 0f }
+            val attackInterval = (stats.attackInterval / attackSpeedMul).coerceAtLeast(0.12f)
+            val attackDuration = min(0.22f, attackInterval * 0.7f)
+            val attackAge = attackInterval - attackCooldown
+            val action = when {
+                hp <= 0f || runFinished -> 3
+                playerHitVisualTimer > 0f -> 2
+                playerCastGlow > 0f || castEffect != null -> 1
+                attackCooldown > 0f && attackAge in 0f..attackDuration -> 0
+                else -> -1
+            }
+            if (action >= 0) {
+                val actionProgress = when (action) {
+                    0 -> attackAge / attackDuration.coerceAtLeast(0.01f)
+                    1 -> castEffect?.let { 1f - it.life / it.maxLife.coerceAtLeast(0.01f) }
+                        ?: (1f - playerCastGlow / 0.18f)
+                    2 -> 1f - playerHitVisualTimer / 0.20f
+                    else -> 1f
+                }
+                drawMoonHeroAction(
+                    atlas = moonHeroActions,
                     center = playerOffset,
-                    sprites = foxWalkSprites,
-                    direction = foxDirectionFrom(lastMoveDir),
-                    frame = if (isMoving) ((elapsed * 10f).toInt() % 8) else idleFrames[idleIndex],
-                    moving = isMoving,
-                    elapsed = elapsed,
-                    accent = kit.primaryColor,
-                    castGlow = playerCastGlow,
-                    widthScale = 0.76f
+                    height = heroHeight,
+                    action = action,
+                    frame = (actionProgress.coerceIn(0f, 1f) * 4f).toInt().coerceIn(0, 3),
                 )
             } else {
-                drawPlayer(playerOffset, kit, spirit, elapsed, dragVector.length())
+                drawMoonHero(
+                    atlas = moonHeroAtlas,
+                    center = playerOffset,
+                    height = heroHeight,
+                    direction = moonDirection(foxDirectionFrom(lastMoveDir)),
+                    frame = if (isMoving) (elapsed * 7f).toInt() % 4 else 0,
+                )
             }
         }
 
@@ -5154,15 +5016,15 @@ private fun SpiritRunView(
             statusText = when {
                 rpgToastTimer > 0f -> rpgToast
                 bossBannerTimer > 0f -> bossBanner
-                playerStunTimer > 0f -> "STUN"
-                playerRootTimer > 0f -> "ROOTED"
-                playerHeavySlowTimer > 0f -> "HEAVY SLOW"
-                persistentPoisonActive -> "POISONED • cleanse at Holy Fountain"
-                timedPoisonTimer > 0f -> "POISONED"
-                playerBleedTimer > 0f -> "BLEEDING"
-                huntersMarkTimer > 0f -> "HUNTER'S MARK"
-                playerSlowTimer > 0f -> "SLOW"
-                hunterScoutBuffActive -> "Hunter Scout: +25% loot"
+                playerStunTimer > 0f -> "Оглушение"
+                playerRootTimer > 0f -> "Корни удерживают тебя"
+                playerHeavySlowTimer > 0f -> "Сильное замедление"
+                persistentPoisonActive -> "Яд · найди янтарное святилище"
+                timedPoisonTimer > 0f -> "Отравление"
+                playerBleedTimer > 0f -> "Кровотечение"
+                huntersMarkTimer > 0f -> "Метка охотника"
+                playerSlowTimer > 0f -> "Замедление"
+                hunterScoutBuffActive -> "Следопыт · +25% к находкам"
                 activeRunPotions.isNotEmpty() -> activePotionHudText(activeRunPotions, emergencyFlaskAvailable)
                 activeEnchantHudText(activeSkillEnchantments) != null -> activeEnchantHudText(activeSkillEnchantments)
                 druidPactHudText(riftPactId) != null -> druidPactHudText(riftPactId)
@@ -5221,25 +5083,6 @@ private fun SpiritRunView(
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp)
             )
-        }
-
-        if (fireballAimMode && !isMageCaster) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 70.dp),
-                shape = RoundedCornerShape(999.dp),
-                color = Color(0xFF7F1D1D).copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
-            ) {
-                Text(
-                    text = "Fireball aim: tap anywhere outside the controls",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
         }
 
         if (levelUpChoices.isNotEmpty()) {
@@ -5432,7 +5275,7 @@ private fun RunFinishedOverlay(
                 .padding(18.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(30.dp),
-            color = Color(0xFFF5E8C8).copy(alpha = 0.98f),
+            color = MoonPanel.copy(alpha = 0.98f),
             border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
             tonalElevation = 0.dp,
             shadowElevation = 18.dp
@@ -5448,9 +5291,9 @@ private fun RunFinishedOverlay(
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.24f))
                 ) {
                     Text(
-                        "RIFT COMPLETE",
+                        "ПАМЯТЬ ПУТЕШЕСТВИЯ",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        color = Color(0xFF111827),
+                        color = MoonInk,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp
@@ -5458,15 +5301,15 @@ private fun RunFinishedOverlay(
                 }
 
                 Text(
-                    text = "Run Complete",
-                    color = Color(0xFF111827),
+                    text = "Свет остаётся с тобой",
+                    color = MoonInk,
                     fontSize = 25.sp,
                     fontWeight = FontWeight.Black,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "The spirit returns to the tribe with loot and battle memory.",
-                    color = Color(0xFF111827).copy(alpha = 0.66f),
+                    text = "Лис возвращается в святилище. Твоя история и собранные награды сохранены.",
+                    color = MoonInk.copy(alpha = 0.66f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
                     lineHeight = 17.sp
@@ -5476,31 +5319,31 @@ private fun RunFinishedOverlay(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    RunSummaryStat(label = "Time", value = "${summary.bestTimeSeconds}s", accent = accent, modifier = Modifier.weight(1f))
-                    RunSummaryStat(label = "Wave", value = "${summary.wave}", accent = accent, modifier = Modifier.weight(1f))
-                    RunSummaryStat(label = "Kills", value = "${summary.kills}", accent = accent, modifier = Modifier.weight(1f))
+                    RunSummaryStat(label = "Время", value = "${summary.bestTimeSeconds}s", accent = accent, modifier = Modifier.weight(1f))
+                    RunSummaryStat(label = "Волна", value = "${summary.wave}", accent = accent, modifier = Modifier.weight(1f))
+                    RunSummaryStat(label = "Победы", value = "${summary.kills}", accent = accent, modifier = Modifier.weight(1f))
                 }
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    color = Color.White.copy(alpha = 0.42f),
+                    color = MoonInk.copy(alpha = 0.05f),
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.18f))
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("Loot collected", color = Color(0xFF111827), fontSize = 13.sp, fontWeight = FontWeight.Black)
+                        Text("Находки путешествия", color = MoonInk, fontSize = 13.sp, fontWeight = FontWeight.Black)
                         Text(
-                            text = "Crystals +${summary.crystals}",
+                            text = "Кристаллы +${summary.crystals}",
                             color = accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Black
                         )
                         Text(
-                            text = summary.resources.summary().ifBlank { "No materials collected" },
-                            color = Color(0xFF111827).copy(alpha = 0.72f),
+                            text = summary.resources.summary().ifBlank { "Материалы не найдены" },
+                            color = MoonInk.copy(alpha = 0.72f),
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             fontWeight = FontWeight.Bold
@@ -5522,7 +5365,7 @@ private fun RunFinishedOverlay(
                     shadowElevation = 12.dp
                 ) {
                     Text(
-                        text = "Exit to Tribe Lobby",
+                        text = "Вернуться к порталу",
                         modifier = Modifier.padding(vertical = 14.dp),
                         color = Color(0xFF071018),
                         fontSize = 15.sp,
@@ -5545,7 +5388,7 @@ private fun RunSummaryStat(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.46f),
+        color = MoonInk.copy(alpha = 0.05f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.16f))
     ) {
         Column(
@@ -5553,8 +5396,8 @@ private fun RunSummaryStat(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(label.uppercase(), color = Color(0xFF111827).copy(alpha = 0.50f), fontSize = 8.sp, fontWeight = FontWeight.Black)
-            Text(value, color = Color(0xFF111827), fontSize = 16.sp, fontWeight = FontWeight.Black)
+            Text(label.uppercase(), color = MoonInk.copy(alpha = 0.50f), fontSize = 8.sp, fontWeight = FontWeight.Black)
+            Text(value, color = MoonInk, fontSize = 16.sp, fontWeight = FontWeight.Black)
         }
     }
 }
@@ -5644,95 +5487,91 @@ private fun InGameHudOverlay(
     joystickVector: Vec2,
     onJoystickChange: (Vec2) -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Column(
-            modifier = Modifier.align(Alignment.TopStart),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CompactHudAction(text = if (paused) "Resume" else "Pause", onClick = onPause)
-                CompactHudAction(text = "Lobby", onClick = onExit)
-            }
-            RunStatsPanel(
-                expanded = paused,
-                spiritName = spiritName,
-                petBondName = petBondName,
-                petBondScore = petBondScore,
-                wave = wave,
-                timeSeconds = timeSeconds,
-                kills = kills,
-                crystals = crystals,
-                materialSummary = materialSummary,
-                accent = theme.accent,
-                statusText = statusText
-            )
-        }
-
-        Column(
-            modifier = Modifier.align(Alignment.TopEnd),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            RightEdgeBars(
-                hp = hp,
-                maxHp = maxHp,
-                xp = xp,
-                level = level,
-                expColor = Color(0xFF6C63FF)
-            )
-            MiniMap(
-                modifier = Modifier,
-                player = player,
-                worldWidth = worldWidth,
-                worldHeight = worldHeight,
-                hazards = hazards,
-                shrines = shrines,
-                enemies = enemies,
-                theme = theme,
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 6.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.End
-        ) {
-            if (fireballAimMode && !isMageCaster) {
-                Surface(shape = RoundedCornerShape(999.dp), color = Color(0xFF7F1D1D).copy(alpha = 0.90f)) {
-                    Text("Aim mode", modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+    Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Surface(
+                color = MoonPanel.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, MoonInk.copy(alpha = 0.13f)),
+            ) {
+                Row(Modifier.padding(start = 14.dp, end = 5.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("ЛИС · УР. $level", color = MoonInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("${hp.coerceAtLeast(0f).toInt()} / ${maxHp.toInt()}", color = MoonInk.copy(alpha = 0.72f), fontSize = 11.sp)
+                        }
+                        Box(Modifier.fillMaxWidth().height(7.dp).background(MoonInk.copy(alpha = 0.10f), CircleShape)) {
+                            Box(Modifier.fillMaxWidth((hp / maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)).height(7.dp).background(MoonCoral, CircleShape))
+                        }
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(MoonInk.copy(alpha = 0.08f), CircleShape)) {
+                            Box(Modifier.fillMaxWidth(xp.coerceIn(0f, 1f)).height(3.dp).background(MoonAmber, CircleShape))
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("ВОЛНА $wave", color = MoonAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text("${timeSeconds / 60}:${(timeSeconds % 60).toString().padStart(2, '0')}", color = MoonInk.copy(alpha = 0.65f), fontSize = 12.sp)
+                    }
+                    Surface(
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = if (paused) "Продолжить забег" else "Пауза" }.clickable(onClick = onPause),
+                        color = MoonInk.copy(alpha = 0.06f), shape = CircleShape,
+                    ) {
+                        Canvas(Modifier.fillMaxSize().padding(16.dp)) {
+                            if (paused) {
+                                val triangle = Path().apply { moveTo(size.width * 0.18f, 0f); lineTo(size.width, size.height * 0.5f); lineTo(size.width * 0.18f, size.height); close() }
+                                drawPath(triangle, MoonInk)
+                            } else {
+                                drawLine(MoonInk, Offset(size.width * 0.25f, 0f), Offset(size.width * 0.25f, size.height), 3.dp.toPx(), StrokeCap.Round)
+                                drawLine(MoonInk, Offset(size.width * 0.75f, 0f), Offset(size.width * 0.75f, size.height), 3.dp.toPx(), StrokeCap.Round)
+                            }
+                        }
+                    }
                 }
             }
-            SkillButtonSmall(1, skill1Title, theme.accent, riftReady, riftProgress, onRift)
-            SkillButtonSmall(2, if (fireballAimMode) "Aim" else skill2Title, Color(0xFFFF6B4A), fireballReady, fireballProgress, onFireball)
-            SkillButtonSmall(3, skill3Title, Color(0xFF34D399), pulseReady, pulseProgress, onPulse)
+            val boss = enemies.firstOrNull { it.kind == EnemyKind.BOSS }
+            if (boss != null) {
+                Surface(color = MoonPanel.copy(alpha = 0.90f), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, MoonCoral.copy(alpha = 0.28f))) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(if (boss.legacyHero != null) "ТВОЁ ЭХО · ПРЕВЗОЙДИ СЕБЯ" else "СТРАЖ ПОРТАЛА", color = if (boss.legacyHero != null) Color(0xFFCEB0DB) else MoonCoral, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Box(Modifier.fillMaxWidth().height(4.dp).background(MoonInk.copy(alpha = 0.08f), CircleShape)) {
+                            Box(Modifier.fillMaxWidth((boss.hp / boss.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)).height(4.dp).background(MoonCoral, CircleShape))
+                        }
+                    }
+                }
+            }
+            if (fireballAimMode && !isMageCaster) {
+                Text("Укажи цель на арене", color = MoonAmber, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(MoonPanel.copy(alpha = 0.90f), CircleShape).padding(8.dp))
+            } else if (!statusText.isNullOrBlank()) {
+                Text(statusText, color = MoonInk.copy(alpha = 0.90f), fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.fillMaxWidth().background(MoonPanel.copy(alpha = 0.82f), RoundedCornerShape(12.dp)).padding(7.dp))
+            }
         }
-
-        VirtualJoystick(
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 18.dp),
-            vector = joystickVector,
-            onVectorChange = onJoystickChange
-        )
-
+        Row(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom,
+        ) {
+            SkillButtonSmall(1, skill1Title, MoonAmber, riftReady, riftProgress, onRift)
+            SkillButtonSmall(2, if (fireballAimMode) "Цель" else skill2Title, MoonAmber, fireballReady, fireballProgress, onFireball)
+            SkillButtonSmall(3, skill3Title, Color(0xFFB8C9BD), pulseReady, pulseProgress, onPulse)
+        }
+        VirtualJoystick(Modifier.align(Alignment.BottomStart).padding(bottom = 16.dp), joystickVector, onJoystickChange)
         if (paused) {
             Surface(
-                modifier = Modifier.align(Alignment.Center),
-                color = Color(0xFFF5E8C8).copy(alpha = 0.96f),
-                shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.28f))
+                modifier = Modifier.align(Alignment.Center).widthIn(max = 330.dp),
+                color = MoonPanel.copy(alpha = 0.98f), shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, MoonInk.copy(alpha = 0.16f)),
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("Rift Paused", color = Color(0xFF111827), fontSize = 20.sp, fontWeight = FontWeight.Black)
-                    Text("Adjust grip, review the wave, then continue.", color = Color(0xFF111827).copy(alpha = 0.66f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Text("ЛУННАЯ ПЕРЕДЫШКА", color = MoonAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Приключение подождёт", color = MoonInk, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text("Волна $wave  ·  Победы $kills  ·  Кристаллы $crystals", color = MoonInk.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    Text("Связь с духом: $petBondScore / 100", color = MoonInk.copy(alpha = 0.60f), fontSize = 12.sp)
+                    MiniMap(Modifier, player, worldWidth, worldHeight, hazards, shrines, enemies, theme)
+                    Surface(Modifier.fillMaxWidth().clickable(onClick = onPause), color = MoonAmber, shape = RoundedCornerShape(15.dp)) {
+                        Text("Продолжить", color = MoonPanel, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(14.dp))
+                    }
+                    Surface(Modifier.fillMaxWidth().clickable(onClick = onExit), color = MoonInk.copy(alpha = 0.05f), shape = RoundedCornerShape(15.dp)) {
+                        Text("Вернуться к порталу", color = MoonInk.copy(alpha = 0.72f), textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.padding(14.dp))
+                    }
+                    Text("Награды сохраняются после завершения забега.", color = MoonInk.copy(alpha = 0.45f), fontSize = 10.sp, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -5943,70 +5782,72 @@ private fun StatTiny(label: String, value: String, color: Color) {
 
 @Composable
 private fun SkillButtonSmall(index: Int, title: String, accent: Color, active: Boolean, progress: Float, onClick: () -> Unit) {
-    Surface(
-        modifier = Modifier
-            .size(width = 92.dp, height = 54.dp)
-            .clickable(enabled = active || index == 2, onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (active) Color(0xFFF5E8C8).copy(alpha = 0.92f) else Color(0xFF071018).copy(alpha = 0.62f),
-        border = BorderStroke(1.dp, accent.copy(alpha = if (active) 0.38f else 0.18f))
-    ) {
-        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 7.dp)) {
-            Text(
-                "$index",
-                color = if (active) Color(0xFF111827).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.50f),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
-            Column(modifier = Modifier.align(Alignment.CenterEnd), horizontalAlignment = Alignment.End) {
-                Text(
-                    title,
-                    color = if (active) Color(0xFF111827) else Color.White.copy(alpha = 0.72f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .width(34.dp)
-                        .height(4.dp)
-                        .background(if (active) Color.Black.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(4.dp)
-                            .background(accent, RoundedCornerShape(999.dp))
-                    )
+    val label = when (title) {
+        "Rift" -> "Рывок"
+        "Fireball" -> "Искра"
+        "Push" -> "Волна"
+        "Flame Rune" -> "Пламя"
+        "Frost Rune" -> "Иней"
+        "Cast Spell" -> "Чары"
+        else -> title
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Surface(
+            modifier = Modifier.size(56.dp).semantics { contentDescription = "$label, ${if (active) "готово" else "восстанавливается"}" }.clickable(enabled = active || index == 2, onClick = onClick),
+            shape = CircleShape, color = MoonPanel.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, accent.copy(alpha = if (active) 0.70f else 0.18f)),
+        ) {
+            Canvas(Modifier.fillMaxSize().padding(6.dp)) {
+                val r = size.minDimension * 0.46f
+                val c = center
+                val ink = accent.copy(alpha = if (active) 1f else 0.37f)
+                drawArc(accent.copy(alpha = if (active) 0.70f else 0.38f), -90f, progress.coerceIn(0f, 1f) * 360f, false, c - Offset(r, r), Size(r * 2f, r * 2f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+                when (index) {
+                    1 -> {
+                        val p = Path().apply { moveTo(c.x - r * 0.38f, c.y + r * 0.45f); lineTo(c.x + r * 0.32f, c.y - r * 0.48f); lineTo(c.x + r * 0.21f, c.y + r * 0.05f); lineTo(c.x + r * 0.49f, c.y + r * 0.05f) }
+                        drawPath(p, ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                    }
+                    2 -> {
+                        val flame = Path().apply { moveTo(c.x, c.y - r * 0.56f); cubicTo(c.x + r * 0.70f, c.y + r * 0.08f, c.x + r * 0.40f, c.y + r * 0.63f, c.x, c.y + r * 0.49f); cubicTo(c.x - r * 0.58f, c.y + r * 0.49f, c.x - r * 0.42f, c.y - r * 0.04f, c.x, c.y - r * 0.56f) }
+                        drawPath(flame, ink, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+                    }
+                    else -> {
+                        drawCircle(ink, r * 0.15f, c)
+                        drawArc(ink, -65f, 130f, false, c - Offset(r * 0.48f, r * 0.48f), Size(r * 0.96f, r * 0.96f), style = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round))
+                        drawArc(ink, 115f, 130f, false, c - Offset(r * 0.48f, r * 0.48f), Size(r * 0.96f, r * 0.96f), style = Stroke(1.7.dp.toPx(), cap = StrokeCap.Round))
+                    }
                 }
             }
         }
+        Text(label, color = MoonInk.copy(alpha = if (active) 0.94f else 0.48f), fontSize = 10.sp, maxLines = 1, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun VirtualJoystick(modifier: Modifier = Modifier, vector: Vec2, onVectorChange: (Vec2) -> Unit) {
-    val maxRadius = 42f
-    Canvas(modifier = modifier.size(118.dp).pointerInput(Unit) {
+    Canvas(modifier = modifier.size(108.dp).semantics { contentDescription = "Джойстик движения" }.pointerInput(Unit) {
         detectDragGestures(onDragEnd = { onVectorChange(Vec2.Zero) }, onDragCancel = { onVectorChange(Vec2.Zero) }) { change, _ ->
-            val centerX = size.width / 2f
-            val centerY = size.height / 2f
-            val px = (change.position.x - centerX).coerceIn(-maxRadius, maxRadius)
-            val py = (change.position.y - centerY).coerceIn(-maxRadius, maxRadius)
-            val len = kotlin.math.sqrt(px * px + py * py)
-            val limitedX = if (len > maxRadius && len > 0f) px / len * maxRadius else px
-            val limitedY = if (len > maxRadius && len > 0f) py / len * maxRadius else py
-            onVectorChange(Vec2(limitedX / maxRadius, limitedY / maxRadius))
+            val maxRadius = (min(size.width, size.height).toFloat() * 0.31f).coerceAtLeast(1f)
+            val px = change.position.x - size.width * 0.5f
+            val py = change.position.y - size.height * 0.5f
+            val len = sqrt(px * px + py * py)
+            val scale = if (len > maxRadius && len > 0f) maxRadius / len else 1f
+            onVectorChange(Vec2(px * scale / maxRadius, py * scale / maxRadius))
             change.consume()
         }
     }) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        drawCircle(Color.White.copy(alpha = 0.12f), radius = size.minDimension * 0.48f, center = center)
-        drawCircle(Color.White.copy(alpha = 0.22f), radius = size.minDimension * 0.48f, center = center, style = Stroke(width = 4f))
-        val knobCenter = Offset(center.x + vector.x.coerceIn(-1f, 1f) * maxRadius, center.y + vector.y.coerceIn(-1f, 1f) * maxRadius)
-        drawCircle(Color.White.copy(alpha = 0.92f), radius = size.minDimension * 0.22f, center = knobCenter)
+        val r = size.minDimension * 0.46f
+        drawCircle(MoonPanel.copy(alpha = 0.78f), r)
+        drawCircle(MoonInk.copy(alpha = 0.20f), r, style = Stroke(1.dp.toPx()))
+        repeat(4) { i ->
+            val a = i * PI.toFloat() * 0.5f
+            val dir = Offset(cos(a), sin(a))
+            drawLine(MoonInk.copy(alpha = 0.22f), center + dir * r * 0.77f, center + dir * r * 0.87f, 1.5.dp.toPx(), StrokeCap.Round)
+        }
+        val knob = center + Offset(vector.x, vector.y) * (size.minDimension * 0.31f)
+        drawCircle(Color(0xFF46516A), size.minDimension * 0.18f, knob)
+        drawCircle(MoonInk.copy(alpha = 0.54f), size.minDimension * 0.18f, knob, style = Stroke(1.dp.toPx()))
+        drawDiamond(knob, 4.dp.toPx(), MoonAmber)
     }
 }
 
@@ -6177,7 +6018,7 @@ private fun LevelUpOverlay(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Level Up",
+                text = "Новая искра силы",
                 color = Color.White,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
@@ -6185,7 +6026,7 @@ private fun LevelUpOverlay(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                text = "Pick one upgrade for this run",
+                text = "Выбери дар для этого путешествия",
                 color = Color.White.copy(alpha = 0.72f),
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -6197,7 +6038,7 @@ private fun LevelUpOverlay(
                         .fillMaxWidth()
                         .clickable { onPick(option) },
                     shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF121A28),
+                    color = MoonPanel,
                     tonalElevation = 0.dp,
                     shadowElevation = 10.dp
                 ) {
@@ -6748,223 +6589,64 @@ private fun DrawScope.drawSpiritCompanion(spirit: SpiritType, kit: SpiritKit, ce
     }
 }
 
-private fun DrawScope.drawEnemy(enemy: Enemy, center: Offset, elapsed: Float, casterWalkSprites: FoxWalkSprites, eliteWalkSprites: FoxWalkSprites, bossWalkSprites: FoxWalkSprites, graveWardenWalkSprites: FoxWalkSprites, swampMatriarchWalkSprites: FoxWalkSprites, ratLordWalkSprites: FoxWalkSprites, runeLichWalkSprites: FoxWalkSprites, banshiWalkSprites: FoxWalkSprites, moonfangHunterWalkSprites: FoxWalkSprites, scoutWalkSprites: FoxWalkSprites, tankWalkSprites: FoxWalkSprites, legacyFoxSprites: FoxWalkSprites) {
-    val tint = if (enemy.hitFlash > 0f) Color.White else enemy.color
-    if (enemy.specialScoutActive) {
-        drawCircle(Color(0xFFEF4444).copy(alpha = 0.18f), radius = enemy.radius + 16f, center = center)
-        drawCircle(Color(0xFFEF4444).copy(alpha = 0.78f), radius = enemy.radius + 16f, center = center, style = Stroke(width = 4f))
+private fun moonDirection(direction: FoxWalkDirection): Int = when (direction) {
+    FoxWalkDirection.DOWN, FoxWalkDirection.DOWN_LEFT, FoxWalkDirection.DOWN_RIGHT -> 0
+    FoxWalkDirection.RIGHT -> 1
+    FoxWalkDirection.UP, FoxWalkDirection.UP_LEFT, FoxWalkDirection.UP_RIGHT -> 2
+    FoxWalkDirection.LEFT -> 3
+}
+
+private fun DrawScope.drawEnemy(enemy: Enemy, center: Offset, elapsed: Float, enemyAtlas: ImageBitmap, heroAtlas: ImageBitmap) {
+    val boss = enemy.kind == EnemyKind.BOSS
+    val echo = enemy.legacyHero != null
+    val height = (when (enemy.kind) {
+        EnemyKind.SCOUT -> 84f
+        EnemyKind.CASTER -> 96f
+        EnemyKind.TANK -> 112f
+        EnemyKind.ELITE -> 104f
+        EnemyKind.CHAMPION -> 124f
+        EnemyKind.BOSS -> 146f
+    }) * density.coerceIn(1f, 1.35f)
+    val frame = (elapsed * (if (enemy.stunTimer > 0f) 0f else 6f)).toInt() % 4
+    val color = if (echo) Color(0xFFBFA2CC) else MoonCoral
+    if (enemy.specialScoutActive || enemy.stunTimer > 0f) {
+        drawCircle(if (enemy.stunTimer > 0f) MoonAmber else MoonCoral, enemy.radius + 5f, center + Offset(0f, 12f), style = Stroke(2f))
     }
-    if (enemy.stunTimer > 0f) {
-        drawCircle(Color(0xFFFDE047).copy(alpha = 0.72f), radius = enemy.radius + 9f, center = center, style = Stroke(width = 3f))
+    if (echo) {
+        drawMoonHero(heroAtlas, center, height, moonDirection(enemy.visualDirection), frame, echo = true)
+    } else {
+        val kind = when (enemy.kind) {
+            EnemyKind.SCOUT -> 0
+            EnemyKind.TANK -> 1
+            EnemyKind.ELITE -> 2
+            EnemyKind.CASTER -> 3
+            EnemyKind.CHAMPION, EnemyKind.BOSS -> when (enemy.bossId) {
+                BossId.GRAVE_WARDEN, BossId.SWAMP_MATRIARCH -> 1
+                BossId.MOONFANG_HUNTER -> 2
+                BossId.BANSHI, BossId.RUNE_LICH -> 3
+                else -> 0
+            }
+        }
+        drawMoonEnemy(enemyAtlas, center, height, kind, frame)
     }
-    drawCircle(Color.Black.copy(alpha = 0.16f), radius = enemy.radius * 0.95f, center = center + Offset(0f, enemy.radius * 0.8f))
-    when (enemy.kind) {
-        EnemyKind.SCOUT -> {
-            drawFoxWalkSprite(
-                center = center,
-                sprites = scoutWalkSprites,
-                direction = enemy.visualDirection,
-                frame = ((elapsed * 10f).toInt() % 7),
-                moving = true,
-                elapsed = elapsed,
-                accent = enemy.color,
-                castGlow = 0f,
-                movingSpriteSize = 78,
-                idleSpriteSize = 74,
-                shadowRadius = 16f,
-                auraBaseRadius = 28f,
-                useFixedGrid = true,
-                expectedFrames = 7,
-            )
-        }
-        EnemyKind.CASTER -> {
-            drawFoxWalkSprite(
-                center = center,
-                sprites = casterWalkSprites,
-                direction = enemy.visualDirection,
-                frame = ((elapsed * 9f).toInt() % 8),
-                moving = true,
-                elapsed = elapsed,
-                accent = enemy.color,
-                castGlow = 0f,
-                movingSpriteSize = 88,
-                idleSpriteSize = 84,
-                shadowRadius = 20f,
-                auraBaseRadius = 38f,
-            )
-        }
-        EnemyKind.TANK -> {
-            drawFoxWalkSprite(
-                center = center,
-                sprites = tankWalkSprites,
-                direction = enemy.visualDirection,
-                frame = ((elapsed * 7.5f).toInt() % 7),
-                moving = true,
-                elapsed = elapsed,
-                accent = enemy.color,
-                castGlow = 0f,
-                movingSpriteSize = 112,
-                idleSpriteSize = 106,
-                shadowRadius = 28f,
-                auraBaseRadius = 44f,
-                useFixedGrid = true,
-                expectedFrames = 7,
-            )
-        }
-        EnemyKind.ELITE -> {
-            drawFoxWalkSprite(
-                center = center,
-                sprites = eliteWalkSprites,
-                direction = enemy.visualDirection,
-                frame = ((elapsed * 8f).toInt() % 8),
-                moving = true,
-                elapsed = elapsed,
-                accent = enemy.color,
-                castGlow = 0f,
-                movingSpriteSize = 122,
-                idleSpriteSize = 117,
-                shadowRadius = 22f,
-                auraBaseRadius = 40f,
-            )
-        }
-        EnemyKind.CHAMPION -> {
-            val championSprites = when (enemy.bossId) {
-                BossId.BANSHI -> banshiWalkSprites
-                BossId.GRAVE_WARDEN -> graveWardenWalkSprites
-                BossId.SWAMP_MATRIARCH -> swampMatriarchWalkSprites
-                BossId.RAT_LORD -> ratLordWalkSprites
-                BossId.RUNE_LICH -> runeLichWalkSprites
-                BossId.MOONFANG_HUNTER -> moonfangHunterWalkSprites
-                else -> bossWalkSprites
-            }
-            val championFrameCount = when (enemy.bossId) {
-                BossId.BANSHI -> 7
-                BossId.GRAVE_WARDEN -> 7
-                BossId.SWAMP_MATRIARCH -> 6
-                BossId.RAT_LORD -> 7
-                BossId.RUNE_LICH -> 5
-                BossId.MOONFANG_HUNTER -> 7
-                else -> 8
-            }
-            val isFallenBoss = enemy.bossId != null
-            drawFoxWalkSprite(
-                center = center,
-                sprites = championSprites,
-                direction = enemy.visualDirection,
-                frame = ((elapsed * 7f).toInt() % championFrameCount),
-                moving = true,
-                elapsed = elapsed,
-                accent = enemy.color,
-                castGlow = 0f,
-                movingSpriteSize = if (isFallenBoss) 132 else 126,
-                idleSpriteSize = if (isFallenBoss) 126 else 120,
-                shadowRadius = if (isFallenBoss) 30f else 27f,
-                auraBaseRadius = if (isFallenBoss) 46f else 42f,
-                anchorX = 0.5f,
-                anchorY = if (isFallenBoss) 0.82f else 0.5f,
-                useFixedGrid = isFallenBoss,
-                expectedFrames = championFrameCount,
-            )
-        }
-        EnemyKind.BOSS -> {
-            val bossSprites = if (enemy.legacyHero != null) legacyFoxSprites else when (enemy.bossId) {
-                BossId.BANSHI -> banshiWalkSprites
-                BossId.GRAVE_WARDEN -> graveWardenWalkSprites
-                BossId.SWAMP_MATRIARCH -> swampMatriarchWalkSprites
-                BossId.RAT_LORD -> ratLordWalkSprites
-                BossId.RUNE_LICH -> runeLichWalkSprites
-                BossId.MOONFANG_HUNTER -> moonfangHunterWalkSprites
-                else -> bossWalkSprites
-            }
-            val bossFrameCount = when (enemy.bossId) {
-                BossId.BANSHI -> 7
-                BossId.GRAVE_WARDEN -> 7
-                BossId.SWAMP_MATRIARCH -> 6
-                BossId.RAT_LORD -> 7
-                BossId.RUNE_LICH -> 5
-                BossId.MOONFANG_HUNTER -> 7
-                else -> 8
-            }
-            val isBanshi = enemy.bossId == BossId.BANSHI
-            val isGraveWarden = enemy.bossId == BossId.GRAVE_WARDEN
-            val isSwampMatriarch = enemy.bossId == BossId.SWAMP_MATRIARCH
-            val isRatLord = enemy.bossId == BossId.RAT_LORD
-            val isRuneLich = enemy.bossId == BossId.RUNE_LICH
-            val isMoonfangHunter = enemy.bossId == BossId.MOONFANG_HUNTER
-            drawFoxWalkSprite(
-                center = center,
-                sprites = bossSprites,
-                direction = enemy.visualDirection,
-                frame = ((elapsed * (if (isRuneLich) 6.5f else if (isMoonfangHunter) 8.2f else if (isRatLord) 7.4f else if (isBanshi) 7.2f else 7f)).toInt() % bossFrameCount),
-                moving = true,
-                elapsed = elapsed,
-                accent = enemy.color,
-                castGlow = 0f,
-                movingSpriteSize = when {
-                    isBanshi -> 150
-                    isGraveWarden -> 146
-                    isSwampMatriarch -> 158
-                    isRatLord -> 150
-                    isRuneLich -> 150
-                    isMoonfangHunter -> 142
-                    else -> 143
-                },
-                idleSpriteSize = when {
-                    isBanshi -> 144
-                    isGraveWarden -> 140
-                    isSwampMatriarch -> 150
-                    isRatLord -> 144
-                    isRuneLich -> 144
-                    isMoonfangHunter -> 136
-                    else -> 135
-                },
-                shadowRadius = when {
-                    isBanshi -> 34f
-                    isGraveWarden -> 34f
-                    isSwampMatriarch -> 38f
-                    isRatLord -> 36f
-                    isRuneLich -> 35f
-                    isMoonfangHunter -> 34f
-                    else -> 28f
-                },
-                auraBaseRadius = when {
-                    isBanshi -> 56f
-                    isGraveWarden -> 54f
-                    isSwampMatriarch -> 58f
-                    isRatLord -> 56f
-                    isRuneLich -> 56f
-                    isMoonfangHunter -> 54f
-                    else -> 46f
-                },
-                widthScale = 1f,
-                anchorX = 0.5f,
-                anchorY = when {
-                    isBanshi -> 0.80f
-                    isGraveWarden -> 0.84f
-                    isSwampMatriarch -> 0.82f
-                    isRatLord -> 0.84f
-                    isRuneLich -> 0.82f
-                    isMoonfangHunter -> 0.84f
-                    else -> 0.5f
-                },
-                useFixedGrid = isBanshi || isGraveWarden || isSwampMatriarch || isRatLord || isRuneLich || isMoonfangHunter,
-                expectedFrames = bossFrameCount,
-            )
-        }
-        else -> {
-            drawCircle(tint, radius = enemy.radius, center = center)
-        }
+    if (enemy.hitFlash > 0f) {
+        drawCircle(MoonInk.copy(alpha = 0.45f), 7f, center + Offset(0f, -height * 0.25f))
     }
-    val ratio = (enemy.hp / enemy.maxHp).coerceIn(0f, 1f)
-    val barWidth = when {
-        enemy.kind == EnemyKind.BOSS -> 86f
-        enemy.kind == EnemyKind.CHAMPION -> 64f
-        enemy.specialScoutActive -> 72f
-        else -> 48f
+    if (enemy.hp < enemy.maxHp || boss || enemy.kind == EnemyKind.CHAMPION) {
+        val width = if (boss) 90f else 48f
+        val origin = center + Offset(-width * 0.5f, -height * 0.58f)
+        drawRoundRect(Color(0xFF111626).copy(alpha = 0.86f), origin, Size(width, 5f), CornerRadius(5f, 5f))
+        drawRoundRect(color, origin, Size(width * (enemy.hp / enemy.maxHp).coerceIn(0f, 1f), 5f), CornerRadius(5f, 5f))
     }
-    val barHeight = if (enemy.kind == EnemyKind.BOSS || enemy.specialScoutActive) 8f else 6f
-    drawRoundRect(color = Color.Black.copy(alpha = 0.34f), topLeft = center + Offset(-barWidth / 2f, -enemy.radius - 20f), size = Size(barWidth, barHeight), cornerRadius = CornerRadius(99f, 99f))
-    drawRoundRect(color = enemy.color, topLeft = center + Offset(-barWidth / 2f, -enemy.radius - 20f), size = Size(barWidth * ratio, barHeight), cornerRadius = CornerRadius(99f, 99f))
+    if (boss) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = android.graphics.Color.rgb(232, 227, 212)
+            textSize = 15f
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+        drawContext.canvas.nativeCanvas.drawText(if (echo) "ТВОЁ ЭХО" else "СТРАЖ ПОРТАЛА", center.x, center.y - height * 0.58f - 8f, paint)
+    }
 }
 
 private fun DrawScope.drawDiamond(center: Offset, size: Float, color: Color) {
@@ -7007,15 +6689,7 @@ private fun DrawScope.drawPickupOrb(center: Offset, size: Float, color: Color) {
 }
 
 
-private fun rpgRunBackgroundRes(selectedMap: RpgMapSelection): Int = when (selectedMap) {
-    RpgMapSelection.DEAD_LAKE -> R.drawable.spiritpaw_bg_map_dead_lake
-    RpgMapSelection.NIGHTMARE,
-    RpgMapSelection.AUTO,
-    RpgMapSelection.BALANCED,
-    RpgMapSelection.DESERT,
-    RpgMapSelection.SWAMP,
-    RpgMapSelection.HOLLOW -> R.drawable.spiritpaw_bg_map_nightmare_forest
-}
+private fun rpgRunBackgroundRes(selectedMap: RpgMapSelection): Int = R.drawable.moon_arena
 
 private fun chooseBiome(result: EngineResult, seed: Long, selectedMap: RpgMapSelection = RpgMapSelection.NIGHTMARE): BiomeTheme {
     val resolvedMap = when (selectedMap) {
@@ -7028,52 +6702,59 @@ private fun chooseBiome(result: EngineResult, seed: Long, selectedMap: RpgMapSel
         RpgMapSelection.HOLLOW -> RpgMapSelection.NIGHTMARE
     }
 
-    return when (resolvedMap) {
+    val base = when (resolvedMap) {
         RpgMapSelection.NIGHTMARE -> BiomeTheme(
             type = BiomeType.NIGHTMARE,
-            title = "Nightmare Forest",
-            subtitle = "mood deficit",
+            title = "Сумрачный разлом",
+            subtitle = "Шёпот в кронах",
             skyTop = Color(0xFF07120B),
             skyBottom = Color(0xFF13210F),
             groundA = Color(0xFF172314),
             groundB = Color(0xFF26351F),
-            accent = Color(0xFFA3E635),
-            haze = Color(0xFF86EFAC),
+            accent = MoonAmber,
+            haze = Color(0xFF817493),
             heroMoveFactor = 0.96f,
             enemyHpFactor = 1.12f,
             enemySpeedFactor = 1.08f,
             hazardDamageFactor = 1.06f,
             shrineHealFactor = 1.00f,
-            description = "Безумный лес. Настроение просело — лес отвечает роем, ядом и охотой в темноте.",
+            description = "Лунная тропа ведёт через тёмные кроны. Сохрани свой свет и отыщи янтарные святилища.",
             mutators = listOf(
-                "Boss schedule Nightmare Forest: Swamp Matriarch wave 15 • Rat Lord wave 30 • Moonfang Hunter wave 50.",
-                "Rat Lord использует чумной рой, токсичные зоны и скипетр заражения.",
-                "Grave Warden и Rune Lich больше не являются частью цепочки Безумного леса.",
+                "Стражи разлома приходят на волнах 15, 30 и 50.",
+                "Коралловые круги предупреждают об опасности. Янтарные огни восстанавливают силы.",
+                "Побеждай врагов, собирай искры и сочетай дары между волнами.",
             )
         )
         RpgMapSelection.DEAD_LAKE -> BiomeTheme(
             type = BiomeType.DEAD_LAKE,
-            title = "Dead Lake",
-            subtitle = "sleep deficit",
+            title = "Зеркальное озеро",
+            subtitle = "По ту сторону сна",
             skyTop = Color(0xFF060B12),
             skyBottom = Color(0xFF101827),
             groundA = Color(0xFF111827),
             groundB = Color(0xFF1E293B),
-            accent = Color(0xFFA78BFA),
-            haze = Color(0xFF93C5FD),
+            accent = MoonAmber,
+            haze = Color(0xFF6B88A7),
             heroMoveFactor = 0.97f,
             enemyHpFactor = 1.06f,
             enemySpeedFactor = 1.10f,
             hazardDamageFactor = 1.04f,
             shrineHealFactor = 0.96f,
-            description = "Мёртвое озеро. Сон просел — сознание уходит в серо-синий некротический сектор с костями, душами и руническим туманом.",
+            description = "Тихая вода хранит отголоски прошлого. Лунные камни укажут путь сквозь туман.",
             mutators = listOf(
-                "Новая карта Dead Lake используется как цельный ground-layer 2816×4224.",
-                "Декор из decor_lake.zip отрисовывается только визуально и не имеет collision.",
-                "Boss schedule Dead Lake: Banshi wave 15 • Grave Warden wave 30 • Rune Lich wave 50.",
+                "Следуй между лунными камнями и не задерживайся в опасных зонах.",
+                "Святилища с янтарной искрой помогут восстановить здоровье.",
+                "Стражи озера приходят на волнах 15, 30 и 50.",
             )
         )
         else -> error("Unsupported real RPG map")
+    }
+    return when (selectedMap) {
+        RpgMapSelection.BALANCED -> base.copy(title = "Лунный лес", subtitle = "Начало пути", haze = Color(0xFF75958D))
+        RpgMapSelection.DESERT -> base.copy(title = "Янтарные руины", subtitle = "Забытые огни", haze = Color(0xFFB28A6B))
+        RpgMapSelection.SWAMP -> base.copy(title = "Туманная чаща", subtitle = "Следы в тумане", haze = Color(0xFF6A8E88))
+        RpgMapSelection.HOLLOW -> base.copy(title = "Безмолвный сад", subtitle = "Память лунных камней", haze = Color(0xFF9B8AAB))
+        else -> base
     }
 }
 

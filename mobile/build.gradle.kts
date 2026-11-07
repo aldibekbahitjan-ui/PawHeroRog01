@@ -21,8 +21,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 60
-        versionName = "0.6.0-founders"
+        versionCode = 70
+        versionName = "0.7.0-moonlit"
         
         val geminiApiKey = localProperties.getProperty("GEMINI_API_KEY") ?: ""
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")

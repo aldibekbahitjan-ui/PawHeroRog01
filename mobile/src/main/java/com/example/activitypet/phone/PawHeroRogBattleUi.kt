@@ -8,6 +8,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -51,16 +55,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.min
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 
-private val BattleInk = Color(0xFF18243A)
-private val BattleGold = Color(0xFFE6B84C)
-private val BattleBlue = Color(0xFF64D8FF)
-private val BattleGreen = Color(0xFF62C67B)
-private val BattleRed = Color(0xFFE15E67)
-private val BattlePanel = Color(0xEAF7F0DE)
-private val BattleNavy = Color(0xFF102A44)
+private val BattleInk = Color(0xFFEAE4D8)
+private val BattleGold = Color(0xFFE8AB68)
+private val BattleBlue = Color(0xFFA6BED4)
+private val BattleGreen = Color(0xFF91B9A6)
+private val BattleRed = Color(0xFFE48D87)
+private val BattlePanel = Color(0xF01B2033)
+private val BattleNavy = Color(0xFF171B2D)
 
 internal fun compactCombatTimeline(events: List<CombatVisualEvent>): List<CombatVisualEvent> {
     if (events.isEmpty()) return emptyList()
@@ -119,8 +124,9 @@ internal fun AutomaticCombatScreen(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
-        color = Color(0xFFF7EEDC),
+        color = Color(0xFF171B2D),
         shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, BattleGold.copy(alpha = 0.28f)),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxHeight < 570.dp
@@ -175,14 +181,14 @@ private fun BattleHeader(
                         ?: "Раунд ${state.round} · ${if (state.turn == CombatTurn.HERO) "ход героя" else "ход противников"}",
                     color = if (activeEvent != null) Color(0xFFFFDF83) else Color(0xFFBFD3E6),
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 8.sp else 9.sp,
+                    fontSize = if (compact) 10.sp else 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
                 "AUTO",
-                color = Color(0xFF86F0A2),
+                color = Color(0xFF91B9A6),
                 fontWeight = FontWeight.Black,
                 fontSize = if (compact) 9.sp else 10.sp,
             )
@@ -201,16 +207,16 @@ private fun BattleArena(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF080B14),
+        color = Color(0xFF111625),
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF080B14)),
+                .background(Color(0xFF111625)),
         ) {
             val arenaWidth = maxWidth
             Image(
-                painter = painterResource(R.drawable.ph_battle_background_fortress),
+                painter = painterResource(R.drawable.moon_arena),
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -446,6 +452,7 @@ private fun HeroFighter(
             kind = RogSpriteKind.FOX,
             action = action,
             playbackToken = playbackToken,
+            actionDurationMs = heroEvent?.durationMs ?: 360L,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(if (duelMode) 0.96f else 0.98f)
@@ -466,7 +473,7 @@ private fun HeroFighter(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(if (duelMode) 0.72f else 0.76f)
-                .offset(x = animatedX, y = animatedY - 92.dp)
+                .offset(x = animatedX, y = animatedY - 1.dp)
                 .zIndex(8f),
         )
 
@@ -538,7 +545,8 @@ private fun EnemyFighter(
             kind = enemy.visualKind,
             action = action,
             playbackToken = playbackToken,
-            mirrorHorizontally = enemyShouldMirrorHorizontally(enemy.visualKind),
+            actionDurationMs = enemyEvent?.durationMs ?: 360L,
+            mirrorHorizontally = false,
             visualScale = visualScale,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -556,13 +564,13 @@ private fun EnemyFighter(
             maxHp = enemy.maxHp,
             hpColor = BattleRed,
             compact = true,
-            secondaryText = enemyStatusText.ifBlank { null },
+            secondaryText = enemyStatusText.ifBlank { enemy.visualKind.moonRoleTitle },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(if (duelMode) 0.72f else 0.82f)
                 .offset(
                     x = animatedX,
-                    y = animatedY - (if (duelMode) 90.dp else 34.dp),
+                    y = animatedY - 1.dp,
                 )
                 .zIndex(8f),
         )
@@ -605,49 +613,13 @@ private fun enemyCombatScale(
     enemyCount: Int,
     duelMode: Boolean,
 ): Float {
-    if (duelMode) {
-        // Battle assets are normalized to a 512x512 canvas and a shared foot baseline.
-        // These coefficients normalize each visible silhouette against the fox.
-        // Ent and wolf intentionally remain only slightly larger than the hero.
-        return when (kind) {
-            RogSpriteKind.ANT -> 0.94f
-            RogSpriteKind.WOLF -> 0.98f
-            RogSpriteKind.GOBLIN -> 1.11f
-            RogSpriteKind.SLIME -> 1.10f
-            RogSpriteKind.RAT_LORD -> 1.21f
-            RogSpriteKind.ZOMBIE -> 1.03f
-            RogSpriteKind.SKELETON -> 1.05f
-            RogSpriteKind.BANSHI -> 1.07f
-            RogSpriteKind.WARDEN -> 1.15f
-            RogSpriteKind.LICH -> 1.20f
-            else -> 1f
-        }
-    }
-
-    val groupScale = when (enemyCount.coerceAtLeast(1)) {
-        1 -> 1f
-        2 -> 1.28f
-        else -> 1.72f
-    }
-    val kindScale = when (kind) {
-        RogSpriteKind.ANT -> 1.03f
-        RogSpriteKind.WOLF -> 1.02f
-        RogSpriteKind.GOBLIN -> 1.08f
-        RogSpriteKind.SLIME -> 1.08f
-        RogSpriteKind.ZOMBIE -> 1.04f
-        RogSpriteKind.SKELETON -> 1.05f
-        RogSpriteKind.BANSHI -> 1.07f
-        RogSpriteKind.WARDEN -> 1.12f
-        RogSpriteKind.LICH -> 1.16f
+    // A common atlas baseline keeps every role legible without letting tall enemies overlap neighbours.
+    val roleScale = when (kind.moonAtlasRow) {
+        1 -> 1.04f
+        2 -> 0.97f
         else -> 1f
     }
-    return groupScale * kindScale
-}
-
-private fun enemyShouldMirrorHorizontally(kind: RogSpriteKind): Boolean = when (kind) {
-    // Warden and Lich source art already looks toward the hero from the right side.
-    RogSpriteKind.WARDEN, RogSpriteKind.LICH -> false
-    else -> true
+    return roleScale * if (!duelMode && enemyCount >= 3) 0.96f else 1f
 }
 
 @Composable
@@ -658,67 +630,88 @@ private fun CombatSprite(
     modifier: Modifier = Modifier,
     mirrorHorizontally: Boolean = false,
     visualScale: Float = 1f,
+    actionDurationMs: Long = 360L,
 ) {
-    val frames = remember(kind, action) { RogSpriteFrames.frames(kind, action) }
-    var frameIndex by remember(kind, action, playbackToken) { mutableIntStateOf(0) }
-    val idleTransition = rememberInfiniteTransition(label = "battleIdle$kind")
-    val idleScale by idleTransition.animateFloat(
-        initialValue = 0.985f,
-        targetValue = 1.015f,
-        animationSpec = infiniteRepeatable(tween(720), RepeatMode.Reverse),
-        label = "battleIdleScale$kind",
+    val heroActionRow = action.moonHeroActionRow.takeIf { kind == RogSpriteKind.FOX }
+    val atlas = rememberMoonAtlas(
+        when {
+            heroActionRow != null -> R.drawable.moon_hero_actions
+            kind == RogSpriteKind.FOX -> R.drawable.moon_hero_atlas
+            else -> R.drawable.moon_enemy_atlas
+        },
     )
-
-    LaunchedEffect(kind, action, playbackToken, frames.size) {
+    // A defeated character must hold its last pose while other actors finish their timeline.
+    val animationToken = if (action == RogSpriteAction.DIE) 0 else playbackToken
+    var frameIndex by remember(kind, action, animationToken) { mutableIntStateOf(0) }
+    val idleTransition = rememberInfiniteTransition(label = "moonBattleIdle$kind")
+    val idleScale by idleTransition.animateFloat(
+        initialValue = 0.99f,
+        targetValue = 1.015f,
+        animationSpec = infiniteRepeatable(tween(1050), RepeatMode.Reverse),
+        label = "moonBattleBreath$kind",
+    )
+    LaunchedEffect(kind, action, animationToken) {
         frameIndex = 0
-        if (frames.isEmpty()) return@LaunchedEffect
-        val isLoopingIdle = action == RogSpriteAction.IDLE && kind == RogSpriteKind.FOX
-        val frameDelay = when (action) {
-            RogSpriteAction.PARRY -> 26L
-            RogSpriteAction.ATTACK -> 34L
-            RogSpriteAction.CAST -> 52L
-            RogSpriteAction.HIT -> 48L
-            RogSpriteAction.DIE -> 40L
-            RogSpriteAction.DODGE -> 42L
-            else -> 90L
-        }
-        if (isLoopingIdle) {
+        if (action == RogSpriteAction.IDLE) {
             while (true) {
-                delay(frameDelay)
-                frameIndex = (frameIndex + 1) % frames.size
+                delay(if (kind == RogSpriteKind.FOX) 230L else 340L)
+                frameIndex = (frameIndex + 1) % 4
             }
-        } else if (action != RogSpriteAction.IDLE && action != RogSpriteAction.STUN) {
-            for (index in 1 until frames.size) {
-                delay(frameDelay)
+        } else if (action != RogSpriteAction.STUN) {
+            for (index in 1..3) {
+                delay((actionDurationMs / 4L).coerceIn(24L, 180L))
                 frameIndex = index
             }
         }
     }
-
-    if (frames.isNotEmpty()) {
-        Image(
-            painter = painterResource(frames[frameIndex.coerceIn(0, frames.lastIndex)]),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = modifier.graphicsLayer {
-                val idlePulse = if (action == RogSpriteAction.IDLE) idleScale else 1f
-                transformOrigin = TransformOrigin(0.5f, 1f)
-                scaleX = (if (mirrorHorizontally) -1f else 1f) * idlePulse * visualScale
-                scaleY = idlePulse * visualScale
-            },
+    Canvas(
+        modifier = modifier.graphicsLayer {
+            transformOrigin = TransformOrigin(0.5f, 1f)
+            val breathing = if (action == RogSpriteAction.IDLE) idleScale else 1f
+            scaleX = (if (mirrorHorizontally) -1f else 1f) * visualScale * breathing
+            scaleY = visualScale * breathing
+        },
+    ) {
+        val spriteHeight = min(size.height * 0.94f, size.width * 1.18f)
+        val center = Offset(size.width / 2f, size.height - spriteHeight / 2f)
+        drawOval(
+            Color(0x650B101B),
+            topLeft = Offset(center.x - spriteHeight * 0.27f, size.height - spriteHeight * 0.075f),
+            size = androidx.compose.ui.geometry.Size(spriteHeight * 0.54f, spriteHeight * 0.09f),
         )
+        if (heroActionRow != null) {
+            drawMoonHeroAction(atlas, center, spriteHeight, action = heroActionRow, frame = frameIndex)
+        } else if (kind == RogSpriteKind.FOX) {
+            drawMoonHero(atlas, center, spriteHeight, direction = 1, frame = frameIndex)
+        } else {
+            drawMoonEnemy(atlas, center, spriteHeight, kind = kind.moonAtlasRow, frame = frameIndex)
+        }
+        // Restrained, local effects leave the body and attack direction visible.
+        if (action == RogSpriteAction.ATTACK || action == RogSpriteAction.PARRY) {
+            drawArc(
+                color = if (kind == RogSpriteKind.FOX) BattleGold.copy(alpha = 0.72f) else BattleRed.copy(alpha = 0.68f),
+                startAngle = if (kind == RogSpriteKind.FOX) -65f else 115f,
+                sweepAngle = 110f,
+                useCenter = false,
+                topLeft = Offset(center.x - spriteHeight * 0.39f, center.y - spriteHeight * 0.20f),
+                size = androidx.compose.ui.geometry.Size(spriteHeight * 0.78f, spriteHeight * 0.70f),
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
     }
 }
 
 @Composable
 private fun SpriteAfterImage(kind: RogSpriteKind, modifier: Modifier = Modifier) {
-    val frame = RogSpriteFrames.frames(kind, RogSpriteAction.IDLE).firstOrNull() ?: return
-    Image(
-        painter = painterResource(frame),
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = modifier,
+    val atlas = rememberMoonAtlas(
+        if (kind == RogSpriteKind.FOX) R.drawable.moon_hero_atlas else R.drawable.moon_enemy_atlas,
     )
+    Canvas(modifier) {
+        val height = min(size.height * 0.94f, size.width * 1.18f)
+        val center = Offset(size.width / 2f, size.height - height / 2f)
+        if (kind == RogSpriteKind.FOX) drawMoonHero(atlas, center, height, direction = 1)
+        else drawMoonEnemy(atlas, center, height, kind = kind.moonAtlasRow)
+    }
 }
 
 @Composable
@@ -748,7 +741,7 @@ private fun FighterHpHud(
             "${hp.coerceAtLeast(0)}/${maxHp.coerceAtLeast(1)}",
             color = Color.White,
             fontWeight = FontWeight.Black,
-            fontSize = if (compact) 6.sp else 7.sp,
+            fontSize = if (compact) 9.sp else 10.sp,
             maxLines = 1,
         )
         if (!secondaryText.isNullOrBlank()) {
@@ -756,7 +749,7 @@ private fun FighterHpHud(
                 secondaryText,
                 color = Color.White.copy(alpha = 0.88f),
                 fontWeight = FontWeight.Bold,
-                fontSize = if (compact) 5.sp else 6.sp,
+                fontSize = if (compact) 9.sp else 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -775,12 +768,12 @@ private fun EnemyDebuffs(enemy: EnemyState, compact: Boolean) {
         if (enemy.staggeredTurns > 0) append("⚡ ")
     }
     if (text.isNotBlank()) {
-        Surface(shape = RoundedCornerShape(7.dp), color = Color(0xCCF8F0DE)) {
+        Surface(shape = RoundedCornerShape(7.dp), color = Color(0xE525283D)) {
             Text(
                 text.trim(),
                 modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
                 color = BattleInk,
-                fontSize = if (compact) 6.sp else 7.sp,
+                fontSize = if (compact) 9.sp else 10.sp,
                 maxLines = 1,
             )
         }
@@ -802,7 +795,7 @@ private fun FloatingCombatValue(event: CombatVisualEvent?, modifier: Modifier = 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(9.dp),
-        color = if (event.action == RogSpriteAction.DODGE || event.action == RogSpriteAction.PARRY) Color(0xEAF6D26D) else Color(0xEAB53E48),
+        color = if (event.action == RogSpriteAction.DODGE || event.action == RogSpriteAction.PARRY) Color(0xEF826342) else Color(0xEF843E4A),
         shadowElevation = 5.dp,
     ) {
         Text(
@@ -828,8 +821,8 @@ private fun CastOverlay(activeEvent: CombatVisualEvent, modifier: Modifier = Mod
         Surface(
             modifier = Modifier.size(86.dp).graphicsLayer { scaleX = scale; scaleY = scale },
             shape = CircleShape,
-            color = Color(0x2264D8FF),
-            border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xAA64D8FF)),
+            color = Color(0x169DB2D2),
+            border = androidx.compose.foundation.BorderStroke(2.dp, Color(0x669DB2D2)),
         ) {}
         Text(
             if (activeEvent.actor == CombatVisualActor.HERO) "✦" else "☄",
@@ -845,8 +838,8 @@ private fun ParryFlash(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.size(54.dp),
         shape = CircleShape,
-        color = Color(0x55FFF4B0),
-        border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFFFE37D)),
+        color = Color(0x22E8AB68),
+        border = androidx.compose.foundation.BorderStroke(2.dp, Color(0x99E8AB68)),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text("✦", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
@@ -856,13 +849,13 @@ private fun ParryFlash(modifier: Modifier = Modifier) {
 
 @Composable
 private fun BattlePill(text: String, compact: Boolean) {
-    Surface(shape = RoundedCornerShape(8.dp), color = Color(0xD9102438)) {
+    Surface(shape = RoundedCornerShape(8.dp), color = Color(0xE51B2033)) {
         Text(
             text,
             modifier = Modifier.padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 2.dp),
             color = Color.White,
             fontWeight = FontWeight.Black,
-            fontSize = if (compact) 6.sp else 7.sp,
+            fontSize = if (compact) 9.sp else 10.sp,
         )
     }
 }
@@ -882,31 +875,31 @@ private fun BattleFooter(state: CombatState, skillCount: Int, compact: Boolean) 
                 modifier = Modifier.weight(0.42f).fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceEvenly,
             ) {
-                Text("БОЕВОЙ РИТМ", color = BattleInk, fontWeight = FontWeight.Black, fontSize = if (compact) 8.sp else 9.sp)
+                Text("БОЕВОЙ РИТМ", color = BattleInk, fontWeight = FontWeight.Black, fontSize = if (compact) 10.sp else 11.sp)
                 Text(
-                    "Контр.: ${state.counterCount}   Уклон.: ${state.dodgeCount}   Парир.: ${state.parryCount}",
-                    color = Color(0xFF426071),
+                    "↶ ${state.counterCount}   ◇ ${state.dodgeCount}   ⛨ ${state.parryCount}",
+                    color = Color(0xFFA8A9BA),
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 6.sp else 7.sp,
+                    fontSize = if (compact) 9.sp else 10.sp,
                     maxLines = 1,
                 )
-                Text("Навыков забега: $skillCount", color = Color(0xFF287C96), fontWeight = FontWeight.Black, fontSize = if (compact) 7.sp else 8.sp)
+                Text("Навыков забега: $skillCount", color = Color(0xFFADBBD3), fontWeight = FontWeight.Black, fontSize = if (compact) 9.sp else 10.sp)
             }
             Surface(
                 modifier = Modifier.weight(0.58f).fillMaxHeight(),
                 shape = RoundedCornerShape(10.dp),
-                color = Color(0xFFE5EEF1),
+                color = Color(0xFF25283D),
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    state.log.takeLast(if (compact) 3 else 4).forEach { line ->
+                    state.log.takeLast(if (compact) 2 else 3).forEach { line ->
                         Text(
                             line,
                             color = BattleInk,
-                            fontSize = if (compact) 6.sp else 7.sp,
-                            lineHeight = if (compact) 7.sp else 9.sp,
+                            fontSize = if (compact) 9.sp else 10.sp,
+                            lineHeight = if (compact) 12.sp else 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

@@ -8,9 +8,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,15 +38,15 @@ import com.example.activitypet.engine.*
 import java.util.Locale
 
 private object HeroHomeColors {
-    val Background = Color(0xFF0A171B)
-    val Panel = Color(0xFF12262B)
-    val Text = Color(0xFFF0F4EC)
-    val Muted = Color(0xFFA5BAB8)
-    val Green = Color(0xFF8CDEC0)
-    val Gold = Color(0xFFF4C77B)
-    val Blue = Color(0xFF86CCED)
-    val Purple = Color(0xFFC0AFED)
-    val Border = Color(0xFF2B4245)
+    val Background = Color(0xFF101525)
+    val Panel = Color(0xFF202239)
+    val Text = Color(0xFFE8E3D4)
+    val Muted = Color(0xFFB6B6C8)
+    val Green = Color(0xFFA3C5B3)
+    val Gold = Color(0xFFE7A05A)
+    val Blue = Color(0xFFA6C6E5)
+    val Purple = Color(0xFFDAB6D2)
+    val Border = Color(0xFF4B4665)
 }
 
 /** Native home: every displayed progress value comes from the persisted phone state. */
@@ -67,172 +70,117 @@ fun PawHeroHome(
     val ru = state.language == AppLanguage.RU
     val c = HeroHomeColors
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(c.Background),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.Background, Color(0xFF201B32), c.Background))),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = RoundedCornerShape(13.dp), color = c.Gold.copy(alpha = .12f)) {
-                    Icon(Icons.Outlined.Pets, null, tint = c.Gold, modifier = Modifier.padding(10.dp).size(24.dp))
-                }
+                Icon(Icons.Outlined.Brightness3, null, tint = c.Gold, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("PAWHERO", color = c.Text, fontSize = 20.sp, letterSpacing = 2.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(if (ru) "ТВОЙ РОСТ. ТВОЯ ИСТОРИЯ." else "YOUR GROWTH. YOUR STORY.", color = c.Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text("PAWHERO", color = c.Text, fontSize = 22.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Medium)
+                    Text(if (ru) "СИЛА НАЧИНАЕТСЯ С ТЕБЯ" else "YOUR STRENGTH STARTS WITH YOU", color = c.Muted, fontSize = 11.sp, letterSpacing = 1.sp)
                 }
                 IconButton(onClick = onSettings) {
-                    Icon(Icons.Outlined.Settings, if (ru) "Настройки профиля" else "Profile settings", tint = c.Muted)
+                    Icon(Icons.Outlined.Settings, if (ru) "Настройки профиля" else "Profile settings", tint = c.Text)
                 }
             }
         }
         item { HomeFoxSanctuary(state, result, ru) }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(if (ru) "Сильнее с каждым днём" else "Stronger every day", color = c.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(if (ru) "Твои привычки питают силу духа" else "Your habits power your spirit", color = c.Muted, fontSize = 12.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRog, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = c.Gold, contentColor = c.Background)) {
+                    Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(21.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(if (ru) "НАЧАТЬ ПУТЬ" else "BEGIN YOUR JOURNEY", fontSize = 15.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(12.dp))
+                    Icon(Icons.Outlined.ArrowForward, null, Modifier.size(20.dp))
                 }
-                TextButton(onClick = onStats) { Icon(Icons.Outlined.Insights, if (ru) "История прогресса" else "Progress history", tint = c.Green) }
+                OutlinedButton(onClick = onTraining, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, c.Purple.copy(alpha = .45f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = c.Text)) {
+                    Icon(Icons.Outlined.FitnessCenter, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (ru) "Тренировка и йога" else "Workout and yoga", fontSize = 14.sp)
+                }
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HomeHabitTile(
-                        title = if (ru) "Движение" else "Movement",
-                        value = number(state.stats.steps),
-                        goal = if (ru) "из ${number(result.targets.stepGoal)} шагов" else "of ${number(result.targets.stepGoal)} steps",
-                        progress = state.stats.steps.toFloat() / result.targets.stepGoal.coerceAtLeast(1),
-                        icon = Icons.Outlined.DirectionsWalk, accent = c.Green, modifier = Modifier.weight(1f), onClick = onHealth
-                    )
-                    HomeHabitTile(
-                        title = if (ru) "Вода" else "Water",
-                        value = String.format(Locale.getDefault(), "%.2f", state.stats.waterMl / 1000f),
-                        goal = if (ru) "из ${String.format(Locale.getDefault(), "%.1f", result.targets.waterMl / 1000f)} л" else "of ${String.format(Locale.getDefault(), "%.1f", result.targets.waterMl / 1000f)} L",
-                        progress = state.stats.waterMl.toFloat() / result.targets.waterMl.coerceAtLeast(1),
-                        icon = Icons.Outlined.WaterDrop, accent = c.Blue, modifier = Modifier.weight(1f), onClick = onWater
-                    )
+            HomePanel {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (ru) "Свет твоего дня" else "The light of your day", color = c.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onStats, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.Insights, if (ru) "История прогресса" else "Progress history", tint = c.Purple)
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HomeHabitTile(
-                        title = if (ru) "Питание" else "Nutrition", value = number(state.stats.caloriesEaten),
-                        goal = if (ru) "из ${number(result.targets.calories)} ккал" else "of ${number(result.targets.calories)} kcal",
-                        progress = state.stats.caloriesEaten.toFloat() / result.targets.calories.coerceAtLeast(1),
-                        icon = Icons.Outlined.Restaurant, accent = c.Gold, modifier = Modifier.weight(1f), onClick = onFood
-                    )
-                    HomeHabitTile(
-                        title = if (ru) "Сон" else "Sleep", value = String.format(Locale.getDefault(), "%.1f", state.stats.sleepHours),
-                        goal = if (ru) "из ${result.targets.sleepGoalHours} часов" else "of ${result.targets.sleepGoalHours} hours",
-                        progress = state.stats.sleepHours / result.targets.sleepGoalHours.coerceAtLeast(.1f),
-                        icon = Icons.Outlined.Bedtime, accent = c.Purple, modifier = Modifier.weight(1f), onClick = onSleep
-                    )
-                }
-                FilledTonalButton(
-                    onClick = onWater, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = c.Blue.copy(alpha = .12f), contentColor = c.Blue),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (ru) "Выпил воды · +250 мл" else "Log water · +250 ml", fontWeight = FontWeight.SemiBold)
-                }
+                HomeHabitRow(if (ru) "ШАГИ" else "STEPS", "${number(state.stats.steps)} / ${number(result.targets.stepGoal)}", state.stats.steps.toFloat() / result.targets.stepGoal.coerceAtLeast(1), Icons.Outlined.DirectionsWalk, c.Green, onHealth)
+                HomeHabitRow(if (ru) "ВОДА" else "WATER", "${state.stats.waterMl} / ${result.targets.waterMl} ${if (ru) "мл" else "ml"}", state.stats.waterMl.toFloat() / result.targets.waterMl.coerceAtLeast(1), Icons.Outlined.WaterDrop, c.Blue, onWater, if (ru) "+250 мл" else "+250 ml")
+                HomeHabitRow(if (ru) "ЕДА" else "FOOD", "${number(state.stats.caloriesEaten)} / ${number(result.targets.calories)} ${if (ru) "ккал" else "kcal"}", state.stats.caloriesEaten.toFloat() / result.targets.calories.coerceAtLeast(1), Icons.Outlined.Eco, c.Gold, onFood)
+                HomeHabitRow(if (ru) "СОН" else "REST", String.format(Locale.getDefault(), "%.1f / %.1f %s", state.stats.sleepHours, result.targets.sleepGoalHours, if (ru) "ч" else "h"), state.stats.sleepHours / result.targets.sleepGoalHours.coerceAtLeast(.1f), Icons.Outlined.Bedtime, c.Purple, onSleep)
             }
         }
         if (!hasHealthPermission) item {
             HomePanel(onClick = onHealth) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.FavoriteBorder, null, tint = c.Green, modifier = Modifier.size(24.dp))
+                    Icon(Icons.Outlined.FavoriteBorder, null, tint = c.Blue, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Health Connect", color = c.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(if (ru) "Подключи шаги и сон с телефона и часов" else "Connect steps and sleep from phone and watch", color = c.Muted, fontSize = 12.sp)
                     }
-                    Icon(Icons.Outlined.ChevronRight, null, tint = c.Green)
+                    Icon(Icons.Outlined.ChevronRight, null, tint = c.Blue)
                 }
             }
         }
-        item {
-            HomeSectionHeading(if (ru) "За гранью обычного" else "Beyond the everyday", if (ru) "ДВА МИРА · ОДИН ГЕРОЙ" else "TWO WORLDS · ONE HERO")
-        }
+        item { HomeSectionHeading(if (ru) "Два пути одного героя" else "Two paths. One hero.", if (ru) "ТВОЯ ИСТОРИЯ ПРОДОЛЖАЕТСЯ" else "YOUR STORY CONTINUES") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeModeCard(
-                    title = if (ru) "Путь героя" else "Hero's journey", genre = "ROGUELIKE",
-                    detail = if (ru) "Бросай D6. Исследуй. Собирай силы." else "Roll D6. Explore. Build your power.",
-                    image = R.drawable.spiritpaw_bg_map_balanced_grove, accent = c.Green,
-                    modifier = Modifier.weight(1f), onClick = onRog
-                )
-                HomeModeCard(
-                    title = if (ru) "Разлом" else "The rift", genre = "SURVIVOR",
-                    detail = if (ru) "Волны врагов. Порталы. Прежний ты." else "Enemy waves. Portals. Your past self.",
-                    image = R.drawable.spiritpaw_bg_map_auto_rift, accent = c.Purple,
-                    modifier = Modifier.weight(1f), onClick = onSurvivor
-                )
+                HomeModeCard(if (ru) "Лунный поход" else "Moonlit journey", "ROGUELIKE", if (ru) "Бросай D6. Исследуй. Создавай сборку." else "Roll D6. Explore. Build your power.", R.drawable.moon_world, c.Gold, Modifier.weight(1f), onRog)
+                HomeModeCard(if (ru) "Разлом эха" else "Echo rift", "SURVIVOR", if (ru) "Волны врагов. Порталы. Прежний ты." else "Enemy waves. Portals. Your former self.", R.drawable.moon_arena, c.Purple, Modifier.weight(1f), onSurvivor)
             }
         }
-        item {
-            HomeDailyChallenge(state, ru, onChallenge, onExercise, onTraining)
-        }
+        item { HomeDailyChallenge(state, ru, onChallenge, onExercise, onTraining) }
         item {
             HomePanel(onClick = onTraining) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = c.Gold.copy(alpha = .12f), shape = CircleShape) {
-                        Icon(Icons.Outlined.FitnessCenter, null, tint = c.Gold, modifier = Modifier.padding(12.dp))
-                    }
+                    Surface(color = c.Purple.copy(alpha = .12f), shape = CircleShape) { Icon(Icons.Outlined.Videocam, null, tint = c.Purple, modifier = Modifier.padding(12.dp)) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (ru) "Тренировка с камерой" else "Camera workout", color = c.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(if (ru) "Повторения, йога и голосовые подсказки" else "Repetitions, yoga and voice guidance", color = c.Muted, fontSize = 12.sp)
+                        Text(if (ru) "Движение становится силой" else "Movement becomes power", color = c.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (ru) "Камера считает повторения и удержание поз" else "Camera tracks repetitions and held poses", color = c.Muted, fontSize = 12.sp)
                     }
-                    Icon(Icons.Outlined.ChevronRight, null, tint = c.Gold)
+                    Icon(Icons.Outlined.ChevronRight, null, tint = c.Purple)
                 }
             }
         }
-        item {
-            Text(
-                if (ru) "Каждый маленький шаг в жизни — часть большого приключения." else "Every small step in life is part of a bigger adventure.",
-                color = c.Muted.copy(alpha = .8f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-        }
+        item { Text(if (ru) "Каждый маленький шаг зажигает свет в твоём мире." else "Every small step lights up your world.", color = c.Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
     }
 }
 
 @Composable
 private fun HomeFoxSanctuary(state: PhoneAppState, result: EngineResult, ru: Boolean) {
     val c = HeroHomeColors
-    val float = rememberInfiniteTransition(label = "foxSpirit")
-    val bob by float.animateFloat(initialValue = 0f, targetValue = -8f, animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "float")
-    val foxImage = when (state.progress.evolutionStage.coerceIn(1, 9)) {
-        2 -> R.drawable.pet_fox_tail_2; 3 -> R.drawable.pet_fox_tail_3; 4 -> R.drawable.pet_fox_tail_4
-        5 -> R.drawable.pet_fox_tail_5; 6 -> R.drawable.pet_fox_tail_6; 7 -> R.drawable.pet_fox_tail_7
-        8 -> R.drawable.pet_fox_tail_8; 9 -> R.drawable.pet_fox_tail_9; else -> R.drawable.pet_fox_tail_1
-    }
-    Box(Modifier.fillMaxWidth().height(352.dp).clip(RoundedCornerShape(26.dp))) {
-        Image(painterResource(R.drawable.spiritpaw_bg_pet_shrine_01), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xCC0B2022), Color.Transparent, Color(0xEE0A171B)))))
+    Box(Modifier.fillMaxWidth().height(348.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, c.Border.copy(alpha = .7f), RoundedCornerShape(26.dp))) {
+        Image(painterResource(R.drawable.moon_sanctuary), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33101525), Color.Transparent, Color(0xF0101525)))))
         Column(Modifier.fillMaxSize().padding(18.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (ru) "ТВОЙ ПИТОМЕЦ-ДУХ" else "YOUR SPIRIT COMPANION", color = c.Gold, fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold)
-                    Text(state.appearance.name.ifBlank { "Lumi" }, color = c.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(if (ru) "ХРАНИТЕЛЬ ТВОЕГО СВЕТА" else "KEEPER OF YOUR LIGHT", color = c.Purple, fontSize = 11.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Medium)
+                    Text(state.appearance.name.ifBlank { if (ru) "Твой хранитель" else "Your guardian" }, color = c.Text, fontSize = 27.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Surface(shape = RoundedCornerShape(10.dp), color = c.Background.copy(alpha = .7f), border = BorderStroke(1.dp, c.Gold.copy(alpha = .4f))) {
-                    Text("LVL ${state.progress.level}", color = c.Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp))
+                Surface(shape = RoundedCornerShape(13.dp), color = c.Background.copy(alpha = .78f), border = BorderStroke(1.dp, c.Purple.copy(alpha = .45f))) {
+                    Text("${if (ru) "УР." else "LV"} ${state.progress.level}", color = c.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp))
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Image(
-                    painterResource(foxImage), if (ru) "Лис ${state.appearance.name}, уровень ${state.progress.level}" else "Fox ${state.appearance.name}, level ${state.progress.level}",
-                    modifier = Modifier.size(210.dp).graphicsLayer { translationY = bob }, contentScale = ContentScale.Fit
-                )
+                MoonFoxArt(modifier = Modifier.size(222.dp), animated = true)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 HomeSpiritValue(if (ru) "НАСТРОЕНИЕ" else "MOOD", result.petState.mood, c.Green)
                 HomeSpiritValue(if (ru) "ГИДРАТАЦИЯ" else "HYDRATION", result.petState.hydration, c.Blue)
                 HomeSpiritValue(if (ru) "ЭНЕРГИЯ" else "ENERGY", result.petState.energy, c.Gold)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (ru) "${state.progress.streak} дн. подряд" else "${state.progress.streak} day streak", color = c.Muted, fontSize = 11.sp)
                 Text(if (ru) "${state.rpgMeta.crystals} кристаллов" else "${state.rpgMeta.crystals} crystals", color = c.Gold, fontSize = 11.sp)
@@ -244,33 +192,34 @@ private fun HomeFoxSanctuary(state: PhoneAppState, result: EngineResult, ru: Boo
 @Composable
 private fun HomeSpiritValue(label: String, value: Int, color: Color) {
     Column {
-        Text(label, color = HeroHomeColors.Muted, fontSize = 8.sp, letterSpacing = .5.sp)
+        Text(label, color = HeroHomeColors.Muted, fontSize = 11.sp, letterSpacing = .4.sp)
         Text("${value.coerceIn(0, 100)}%", color = color, fontSize = 19.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun HomeHabitTile(title: String, value: String, goal: String, progress: Float, icon: ImageVector, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun HomeHabitRow(title: String, value: String, progress: Float, icon: ImageVector, accent: Color, onClick: () -> Unit, actionLabel: String? = null) {
     val c = HeroHomeColors
-    Surface(modifier = modifier, color = c.Panel, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, c.Border)) {
-        Column(Modifier.clickable(onClick = onClick).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 55.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = accent, modifier = Modifier.size(23.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = accent, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(title, color = c.Muted, fontSize = 12.sp)
+                Text(title, color = c.Text, fontSize = 11.sp, letterSpacing = .7.sp, modifier = Modifier.weight(1f))
+                Text(value, color = c.Muted, fontSize = 11.sp, maxLines = 1)
             }
-            Text(value, color = c.Text, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(goal, color = c.Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape), color = accent, trackColor = accent.copy(alpha = .12f))
+            LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color = accent, trackColor = c.Text.copy(alpha = .10f))
         }
+        Spacer(Modifier.width(10.dp))
+        if (actionLabel != null) Text(actionLabel, color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        else Icon(Icons.Outlined.ChevronRight, null, tint = c.Muted, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
 private fun HomeSectionHeading(title: String, eyebrow: String) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(eyebrow, color = HeroHomeColors.Gold, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+        Text(eyebrow, color = HeroHomeColors.Gold, fontSize = 11.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
         Text(title, color = HeroHomeColors.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -280,12 +229,12 @@ private fun HomeModeCard(title: String, genre: String, detail: String, image: In
     val c = HeroHomeColors
     Box(modifier.heightIn(min = 220.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
         Image(painterResource(image), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x550A171B), Color(0xFA0A171B)))))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0x33101525), Color(0xFA101525)))))
         Column(Modifier.padding(15.dp)) {
-            Text(genre, color = accent, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+            Text(genre, color = accent, fontSize = 11.sp, letterSpacing = 1.1.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(52.dp))
             Text(title, color = c.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(detail, color = c.Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 5.dp).heightIn(min = 46.dp))
+            Text(detail, color = c.Muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 5.dp).heightIn(min = 46.dp))
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (genre == "ROGUELIKE") "D6" else "∞", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -310,9 +259,9 @@ private fun HomeDailyChallenge(state: PhoneAppState, ru: Boolean, onAccept: (Lis
                 DailyChallengeRules.selectableExercises.forEach { exercise ->
                     val checked = exercise.name in selectedNames
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable {
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).toggleable(value = checked, role = Role.Checkbox, onValueChange = {
                             selectedNames = if (checked) selectedNames - exercise.name else if (selectedNames.size < DailyChallengeRules.REQUIRED_EXERCISES) selectedNames + exercise.name else selectedNames
-                        }, verticalAlignment = Alignment.CenterVertically
+                        }), verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(checked = checked, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = c.Green, uncheckedColor = c.Muted, checkmarkColor = c.Background))
                         Spacer(Modifier.width(8.dp))
@@ -353,7 +302,7 @@ private fun HomeDailyChallenge(state: PhoneAppState, ru: Boolean, onAccept: (Lis
 
 @Composable
 private fun HomePanel(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = HeroHomeColors.Panel, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, HeroHomeColors.Border)) {
+    Surface(color = HeroHomeColors.Panel.copy(alpha = .92f), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, HeroHomeColors.Border)) {
         Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(16.dp), content = content)
     }
 }

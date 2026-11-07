@@ -12,8 +12,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 30
         targetSdk = 35
-        versionCode = 60
-        versionName = "0.6.0-founders"
+        versionCode = 70
+        versionName = "0.7.0-moonlit"
     }
 
     buildFeatures {

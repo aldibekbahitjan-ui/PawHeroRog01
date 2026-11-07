@@ -28,6 +28,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,44 +56,24 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.graphics.Shape
 
 object ArcaneColors {
-    val Void = Color(0xFF090D16)
-    val Night = Color(0xFF101622)
-    val Deep = Color(0xFF151E2D)
-    val Panel = Color(0xFF182233)
-    val PanelStrong = Color(0xFF202C40)
-    val TextPrimary = Color(0xFFF8FAFF)
-    val TextSecondary = Color(0xFFAEB8CC)
-    val TextMuted = Color(0xFF778397)
-    val Outline = Color(0x33FFFFFF)
-    val Mood = Color(0xFF8EB8A8)
-    val Hydration = Color(0xFF83AFC0)
-    val Food = Color(0xFFB79070)
-    val Energy = Color(0xFF9A91B9)
-    val Rift = Color(0xFF7D8EBA)
-    val Danger = Color(0xFFA86F7B)
-
-    fun screenBrush(): Brush = Brush.verticalGradient(
-        listOf(
-            Color(0xFF090D16),
-            Color(0xFF101622),
-            Color(0xFF131B29)
-        )
-    )
-
-    fun panelBrush(accent: Color = Rift): Brush = Brush.verticalGradient(
-        listOf(
-            accent.copy(alpha = 0.035f),
-            Panel.copy(alpha = 0.97f),
-            Night.copy(alpha = 0.98f)
-        )
-    )
-
-    fun ctaBrush(accent: Color = Rift): Brush = Brush.horizontalGradient(
-        listOf(
-            Rift.copy(alpha = 0.72f),
-            Energy.copy(alpha = 0.54f)
-        )
-    )
+    val Void = Color(0xFF101525)
+    val Night = Color(0xFF161A2C)
+    val Deep = Color(0xFF1C2034)
+    val Panel = Color(0xFF222238)
+    val PanelStrong = Color(0xFF303047)
+    val TextPrimary = Color(0xFFE8E3D4)
+    val TextSecondary = Color(0xFFC1BED0)
+    val TextMuted = Color(0xFFA6A5BD)
+    val Outline = Color(0xFF514A6B)
+    val Mood = Color(0xFFA3C5B3)
+    val Hydration = Color(0xFFA6C6E5)
+    val Food = Color(0xFFE7A05A)
+    val Energy = Color(0xFFDAB6D2)
+    val Rift = Color(0xFFB29ACB)
+    val Danger = Color(0xFFEC9297)
+    fun screenBrush(): Brush = Brush.verticalGradient(listOf(Void, Color(0xFF1E1C32), Color(0xFF191B30)))
+    fun panelBrush(accent: Color = Rift): Brush = Brush.verticalGradient(listOf(Panel.copy(alpha = .97f), Night.copy(alpha = .97f)))
+    fun ctaBrush(accent: Color = Rift): Brush = Brush.horizontalGradient(listOf(accent.copy(alpha = .38f), Energy.copy(alpha = .24f)))
 }
 
 @Composable
@@ -155,11 +139,11 @@ fun ArcanePageTitle(
                 .border(1.dp, accent.copy(alpha = 0.26f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text("✦", color = accent, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("✦", color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = ArcaneColors.TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Black)
+            Text(title, color = ArcaneColors.TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text(subtitle, color = ArcaneColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -188,7 +172,7 @@ fun RiftButton(
                 .background(ArcaneColors.ctaBrush(accent)),
             contentAlignment = Alignment.Center
         ) {
-            Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -205,15 +189,15 @@ fun ArcaneBottomNavigation(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF0A171B))
+            .background(ArcaneColors.Void)
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().height(76.dp),
             shape = shape,
-            color = Color(0xFF12262B),
-            border = BorderStroke(1.dp, Color(0xFF2B4245))
+            color = Color(0xFF1C2035),
+            border = BorderStroke(1.dp, ArcaneColors.Outline)
         ) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 6.dp),
@@ -244,7 +228,7 @@ private fun SpiritPawNavTabItem(
     language: AppLanguage = AppLanguage.EN,
     themeMode: SpiritPawThemeMode = SpiritPawThemeMode.LIGHT
 ) {
-    val accent = if (tab == PhoneTab.CONQUEST) Color(0xFFF4C77B) else Color(0xFF8CDEC0)
+    val accent = if (tab == PhoneTab.CONQUEST || tab == PhoneTab.HOME) SpiritPawUi.Gold else SpiritPawUi.SleepPurple
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
@@ -257,15 +241,16 @@ private fun SpiritPawNavTabItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Image(
-            painter = painterResource(id = tabIconRes(tab)),
+        Icon(
+            imageVector = moonTabIcon(tab),
             contentDescription = null,
-            modifier = Modifier.size(24.dp).alpha(if (selected) 1f else 0.65f)
+            tint = if (selected) accent else ArcaneColors.TextSecondary,
+            modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.height(4.dp))
         Text(
             text = shortTabLabel(tab, language),
-            color = if (selected) accent else Color(0xFFA5BAB8),
+            color = if (selected) accent else ArcaneColors.TextSecondary,
             fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
@@ -279,6 +264,15 @@ private fun SpiritPawNavTabItem(
     }
 }
 
+private fun moonTabIcon(tab: PhoneTab): ImageVector = when (tab) {
+    PhoneTab.HOME -> Icons.Outlined.Home
+    PhoneTab.AI_ASSISTANT -> Icons.Outlined.AutoAwesome
+    PhoneTab.CONQUEST -> Icons.Outlined.Explore
+    PhoneTab.CALENDAR -> Icons.Outlined.Insights
+    PhoneTab.PROFILE -> Icons.Outlined.PersonOutline
+    PhoneTab.PET -> Icons.Outlined.Pets
+}
+
 private fun tabIconRes(tab: PhoneTab): Int = when (tab) {
     PhoneTab.HOME -> R.drawable.ic_nav_home
     PhoneTab.AI_ASSISTANT -> R.drawable.ic_nav_ai
@@ -290,16 +284,16 @@ private fun tabIconRes(tab: PhoneTab): Int = when (tab) {
 
 private fun shortTabLabel(tab: PhoneTab, language: AppLanguage): String = when (language) {
     AppLanguage.EN -> when (tab) {
-        PhoneTab.AI_ASSISTANT -> "AI"
-        PhoneTab.CONQUEST -> "RPG"
+        PhoneTab.AI_ASSISTANT -> "Coach"
+        PhoneTab.CONQUEST -> "World"
         PhoneTab.CALENDAR -> "Stats"
         else -> tab.label
     }
     AppLanguage.RU -> when (tab) {
         PhoneTab.HOME -> "Главная"
-        PhoneTab.AI_ASSISTANT -> "AI"
-        PhoneTab.CONQUEST -> "RPG"
-        PhoneTab.CALENDAR -> "Статистика"
+        PhoneTab.AI_ASSISTANT -> "Тренер"
+        PhoneTab.CONQUEST -> "Мир"
+        PhoneTab.CALENDAR -> "Дневник"
         PhoneTab.PROFILE -> "Профиль"
         PhoneTab.PET -> "Питомец"
     }
@@ -423,19 +417,19 @@ private fun RealmGatewayCard(
                     .border(1.dp, item.accent.copy(alpha = 0.16f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(if (selected) "◆" else "◇", color = item.accent, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                Text(if (selected) "◆" else "◇", color = item.accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             Column {
-                Text(item.title, color = ArcaneColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text(item.subtitle, color = ArcaneColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(item.title, color = ArcaneColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(item.subtitle, color = ArcaneColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
 }
 
 // -----------------------------------------------------------------------------
-// Step 159 — SpiritPaw UI Kit
-// Neutral dark-fantasy / cozy RPG visual system for the full app.
+// Moonlit SpiritPaw UI Kit
+// Shared dark-fairytale surfaces for the full app.
 // These components are intentionally generic so Home, Pet, Tribe, Stats,
 // Profile, Food Analysis, Inventory and Rift screens can share one style.
 // -----------------------------------------------------------------------------
@@ -446,93 +440,36 @@ enum class SpiritPawThemeMode {
     LIGHT
 }
 
-fun spiritPawAppBackground(themeMode: SpiritPawThemeMode): Brush = when (themeMode) {
-    SpiritPawThemeMode.DARK -> SpiritPawUi.appBackground()
-    SpiritPawThemeMode.LIGHT -> Brush.verticalGradient(
-        listOf(
-            Color(0xFFF7F7F4),
-            Color(0xFFF0EEE8),
-            Color(0xFFE7E4DB)
-        )
-    )
-}
+fun spiritPawAppBackground(themeMode: SpiritPawThemeMode): Brush =
+    if (themeMode == SpiritPawThemeMode.DARK) SpiritPawUi.appBackground()
+    else Brush.verticalGradient(listOf(Color(0xFF24243B), Color(0xFF302A43), Color(0xFF20263A)))
 
-fun spiritPawNavBackground(themeMode: SpiritPawThemeMode): Brush = when (themeMode) {
-    SpiritPawThemeMode.DARK -> Brush.horizontalGradient(
-        listOf(
-            SpiritPawUi.BgDeep.copy(alpha = 0.92f),
-            SpiritPawUi.Panel.copy(alpha = 0.88f),
-            SpiritPawUi.BgDeep.copy(alpha = 0.92f)
-        )
-    )
-    SpiritPawThemeMode.LIGHT -> Brush.horizontalGradient(
-        listOf(
-            Color(0xFFFDFBF7).copy(alpha = 0.98f),
-            Color(0xFFF4F0E8).copy(alpha = 0.98f),
-            Color(0xFFFDFBF7).copy(alpha = 0.98f)
-        )
-    )
-}
-
-fun spiritPawPrimaryText(themeMode: SpiritPawThemeMode): Color = when (themeMode) {
-    SpiritPawThemeMode.DARK -> SpiritPawUi.Text
-    SpiritPawThemeMode.LIGHT -> SpiritPawUi.TextDark
-}
-
-fun spiritPawMutedText(themeMode: SpiritPawThemeMode): Color = when (themeMode) {
-    SpiritPawThemeMode.DARK -> SpiritPawUi.TextMuted
-    SpiritPawThemeMode.LIGHT -> Color(0xFF5E6470)
-}
+fun spiritPawNavBackground(themeMode: SpiritPawThemeMode): Brush = Brush.horizontalGradient(listOf(SpiritPawUi.BgDeep, SpiritPawUi.Panel, SpiritPawUi.BgDeep))
+fun spiritPawPrimaryText(themeMode: SpiritPawThemeMode): Color = SpiritPawUi.Text
+fun spiritPawMutedText(themeMode: SpiritPawThemeMode): Color = SpiritPawUi.TextMuted
 
 object SpiritPawUi {
-    val Bg = Color(0xFF07111F)
-    val BgDeep = Color(0xFF050A12)
-    val Panel = Color(0xFF101A2A)
-    val PanelSoft = Color(0xFF182234)
-    val PanelStrong = Color(0xFF202C40)
-    val CardWarm = Color(0xFFE8DCC5)
-    val Gold = Color(0xFFC6A15B)
-    val GoldSoft = Color(0xFFE0C58A)
-    val RiftPurple = Color(0xFF7C4DFF)
-    val HealthGreen = Color(0xFF8FBF5A)
-    val WaterBlue = Color(0xFF6CA7C8)
-    val FireOrange = Color(0xFFD9823B)
-    val SleepPurple = Color(0xFF9A84C8)
-    val Text = Color(0xFFF4EBD8)
-    val TextMuted = Color(0xFF9CA8B8)
-    val TextDark = Color(0xFF172033)
-    val Danger = Color(0xFFC85656)
-
-    fun appBackground(): Brush = Brush.verticalGradient(
-        listOf(
-            Color(0xFF06101B),
-            Color(0xFF091421),
-            Color(0xFF0E1726)
-        )
-    )
-
-    fun panelBrush(accent: Color = Gold): Brush = Brush.verticalGradient(
-        listOf(
-            accent.copy(alpha = 0.045f),
-            Panel.copy(alpha = 0.76f),
-            BgDeep.copy(alpha = 0.84f)
-        )
-    )
-
-    fun warmCardBrush(): Brush = Brush.verticalGradient(
-        listOf(
-            Color(0xFFF0E2C9),
-            Color(0xFFE3D2B6)
-        )
-    )
-
-    fun riftBrush(): Brush = Brush.horizontalGradient(
-        listOf(
-            Color(0xFF1D1B3A),
-            Color(0xFF3A245E),
-            Color(0xFF1D1B3A)
-        )
-    )
+    val Bg = Color(0xFF101525)
+    val BgDeep = Color(0xFF0B1020)
+    val Panel = Color(0xFF202239)
+    val PanelSoft = Color(0xFF29263F)
+    val PanelStrong = Color(0xFF303047)
+    val CardWarm = Color(0xFF2C273D)
+    val Gold = Color(0xFFE7A05A)
+    val GoldSoft = Color(0xFFF2C99C)
+    val RiftPurple = Color(0xFFB29ACB)
+    val HealthGreen = Color(0xFFA3C5B3)
+    val WaterBlue = Color(0xFFA6C6E5)
+    val FireOrange = Color(0xFFE7A05A)
+    val SleepPurple = Color(0xFFDAB6D2)
+    val Text = Color(0xFFE8E3D4)
+    val TextMuted = Color(0xFFB6B6C8)
+    val TextDark = Color(0xFFE8E3D4)
+    val Danger = Color(0xFFEC9297)
+    fun appBackground(): Brush = Brush.verticalGradient(listOf(Bg, Color(0xFF211D34), Color(0xFF141A2D)))
+    fun panelBrush(accent: Color = Gold): Brush = Brush.verticalGradient(listOf(Panel.copy(alpha = .94f), BgDeep.copy(alpha = .94f)))
+    fun warmCardBrush(): Brush = Brush.verticalGradient(listOf(CardWarm, Panel))
+    fun riftBrush(): Brush = Brush.horizontalGradient(listOf(Color(0xFF27253F), Color(0xFF42304E), Color(0xFF27253F)))
 }
 
 enum class SpiritPawTone {
@@ -650,10 +587,10 @@ fun SpiritPawHeader(
                 .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(icon, color = accent, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text(icon, color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = SpiritPawUi.Text, fontSize = 21.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            Text(title, color = SpiritPawUi.Text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(subtitle, color = SpiritPawUi.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
         }
         if (actionText != null && onAction != null) {
@@ -683,7 +620,7 @@ fun SpiritPawSectionTitle(
                 .background(accent)
         )
         Column(Modifier.weight(1f)) {
-            Text(title, color = SpiritPawUi.Text, fontSize = 17.sp, fontWeight = FontWeight.Black)
+            Text(title, color = SpiritPawUi.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             if (subtitle != null) {
                 Text(subtitle, color = SpiritPawUi.TextMuted, fontSize = 11.sp, maxLines = 2)
             }
@@ -709,7 +646,7 @@ fun SpiritPawPrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = accent.copy(alpha = 0.92f),
             disabledContainerColor = SpiritPawUi.PanelStrong.copy(alpha = 0.58f),
-            contentColor = Color.White,
+            contentColor = SpiritPawUi.BgDeep,
             disabledContentColor = SpiritPawUi.TextMuted
         )
     ) {
@@ -717,7 +654,7 @@ fun SpiritPawPrimaryButton(
             Text(icon, fontSize = 16.sp)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Black)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -745,7 +682,7 @@ fun SpiritPawSecondaryButton(
             Text(icon, fontSize = 15.sp)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Black)
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -758,17 +695,17 @@ fun SpiritPawTinyButton(
 ) {
     val accent = spiritPawAccent(tone)
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.heightIn(min = 48.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
         color = accent.copy(alpha = 0.14f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.26f))
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
             color = SpiritPawUi.Text,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Black
+            fontWeight = FontWeight.Bold
         )
     }
 }
@@ -805,11 +742,11 @@ fun SpiritPawMetricCard(
                     Text(icon, fontSize = 18.sp)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, color = SpiritPawUi.TextDark, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                    Text(target, color = SpiritPawUi.TextDark.copy(alpha = 0.62f), fontSize = 10.sp, maxLines = 1)
+                    Text(title, color = SpiritPawUi.TextDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(target, color = SpiritPawUi.TextDark.copy(alpha = 0.62f), fontSize = 11.sp, maxLines = 1)
                 }
             }
-            Text(value, color = SpiritPawUi.TextDark, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text(value, color = SpiritPawUi.TextDark, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             LinearProgressIndicator(
                 progress = { progress.coerceIn(0f, 1f) },
                 modifier = Modifier
@@ -851,7 +788,7 @@ fun SpiritPawStatRow(
         Column(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(label, color = SpiritPawUi.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(value, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                Text(value, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
@@ -883,7 +820,7 @@ fun SpiritPawBuildingCard(
             .heightIn(min = 108.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFFE6D8BE),
+        color = SpiritPawUi.Panel,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.32f))
     ) {
         Column(
@@ -898,15 +835,15 @@ fun SpiritPawBuildingCard(
                             text = badge,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             color = SpiritPawUi.TextDark,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Black
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
             Column {
-                Text(title, color = SpiritPawUi.TextDark, fontSize = 15.sp, fontWeight = FontWeight.Black, maxLines = 1)
-                Text(subtitle, color = SpiritPawUi.TextDark.copy(alpha = 0.70f), fontSize = 10.sp, maxLines = 2)
+                Text(title, color = SpiritPawUi.TextDark, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(subtitle, color = SpiritPawUi.TextDark.copy(alpha = 0.70f), fontSize = 11.sp, maxLines = 2)
             }
         }
     }
@@ -946,12 +883,12 @@ fun SpiritPawInventoryItemCard(
                     Text(icon, fontSize = 26.sp)
                 }
                 if (equipped) {
-                    Text("✓", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text("✓", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Column {
-                Text(title, color = SpiritPawUi.Text, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = SpiritPawUi.TextMuted, fontSize = 10.sp, maxLines = 1)
+                Text(title, color = SpiritPawUi.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = SpiritPawUi.TextMuted, fontSize = 11.sp, maxLines = 1)
             }
         }
     }
@@ -996,15 +933,15 @@ fun SpiritPawMapCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, color = SpiritPawUi.Text, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    Text(title, color = SpiritPawUi.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     if (recommended) {
-                        Text("Recommended", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Text("Recommended", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Text(subtitle, color = SpiritPawUi.TextMuted, fontSize = 11.sp, maxLines = 1)
                 SpiritPawTagRow(tags = tags, tone = tone)
             }
-            Text("›", color = accent, fontSize = 32.sp, fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.CenterEnd))
+            Text("›", color = accent, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterEnd))
         }
     }
 }
@@ -1032,7 +969,7 @@ fun SpiritPawTagRow(
                     text = tag,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     color = SpiritPawUi.Text,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1072,15 +1009,16 @@ fun SpiritPawBottomBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable { onSelect(item.key) }
+                        .selectable(selected = selected, onClick = { onSelect(item.key) }, role = Role.Tab)
                         .background(if (selected) SpiritPawUi.Gold.copy(alpha = 0.12f) else Color.Transparent)
                         .padding(vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(item.icon, fontSize = 18.sp)
-                    Text(item.title, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                    Text(item.title, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -1104,7 +1042,7 @@ fun SpiritPawEmptyState(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(icon, fontSize = 34.sp)
-            Text(title, color = SpiritPawUi.Text, fontSize = 17.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(title, color = SpiritPawUi.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Text(subtitle, color = SpiritPawUi.TextMuted, fontSize = 12.sp, lineHeight = 17.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (actionText != null && onAction != null) {
                 SpiritPawPrimaryButton(text = actionText, tone = tone, onClick = onAction)

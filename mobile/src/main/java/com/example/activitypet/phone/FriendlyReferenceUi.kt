@@ -43,59 +43,45 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * PawHero Pixel Fitness UI kit.
- *
- * The light fitness surfaces and dark RPG assets deliberately share one palette:
- * warm cream, ink-blue panels, brown pixel-like borders, cyan progress, muted
- * green actions and small copper reward accents.
- */
+/** Shared moonlit surfaces used by habits, camera, nutrition, calendar and settings. */
 object FriendlyUi {
-    val CanvasTop = Color(0xFFF4E5C7)
-    val CanvasBottom = Color(0xFFDCC59B)
-    val Surface = Color(0xFFF4E2BA)
-    val SurfaceWarm = Color(0xFFEAD3A7)
-    val SurfaceMuted = Color(0xFFD6BE91)
-    val Text = Color(0xFF18182A)
-    val TextSecondary = Color(0xFF554B49)
-    val TextMuted = Color(0xFF786B5D)
-    val Outline = Color(0xFF5B402C)
-    val Green = Color(0xFF4D8738)
-    val GreenDark = Color(0xFF315D2B)
-    val Mint = Color(0xFFD5E0B2)
-    val Blue = Color(0xFF22BFD3)
-    val BlueSoft = Color(0xFFC5E4DC)
-    val Purple = Color(0xFF29263F)
-    val PurpleSoft = Color(0xFFCFC2A5)
-    val Gold = Color(0xFFD68A35)
-    val GoldSoft = Color(0xFFF0C98E)
-    val Orange = Color(0xFFD16931)
-    val OrangeSoft = Color(0xFFF1BE93)
-    val Red = Color(0xFFB84F4C)
-    val Shadow = Color(0xFF211824)
-    val InkPanel = Color(0xFF171827)
-    val InkPanelSoft = Color(0xFF24243A)
-    val CreamText = Color(0xFFF5E8C9)
-    val Cyan = Color(0xFF26C6D9)
-    val Copper = Color(0xFFD47731)
+    val CanvasTop = Color(0xFF101525)
+    val CanvasBottom = Color(0xFF201B32)
+    val Surface = Color(0xFF202239)
+    val SurfaceWarm = Color(0xFF2A253D)
+    val SurfaceMuted = Color(0xFF303047)
+    val Text = Color(0xFFE8E3D4)
+    val TextSecondary = Color(0xFFC1BED0)
+    val TextMuted = Color(0xFFA6A5BD)
+    val Outline = Color(0xFF514A6B)
+    val Green = Color(0xFFA3C5B3)
+    val GreenDark = Color(0xFFA3C5B3)
+    val Mint = Color(0xFF263C40)
+    val Blue = Color(0xFFA6C6E5)
+    val BlueSoft = Color(0xFF243346)
+    val Purple = Color(0xFFC2A3D1)
+    val PurpleSoft = Color(0xFF362C49)
+    val Gold = Color(0xFFE7A05A)
+    val GoldSoft = Color(0xFF453342)
+    val Orange = Color(0xFFE7A05A)
+    val OrangeSoft = Color(0xFF49313C)
+    val Red = Color(0xFFEC9297)
+    val Shadow = Color(0xFF080C18)
+    val InkPanel = Color(0xFF171B30)
+    val InkPanelSoft = Color(0xFF24243B)
+    val CreamText = Color(0xFFE8E3D4)
+    val Cyan = Color(0xFFA6C6E5)
+    val Copper = Color(0xFFD08F68)
 
-    fun appBackground(): Brush = Brush.verticalGradient(
-        listOf(CanvasTop, Color(0xFFEAD6AE), CanvasBottom)
-    )
-
-    fun greenButton(): Brush = Brush.verticalGradient(
-        listOf(Color(0xFF5A963E), GreenDark)
-    )
-
-    fun purpleButton(): Brush = Brush.horizontalGradient(
-        listOf(InkPanelSoft, Purple)
-    )
+    fun appBackground(): Brush = Brush.verticalGradient(listOf(CanvasTop, Color(0xFF1D1B31), CanvasBottom))
+    fun greenButton(): Brush = Brush.horizontalGradient(listOf(Color(0xFFF1B772), Color(0xFFD88E4D)))
+    fun purpleButton(): Brush = Brush.horizontalGradient(listOf(Color(0xFF433653), Color(0xFF5B4269)))
 }
 
 @Composable
 fun FriendlyCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 10.dp,
+    cornerRadius: Dp = 22.dp,
     color: Color = FriendlyUi.Surface,
     borderColor: Color = FriendlyUi.Outline,
     padding: PaddingValues = PaddingValues(14.dp),
@@ -112,7 +98,7 @@ fun FriendlyCard(
         ),
         shape = shape,
         color = color,
-        border = BorderStroke(2.dp, borderColor)
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Column(
             modifier = Modifier
@@ -143,8 +129,8 @@ fun FriendlyHeader(
                 color = FriendlyUi.Text,
                 fontSize = 21.sp,
                 lineHeight = 25.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.SansSerif,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -173,11 +159,11 @@ fun FriendlyIconButton(
 ) {
     Surface(
         modifier = modifier
-            .size(42.dp)
+            .size(48.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(18.dp),
         color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
         shadowElevation = 2.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -188,7 +174,7 @@ fun FriendlyIconButton(
                     modifier = Modifier.size(25.dp)
                 )
             } else {
-                Text(text.orEmpty(), color = accent, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                Text(text.orEmpty(), color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -203,7 +189,8 @@ fun FriendlyPrimaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(18.dp)
+    val contentColor = if (!enabled) FriendlyUi.TextMuted else if (purple) FriendlyUi.CreamText else FriendlyUi.CanvasTop
     Surface(
         modifier = modifier
             .height(54.dp)
@@ -211,13 +198,13 @@ fun FriendlyPrimaryButton(
             .clickable(enabled = enabled, onClick = onClick),
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(2.dp, FriendlyUi.Outline)
+        border = BorderStroke(1.dp, FriendlyUi.Outline)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    if (!enabled) Brush.linearGradient(listOf(Color(0xFFC9CDC9), Color(0xFFB7BBB7)))
+                    if (!enabled) Brush.linearGradient(listOf(FriendlyUi.SurfaceMuted, FriendlyUi.InkPanelSoft))
                     else if (purple) FriendlyUi.purpleButton()
                     else FriendlyUi.greenButton()
                 ),
@@ -228,10 +215,10 @@ fun FriendlyPrimaryButton(
                 horizontalArrangement = Arrangement.Center
             ) {
                 if (icon != null) {
-                    Text(icon, color = Color.White, fontSize = 17.sp)
+                    Text(icon, color = contentColor, fontSize = 17.sp)
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(text, color = FriendlyUi.CreamText, fontSize = 15.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                Text(text, color = contentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif)
             }
         }
     }
@@ -251,9 +238,9 @@ fun FriendlyQuickAction(
         modifier = modifier
             .height(54.dp)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(18.dp),
         color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline),
+        border = BorderStroke(1.dp, FriendlyUi.Outline),
         shadowElevation = 2.dp
     ) {
         Row(
@@ -276,8 +263,8 @@ fun FriendlyQuickAction(
             Text(
                 title,
                 color = FriendlyUi.CreamText,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -299,7 +286,7 @@ fun FriendlyMetricTile(
     onClick: (() -> Unit)? = null,
 ) {
     FriendlyCard(
-        modifier = modifier.height(104.dp),
+        modifier = modifier.height(124.dp),
         cornerRadius = 18.dp,
         padding = PaddingValues(10.dp),
         borderColor = FriendlyUi.Outline,
@@ -327,7 +314,7 @@ fun FriendlyMetricTile(
             Text(
                 label,
                 color = FriendlyUi.TextSecondary,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -338,14 +325,14 @@ fun FriendlyMetricTile(
             value,
             color = FriendlyUi.Text,
             fontSize = 17.sp,
-            fontWeight = FontWeight.Black,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             helper,
             color = FriendlyUi.TextMuted,
-            fontSize = 8.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -370,9 +357,9 @@ fun FriendlySectionTitle(
     modifier: Modifier = Modifier,
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = FriendlyUi.Text, fontSize = 14.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+        Text(title, color = FriendlyUi.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.SansSerif, modifier = Modifier.weight(1f))
         if (action != null) {
-            Text(action, color = FriendlyUi.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(action, color = FriendlyUi.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -385,9 +372,9 @@ fun FriendlyLandscapeBackdrop(modifier: Modifier = Modifier) {
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xFFDDF4FB),
-                        Color(0xFFF2F7E8),
-                        Color(0xFFE8E3C8)
+                        Color(0xFF101525),
+                        Color(0xFF28273E),
+                        Color(0xFF302643)
                     )
                 )
             )
@@ -401,34 +388,34 @@ private fun DrawScope.drawFriendlyLandscape() {
     val h = size.height
 
     drawCircle(
-        color = Color(0xFFFFE7A5).copy(alpha = 0.78f),
+        color = Color(0xFFE8E3D4).copy(alpha = 0.78f),
         radius = w * 0.12f,
         center = Offset(w * 0.82f, h * 0.18f)
     )
 
     drawOval(
-        color = Color.White.copy(alpha = 0.62f),
+        color = FriendlyUi.Purple.copy(alpha = 0.14f),
         topLeft = Offset(w * 0.08f, h * 0.12f),
         size = Size(w * 0.28f, h * 0.10f)
     )
     drawOval(
-        color = Color.White.copy(alpha = 0.52f),
+        color = FriendlyUi.Blue.copy(alpha = 0.10f),
         topLeft = Offset(w * 0.50f, h * 0.10f),
         size = Size(w * 0.24f, h * 0.08f)
     )
 
     drawOval(
-        color = Color(0xFFAED9C0).copy(alpha = 0.75f),
+        color = Color(0xFF5F78A3).copy(alpha = 0.75f),
         topLeft = Offset(-w * 0.18f, h * 0.44f),
         size = Size(w * 0.78f, h * 0.50f)
     )
     drawOval(
-        color = Color(0xFF91C9AF).copy(alpha = 0.65f),
+        color = Color(0xFF302643).copy(alpha = 0.65f),
         topLeft = Offset(w * 0.34f, h * 0.47f),
         size = Size(w * 0.86f, h * 0.48f)
     )
     drawOval(
-        color = Color(0xFF7EB69D).copy(alpha = 0.34f),
+        color = Color(0xFF17343C).copy(alpha = 0.34f),
         topLeft = Offset(w * 0.12f, h * 0.62f),
         size = Size(w * 0.90f, h * 0.38f)
     )
@@ -491,7 +478,7 @@ fun FriendlyChartBars(
                 Text(
                     dayLabels[index],
                     color = FriendlyUi.CreamText.copy(alpha = 0.72f),
-                    fontSize = 8.sp,
+                    fontSize = 11.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
