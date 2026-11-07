@@ -147,7 +147,7 @@ class Smoke:
             raise RuntimeError("First-launch profile confirmation is not visible")
         self.deny_permissions()
         time.sleep(1)
-        if not self.find(("pawhero",)):
+        if self.find(("pawhero",)) is None:
             raise RuntimeError("Home brand is not visible after onboarding")
         self.capture("02-home")
 
