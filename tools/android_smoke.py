@@ -70,7 +70,7 @@ class Smoke:
     def find(self, terms: tuple[str, ...], tree: ET.Element | None = None) -> ET.Element | None:
         root = tree if tree is not None else self.tree()
         for node in root.iter("node"):
-            label = (node.get("text", "") + " " + node.get("content-desc", "")).casefold()
+            label = " ".join(node.get(attribute, "") for attribute in ("text", "content-desc", "resource-id")).casefold()
             if node.get("enabled", "true") == "true" and self.visible(node) and any(term.casefold() in label for term in terms):
                 return node
         return None
@@ -155,7 +155,9 @@ class Smoke:
     def hero_status(self, tree: ET.Element) -> dict:
         pattern = r"village_hero:x=(-?\d+(?:\.\d+)?);y=(-?\d+(?:\.\d+)?);state=([a-z_]+)"
         for node in tree.iter("node"):
-            match = re.search(pattern, node.get("content-desc", ""))
+            # Test tags are resource IDs; old 0.8 evidence used content descriptions.
+            match = (re.search(pattern, node.get("resource-id", ""))
+                     or re.search(pattern, node.get("content-desc", "")))
             if match and self.visible(node):
                 return {"x": float(match[1]), "y": float(match[2]), "state": match[3]}
         raise RuntimeError("Live village hero position/state is missing from the fresh accessibility tree")

@@ -66,6 +66,9 @@ jobs:
         with:
           packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # This workflow is limited to the owner's private working branch.
+          cache-read-only: false
       - name: Install build SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build phone, Wear and engine tests

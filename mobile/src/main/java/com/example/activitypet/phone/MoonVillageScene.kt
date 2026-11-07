@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -26,8 +27,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -85,7 +88,7 @@ private val VillageAmber = Color(0xFFE7A05A)
 private val VillagePanel = Color(0xFF1C2035)
 
 /** A live courtyard: world-space navigation, independent depth-sorted props and arrival actions. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun LivingMoonVillage(
     destinations: List<MoonVillageDestination>,
@@ -100,8 +103,11 @@ internal fun LivingMoonVillage(
     var heroY by rememberSaveable { mutableFloatStateOf(1030f) }
     var direction by rememberSaveable { mutableIntStateOf(0) }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
-    var panX by rememberSaveable { mutableFloatStateOf(0f) }
-    var panY by rememberSaveable { mutableFloatStateOf(0f) }
+    var cameraX by rememberSaveable { mutableFloatStateOf(500f) }
+    var cameraY by rememberSaveable { mutableFloatStateOf(900f) }
+    var visibleWorldWidth by remember { mutableFloatStateOf(1000f) }
+    var visibleWorldHeight by remember { mutableFloatStateOf(800f) }
+    var followHero by remember { mutableStateOf(false) }
     var route by remember { mutableStateOf(emptyList<VillagePoint>()) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var pendingId by remember { mutableStateOf<String?>(null) }
@@ -114,6 +120,13 @@ internal fun LivingMoonVillage(
     val moving = route.isNotEmpty()
     val selected = destinations.firstOrNull { it.id == selectedId }
 
+    fun constrainCamera() {
+        val halfW = (visibleWorldWidth / 2f).coerceAtMost(500f)
+        val halfH = (visibleWorldHeight / 2f).coerceAtMost(700f)
+        cameraX = cameraX.coerceIn(halfW, 1000f - halfW)
+        cameraY = cameraY.coerceIn(halfH, 1400f - halfH)
+    }
+
     fun walkTo(point: VillagePoint, destination: String? = null) {
         val planned = VillageNavigation.route(VillagePoint(heroX, heroY), point, VillageFootprints)
         route = planned
@@ -121,6 +134,7 @@ internal fun LivingMoonVillage(
         pendingId = destination.takeIf { planned.isNotEmpty() }
         noRoute = planned.isEmpty()
         stride = 0f
+        followHero = planned.isNotEmpty()
     }
     fun visit(destination: MoonVillageDestination) {
         showDestinations = false
@@ -133,6 +147,7 @@ internal fun LivingMoonVillage(
             pendingId = null
             selectedId = null
             noRoute = false
+            followHero = false
         }
         walkController.cancelWalking = cancelWalking
         onDispose {
@@ -179,6 +194,12 @@ internal fun LivingMoonVillage(
                     }
                     heroX = position.x; heroY = position.y
                     route = remaining
+                    if (followHero) {
+                        val easing = (dt * 5f).coerceAtMost(1f)
+                        cameraX += (heroX - cameraX) * easing
+                        cameraY += (heroY - cameraY) * easing
+                        constrainCamera()
+                    }
                     if (remaining.isEmpty()) {
                         val arrived = pendingId
                         pendingId = null
@@ -199,7 +220,7 @@ internal fun LivingMoonVillage(
                     moving && selected != null -> if (ru) "Идём: ${selected.title}" else "Walking to ${selected.title}"
                     moving -> if (ru) "По лунной мостовой…" else "Along the moonlit path…"
                     selected != null -> "${selected.title} · ${selected.status}"
-                    else -> if (ru) "Коснись земли или выбери здание" else "Tap the ground or choose a building"
+                    else -> if (ru) "Коснись для ходьбы · потяни карту" else "Tap to walk · drag to explore"
                 }
                 Text(hint, color = VillageInk.copy(alpha = .65f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -208,26 +229,34 @@ internal fun LivingMoonVillage(
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            val width = minOf(maxWidth, maxHeight * (1000f / 1400f))
-            val height = width * 1.4f
+            val width = maxWidth
+            val height = maxHeight
             val density = LocalDensity.current
             val widthPx = with(density) { width.toPx() }
             val heightPx = with(density) { height.toPx() }
-            val scale = widthPx / 1000f
+            val scale = (widthPx / 1000f).coerceAtLeast(.001f)
+            val overviewZoom = (heightPx / (1400f * scale)).coerceIn(.15f, 1f)
             fun screen(point: VillagePoint) = Offset(
-                (point.x - 500f) * scale * zoom + widthPx / 2 + panX,
-                (point.y - 700f) * scale * zoom + heightPx / 2 + panY,
+                (point.x - cameraX) * scale * zoom + widthPx / 2,
+                (point.y - cameraY) * scale * zoom + heightPx / 2,
             )
             fun world(point: Offset) = VillagePoint(
-                (point.x - widthPx / 2 - panX) / (scale * zoom) + 500f,
-                (point.y - heightPx / 2 - panY) / (scale * zoom) + 700f,
+                (point.x - widthPx / 2) / (scale * zoom) + cameraX,
+                (point.y - heightPx / 2) / (scale * zoom) + cameraY,
             )
-            fun constrainPan() {
-                panX = panX.coerceIn(-widthPx * (zoom - 1) / 2, widthPx * (zoom - 1) / 2)
-                panY = panY.coerceIn(-heightPx * (zoom - 1) / 2, heightPx * (zoom - 1) / 2)
+            fun updateCameraBounds() {
+                visibleWorldWidth = widthPx / (scale * zoom)
+                visibleWorldHeight = heightPx / (scale * zoom)
+                constrainCamera()
             }
-            LaunchedEffect(widthPx, heightPx, zoom) { constrainPan() }
-            Box(Modifier.size(width, height).clipToBounds().semantics { contentDescription = "pawhero_village_scene" }) {
+            LaunchedEffect(widthPx, heightPx, zoom) {
+                zoom = zoom.coerceIn(overviewZoom, 1.8f)
+                updateCameraBounds()
+            }
+            Box(Modifier.size(width, height).clipToBounds().testTag("pawhero_village_scene").semantics {
+                testTagsAsResourceId = true
+                contentDescription = if (ru) "Интерактивная деревня" else "Interactive village"
+            }) {
                 Canvas(Modifier.fillMaxSize()
                     .pointerInput(widthPx, heightPx) {
                         detectTapGestures { tap ->
@@ -241,9 +270,11 @@ internal fun LivingMoonVillage(
                     }
                     .pointerInput(widthPx, heightPx) {
                         detectTransformGestures { _, pan, change, _ ->
-                            zoom = (zoom * change).coerceIn(1f, 1.8f)
-                            panX += pan.x; panY += pan.y
-                            constrainPan()
+                            followHero = false
+                            zoom = (zoom * change).coerceIn(overviewZoom, 1.8f)
+                            cameraX -= pan.x / (scale * zoom)
+                            cameraY -= pan.y / (scale * zoom)
+                            updateCameraBounds()
                         }
                     }
                 ) {
@@ -300,36 +331,44 @@ internal fun LivingMoonVillage(
                     }
                 }
                 // Independent native targets keep TalkBack and the destinations list usable.
-                val markerWidth = 104.dp
+                val markerWidth = with(density) { (245f * scale * zoom).toDp() }.coerceIn(52.dp, 104.dp)
                 val markerWidthPx = with(density) { markerWidth.toPx() }
                 val markerHeightPx = with(density) { 48.dp.toPx() }
                 destinations.forEach { destination ->
                     val place = VillagePlaces.first { it.id == destination.id }
                     val p = screen(VillagePoint(place.x, place.foot + 28f))
-                    if (destination.id != selectedId && p.x in 0f..widthPx && p.y in 0f..heightPx) {
-                        Box(Modifier.offset { IntOffset((p.x - markerWidthPx / 2).roundToInt(), (p.y - markerHeightPx / 2).roundToInt()) }
+                    if (destination.id != selectedId && p.x in 0f..widthPx && p.y in (markerHeightPx / 2)..(heightPx - markerHeightPx / 2)) {
+                        Box(Modifier.offset { IntOffset((p.x - markerWidthPx / 2).coerceIn(0f, (widthPx - markerWidthPx).coerceAtLeast(0f)).roundToInt(), (p.y - markerHeightPx / 2).roundToInt()) }
                             .size(markerWidth, 48.dp)
-                            .semantics { contentDescription = "village_destination:${destination.id}" }
+                            .testTag("village_destination:${destination.id}")
+                            .semantics { contentDescription = "${destination.title}. ${destination.status}" }
                             .clickable { visit(destination) }, contentAlignment = Alignment.Center) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp),
                                 shape = RoundedCornerShape(12.dp), color = VillagePanel.copy(alpha = .91f),
                                 border = BorderStroke(1.dp, VillageInk.copy(alpha = .16f))) {
                                 Text(destination.title, color = VillageInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1, modifier = Modifier.padding(horizontal = 7.dp, vertical = 7.dp))
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp, vertical = 7.dp))
                             }
                         }
                     }
                 }
                 val hp = screen(VillagePoint(heroX, heroY))
                 Box(Modifier.offset { IntOffset(hp.x.roundToInt() - 24, hp.y.roundToInt() - 24) }.size(1.dp)
-                    .semantics { contentDescription = "village_hero:x=${heroX.roundToInt()};y=${heroY.roundToInt()};state=${if (moving) "moving" else "idle"};direction=$direction" })
+                    .testTag("village_hero:x=${heroX.roundToInt()};y=${heroY.roundToInt()};state=${if (moving) "moving" else "idle"};direction=$direction")
+                    .semantics {
+                        contentDescription = when {
+                            moving && selected != null -> if (ru) "Лис идёт: ${selected.title}" else "Fox walking to ${selected.title}"
+                            moving -> if (ru) "Лис идёт по мостовой" else "Fox walking in the courtyard"
+                            else -> if (ru) "Лис отдыхает в деревне" else "Fox resting in the village"
+                        }
+                    })
             }
             Row(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Surface(onClick = { zoom = (zoom + .25f).coerceAtMost(1.8f) }, shape = CircleShape, color = VillagePanel.copy(alpha = .92f)) {
                     Icon(Icons.Outlined.ZoomIn, contentDescription = if (ru) "Приблизить деревню" else "Zoom in", tint = VillageInk, modifier = Modifier.size(42.dp).padding(10.dp))
                 }
-                Surface(onClick = { zoom = 1f; panX = 0f; panY = 0f }, shape = CircleShape, color = VillagePanel.copy(alpha = .92f)) {
+                Surface(onClick = { followHero = false; zoom = overviewZoom; cameraX = 500f; cameraY = 700f; updateCameraBounds() }, shape = CircleShape, color = VillagePanel.copy(alpha = .92f)) {
                     Icon(Icons.Outlined.CenterFocusWeak, contentDescription = if (ru) "Показать всю деревню" else "Show village", tint = VillageInk, modifier = Modifier.size(42.dp).padding(10.dp))
                 }
             }
