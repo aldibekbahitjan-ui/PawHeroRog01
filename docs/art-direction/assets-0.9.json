@@ -1,0 +1,35 @@
+{
+  "version": "0.9.0-animation",
+  "assets": [
+    {
+      "file": "mobile/src/main/res/drawable-nodpi/moon_hero_motion.png",
+      "sha256": "fa0fec0e65eff2ffca9d5971651226fc4abc80101de902369815d56576725cdc",
+      "origin": "exec-34087bfe-4b1a-4fe4-b2a2-7112bb2a216f.png",
+      "columns": 8,
+      "rows": 4,
+      "width": 1774,
+      "height": 887,
+      "canonical_facing": "rows: down,right,up,left"
+    },
+    {
+      "file": "mobile/src/main/res/drawable-nodpi/moon_hero_action_motion.png",
+      "sha256": "981c1b6d225be0570698f7a947eef793804771fadd7fc65f0a3c468cebe1db7d",
+      "origin": "exec-ee6240e0-cb2f-4d11-95f5-cb67a6924331.png",
+      "columns": 8,
+      "rows": 4,
+      "width": 1774,
+      "height": 887,
+      "canonical_facing": "right"
+    },
+    {
+      "file": "mobile/src/main/res/drawable-nodpi/moon_enemy_combat_atlas.png",
+      "sha256": "9c8dc84fa1a16942400c316512ef8aeee7da39f3d1f1f6e745be5af6c57974f8",
+      "origin": "exec-c1a6733e-cb12-48a9-a29a-ab6cf56f04f5.png",
+      "columns": 8,
+      "rows": 4,
+      "width": 1774,
+      "height": 887,
+      "canonical_facing": "right"
+    }
+  ]
+}

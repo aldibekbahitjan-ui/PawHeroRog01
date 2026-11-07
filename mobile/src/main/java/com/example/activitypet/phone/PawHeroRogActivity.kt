@@ -1,8 +1,11 @@
 package com.example.activitypet.phone
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.KeyEvent
 import com.example.activitypet.engine.FallenHeroSnapshot
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -50,11 +53,19 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
@@ -83,12 +94,32 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import com.example.activitypet.engine.PresentationMotion
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.random.Random
 import java.util.UUID
 
 class PawHeroRogActivity : ComponentActivity() {
+    private var currentRun: RogRunState? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val run = currentRun
+        if (run?.phase?.value == RogPhase.COMBAT && event.keyCode in setOf(KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_SPACE)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                // P always pauses; Space and the on-screen control toggle resume.
+                run.combatPaused.value = if (event.keyCode == KeyEvent.KEYCODE_P) true else !run.combatPaused.value
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -118,6 +149,7 @@ class PawHeroRogActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 RogRunViewModel(boosts, mapLabel) as T
         })[RogRunViewModel::class.java]
+        currentRun = retainedRun.run
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -727,6 +759,8 @@ private class RogRunState(boosts: DailyBoosts, mapLabel: String) {
     val combatState = mutableStateOf<CombatState?>(null)
     val activeCombatEvent = mutableStateOf<CombatVisualEvent?>(null)
     val activeCombatEventToken = mutableIntStateOf(0)
+    val activeCombatEventElapsedMs = mutableLongStateOf(0L)
+    val combatPaused = mutableStateOf(false)
     val currentEncounterRank = mutableStateOf(EncounterRank.NORMAL)
     val defeatedEnemyNames = mutableStateOf("")
     val victoryXp = mutableIntStateOf(0)
@@ -736,11 +770,13 @@ private class RogRunState(boosts: DailyBoosts, mapLabel: String) {
     // or onStop. Resuming does not roll a different attack or apply damage twice.
     var pendingResolvedTurn: CombatState? = null
     var pendingEventIndex: Int = 0
+    var pendingEventStarted: Boolean = false
     var runId: String = UUID.randomUUID().toString()
     var fallenRecorded: Boolean = false
     val activeSeconds = mutableIntStateOf(0)
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun PawHeroRogGame(
     run: RogRunState,
@@ -755,6 +791,9 @@ private fun PawHeroRogGame(
     val legacyStore = remember(context) { SurvivorLegacyStore(context.applicationContext) }
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val isForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val combatForeground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    var combatPaused by run.combatPaused
+    val activeCombatEventElapsedMs by run.activeCombatEventElapsedMs
     var phase by run.phase
     var currentCell by run.currentCell
     var isBoardMoving by run.isBoardMoving
@@ -889,6 +928,9 @@ private fun PawHeroRogGame(
     }
 
     fun startCombat(cell: Int, rank: EncounterRank) {
+        combatPaused = false
+        run.pendingEventStarted = false
+        run.activeCombatEventElapsedMs.longValue = 0L
         activeCombatEvent = null
         currentEncounterRank = rank
         val enemies = enemyGroupFor(cell, rank, level, rollCount, mapLabel)
@@ -1105,6 +1147,9 @@ private fun PawHeroRogGame(
         combatState = null
         run.pendingResolvedTurn = null
         run.pendingEventIndex = 0
+        run.pendingEventStarted = false
+        run.activeCombatEventElapsedMs.longValue = 0L
+        combatPaused = false
         activeCombatEvent = null
         timerRunning = false
         reps = 0
@@ -1179,11 +1224,11 @@ private fun PawHeroRogGame(
         }
     }
 
-    LaunchedEffect(phase, combatState?.serial, combatState?.running, isForeground) {
+    LaunchedEffect(phase, combatState?.serial, combatState?.running, combatForeground, combatPaused) {
         val state = combatState ?: return@LaunchedEffect
-        if (!isForeground || phase != RogPhase.COMBAT || !state.running) return@LaunchedEffect
+        if (!combatForeground || combatPaused || phase != RogPhase.COMBAT || !state.running) return@LaunchedEffect
 
-        delay(180L)
+        if (run.pendingResolvedTurn == null) delay(180L)
         val resolved = run.pendingResolvedTurn ?: (if (state.turn == CombatTurn.HERO) {
             resolveHeroTurn(state, ownedSkills, level, boosts)
         } else {
@@ -1196,16 +1241,33 @@ private fun PawHeroRogGame(
         val timeline = compactCombatTimeline(resolved.visualEvents)
         while (run.pendingEventIndex < timeline.size) {
             val event = timeline[run.pendingEventIndex]
-            activeCombatEventToken += 1
-            activeCombatEvent = event
-            delay(event.durationMs)
+            if (!run.pendingEventStarted) {
+                activeCombatEventToken += 1
+                activeCombatEvent = event
+                run.activeCombatEventElapsedMs.longValue = 0L
+                run.pendingEventStarted = true
+            }
+            while (run.activeCombatEventElapsedMs.longValue < event.durationMs) {
+                val remaining = event.durationMs - run.activeCombatEventElapsedMs.longValue
+                val startedAt = SystemClock.uptimeMillis()
+                try {
+                    delay(minOf(33L, remaining))
+                } finally {
+                    val elapsed = (SystemClock.uptimeMillis() - startedAt).coerceIn(0L, remaining)
+                    run.activeCombatEventElapsedMs.longValue += elapsed
+                }
+            }
             run.pendingEventIndex += 1
+            run.pendingEventStarted = false
+            run.activeCombatEventElapsedMs.longValue = 0L
         }
         activeCombatEvent = null
         val next = resolved.copy(visualEvents = emptyList())
         combatState = next
         run.pendingResolvedTurn = null
         run.pendingEventIndex = 0
+        run.pendingEventStarted = false
+        run.activeCombatEventElapsedMs.longValue = 0L
 
         if (next.heroHp <= 0) {
             recordFallenHero()
@@ -1232,7 +1294,8 @@ private fun PawHeroRogGame(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = RogNavyDeep) {
+    BackHandler(enabled = phase == RogPhase.COMBAT) { combatPaused = !combatPaused }
+    Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = RogNavyDeep) {
         when (phase) {
             RogPhase.COMBAT -> combatState?.let {
                 AutomaticCombatScreen(
@@ -1241,6 +1304,12 @@ private fun PawHeroRogGame(
                     skillCount = ownedSkills.size,
                     activeEvent = activeCombatEvent,
                     playbackToken = activeCombatEventToken,
+                    presentationActive = combatForeground && !combatPaused,
+                    eventElapsedMs = activeCombatEventElapsedMs,
+                    paused = combatPaused,
+                    onTogglePause = { combatPaused = !combatPaused },
+                    defeatedActorIds = compactCombatTimeline(run.pendingResolvedTurn?.visualEvents.orEmpty())
+                        .take(run.pendingEventIndex).filter { event -> event.actor == CombatVisualActor.ENEMY && event.action == RogSpriteAction.DIE }.map { event -> event.actorId }.toSet(),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -2846,7 +2915,9 @@ private fun LoopBoard(
             }
             val animatedHeroX by animateFloatAsState(targetPoint.first, tween(240), label = "board-hero-x")
             val animatedHeroY by animateFloatAsState(targetPoint.second, tween(240), label = "board-hero-y")
-            MoonFoxArt(
+            RogBoardFox(
+                x = animatedHeroX, y = animatedHeroY, moving = isMoving,
+                boardWidthPx = widthPx, boardHeightPx = heightPx,
                 modifier = Modifier.zIndex(animatedHeroY + 0.2f)
                     .offset(boardWidth * animatedHeroX - heroSize / 2f, boardHeight * animatedHeroY - heroSize * 0.90f)
                     .size(heroSize).graphicsLayer {
@@ -2854,7 +2925,6 @@ private fun LoopBoard(
                         scaleY = heroScale
                         rotationZ = if (isMoving) 2f else 0f
                     },
-                animated = true,
             )
         }
         // Soft framing keeps HUD text readable while the central playfield retains its slate colours.
@@ -2888,7 +2958,7 @@ private fun DiceActionRow(
         Button(
             onClick = onRoll,
             enabled = enabled,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).fillMaxHeight().testTag("rog_board_roll"),
             colors = ButtonDefaults.buttonColors(
                 containerColor = RogGold,
                 contentColor = RogNavyDeep,
@@ -2904,6 +2974,47 @@ private fun DiceActionRow(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+@Composable
+private fun RogBoardFox(x: Float, y: Float, moving: Boolean, boardWidthPx: Float, boardHeightPx: Float, modifier: Modifier = Modifier) {
+    val atlas = rememberMoonAtlas(R.drawable.moon_hero_motion)
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val active = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val currentX by rememberUpdatedState(x)
+    val currentY by rememberUpdatedState(y)
+    val currentlyMoving by rememberUpdatedState(moving)
+    var distance by remember { mutableFloatStateOf(0f) }
+    var direction by remember { mutableIntStateOf(0) }
+    var clock by remember { mutableFloatStateOf(0f) }
+    var previousX by remember { mutableFloatStateOf(x) }
+    var previousY by remember { mutableFloatStateOf(y) }
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
+        var previousTime = 0L
+        while (isActive) {
+            withFrameNanos { now ->
+                if (previousTime != 0L) clock += ((now - previousTime) / 1_000_000_000f).coerceIn(0f, .2f)
+                previousTime = now
+                val dx = (currentX - previousX) * boardWidthPx
+                val dy = (currentY - previousY) * boardHeightPx
+                if (currentlyMoving && abs(dx) + abs(dy) > .05f) {
+                    direction = if (abs(dx) > abs(dy)) { if (dx > 0) 1 else 3 } else { if (dy > 0) 0 else 2 }
+                    distance += hypot(dx, dy)
+                }
+                previousX = currentX; previousY = currentY
+            }
+            delay(16L)
+        }
+    }
+    Canvas(modifier) {
+        val h = size.minDimension * .98f
+        val foot = Offset(size.width / 2f, size.height * .9f)
+        val frame = if (moving && active) PresentationMotion.distanceWalkFrame(distance, (h * 1.3f).coerceAtLeast(1f)) else 0
+        drawOval(Color(0x66070B16), topLeft = foot - Offset(h * .23f, h * .035f), size = androidx.compose.ui.geometry.Size(h * .46f, h * .07f))
+        drawMoonHero(atlas, foot - Offset(0f, h * .42f), h, direction = direction, frame = frame, columns = 8,
+            scaleX = 1f + sin(clock * 2.2f) * .004f, scaleY = 1f + sin(clock * 2.2f) * .009f)
     }
 }
 
@@ -2990,11 +3101,12 @@ private fun SkillChoiceScreen(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            choices.forEach { skill ->
+            choices.forEachIndexed { choiceIndex, skill ->
                 val oldLevel = ownedSkills.firstOrNull { it.id == skill.id }?.level
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("rog_skill_pick_$choiceIndex")
                         .clickable { onPick(skill) },
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF292C43),
