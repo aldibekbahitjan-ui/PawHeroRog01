@@ -1,0 +1,99 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "01-onboarding",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "02-home",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-01-idle",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-interrupted",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-route-interruption",
+      "details": "Destinations sheet stayed open past the cancelled Forge arrival"
+    },
+    {
+      "step": "village-02-walking-to-forge",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "village-03-forge-open",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-forge-arrival",
+      "details": "{\"from\": {\"x\": 500.0, \"y\": 1030.0, \"state\": \"idle\"}, \"to\": {\"x\": 170.0, \"y\": 665.0, \"state\": \"idle\"}}"
+    },
+    {
+      "step": "village-04-return-from-forge",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-05-ground-walk",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "village-ground-arrival",
+      "details": "{\"from\": {\"x\": 170.0, \"y\": 665.0, \"state\": \"idle\"}, \"to\": {\"x\": 500.0, \"y\": 867.0, \"state\": \"idle\"}}"
+    },
+    {
+      "step": "village-06-ground-arrival",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "03-rog-entry",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "android-fullscreen-tip",
+      "details": "Acknowledged the system fullscreen education overlay"
+    },
+    {
+      "step": "rog-board-walking",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "rog-facing",
+      "details": "{\"board_rolls\": 3, \"actors\": {\"hero\": {\"facing\": \"right\", \"bounds\": [44, 617, 510, 1648]}, \"enemy_1\": {\"facing\": \"left\", \"bounds\": [571, 617, 1037, 1648]}}}"
+    },
+    {
+      "step": "rog-combat-facing",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "rog-attack-presentation",
+      "details": "rog_combat_event:action=ATTACK;actor=HERO;token=13"
+    },
+    {
+      "step": "rog-combat-attack",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "rog-animation-clip",
+      "details": "12-second native screen recording saved; no FPS claim"
+    },
+    {
+      "step": "04-portal-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "05-survivor",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "06-survivor-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    }
+  ],
+  "scope": "Native launch, normal default onboarding, home, Rog entry, survivor entry and pause. No physical integrations or gameplay balance coverage. Live village: walking screenshots, hero displacement, cancellation by destinations sheet, Forge sheet on a later arrival, return and ground-tap movement; no purchase or upgrade is performed. Animation: normal Rog skill/dice navigation into combat, opposing sprite facing, paused event freeze, attack/cast presentation and optional native recording. No frame-rate or AAA-quality certification."
+}
