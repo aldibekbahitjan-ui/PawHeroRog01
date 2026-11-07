@@ -35,7 +35,9 @@ import kotlin.math.min
 @Composable
 fun rememberMoonAtlas(resource: Int): ImageBitmap {
     val resources = LocalContext.current.resources
-    return remember(resources, resource) { ImageBitmap.imageResource(resources, resource) }
+    // Keep both movement and action sheets when the same actor switches its pose.
+    val sheets = remember(resources) { mutableMapOf<Int, ImageBitmap>() }
+    return sheets.getOrPut(resource) { ImageBitmap.imageResource(resources, resource) }
 }
 
 private val EchoFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
