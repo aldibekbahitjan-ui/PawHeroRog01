@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import com.example.activitypet.engine.EngineResult
+import com.example.activitypet.engine.PresentationMotion
 import com.example.activitypet.engine.FallenHeroSnapshot
 import com.example.activitypet.engine.EchoRules
 import com.example.activitypet.engine.CombatKit
@@ -94,6 +95,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -541,6 +543,13 @@ private data class Enemy(
     var visualDirection: FoxWalkDirection = foxDirectionFrom(facing),
     var visualDirectionCandidate: FoxWalkDirection = visualDirection,
     var visualDirectionCandidateTimer: Float = 0f,
+    // Presentation state never participates in steering, damage, cooldowns or loot.
+    var visualTravel: Float = 0f,
+    var visualSpeed: Float = 0f,
+    var visualAttackAge: Float = 10f,
+    var visualHitAge: Float = 10f,
+    var visualLastHp: Float = hp,
+    var visualFacingLeft: Boolean = false,
     val bossId: BossId? = null,
     var skillACooldown: Float = 0f,
     var skillBCooldown: Float = 0f,
@@ -572,6 +581,16 @@ private data class Enemy(
     var surroundRole: Int = 0,
     var surroundOffsetScale: Float = 1f,
     var testLabMechanicUnit: Boolean = false,
+)
+
+/** Short-lived presentation snapshot; the actual enemy is removed/rewarded immediately. */
+private data class DefeatedEnemyVisual(
+    val position: Vec2,
+    val kind: EnemyKind,
+    val bossId: BossId?,
+    val echo: Boolean,
+    val facingLeft: Boolean,
+    var age: Float = 0f,
 )
 
 private data class Projectile(
@@ -1742,9 +1761,10 @@ private fun SpiritRunView(
     val context = LocalContext.current
     val isDeadLake = theme.type == BiomeType.DEAD_LAKE
     // Decode the shared atlases once for the entire run, never per entity.
-    val moonHeroAtlas = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_hero_atlas) }
+    val moonHeroAtlas = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_hero_motion) }
     val moonEnemyAtlas = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_enemy_atlas) }
-    val moonHeroActions = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_hero_actions) }
+    val moonHeroActions = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_hero_action_motion) }
+    val moonEnemyCombat = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_enemy_combat_atlas) }
     val decorSprites = remember(theme.type) {
         loadDecorSprites(context, if (theme.type == BiomeType.DEAD_LAKE) "decor/dead_lake" else "decor/items")
     }
@@ -1854,6 +1874,12 @@ private fun SpiritRunView(
     var testChainInitialized by remember(seed) { mutableStateOf(false) }
     var playerCastGlow by remember { mutableFloatStateOf(0f) }
     var playerHitVisualTimer by remember { mutableFloatStateOf(0f) }
+    var playerVisualTravel by remember { mutableFloatStateOf(0f) }
+    var playerVisualSpeed by remember { mutableFloatStateOf(0f) }
+    var playerAttackVisualAge by remember { mutableFloatStateOf(10f) }
+    var playerCastVisualAge by remember { mutableFloatStateOf(10f) }
+    var playerActionDirection by remember { mutableStateOf(Vec2(1f, 0f)) }
+    var playerVisualFacingLeft by remember { mutableStateOf(false) }
     var attackCooldown by remember { mutableFloatStateOf(0f) }
     var bonusHp by remember { mutableFloatStateOf(0f) }
     var damageMul by remember { mutableFloatStateOf(1f) }
@@ -1871,6 +1897,7 @@ private fun SpiritRunView(
     var screenShake by remember { mutableFloatStateOf(0f) }
     val playerTrail = remember { mutableStateListOf<Pair<Vec2, Float>>() }
     val enemies = remember { mutableStateListOf<Enemy>() }
+    val defeatedEnemyVisuals = remember { mutableStateListOf<DefeatedEnemyVisual>() }
     val pendingEnemySpawns = remember { mutableListOf<Enemy>() }
     val projectiles = remember { mutableStateListOf<Projectile>() }
     val enemySkillShots = remember { mutableStateListOf<EnemySkillShot>() }
@@ -1959,6 +1986,11 @@ private fun SpiritRunView(
         }
     }
 
+    fun facePlayerAction(direction: Vec2) {
+        playerActionDirection = direction
+        playerVisualFacingLeft = PresentationMotion.facingToward(0f, direction.x, playerVisualFacingLeft, .02f)
+    }
+
     fun dealDamageToEnemy(enemy: Enemy, rawDamage: Float) {
         var equipmentAndUpgradeMultiplier = forgeHeroDamageMultiplier
         if (enemy.kind == EnemyKind.BOSS) {
@@ -1977,6 +2009,7 @@ private fun SpiritRunView(
         }
         val finalDamage = rawDamage * equipmentAndUpgradeMultiplier * (1f - activeResistance)
         enemy.hp -= finalDamage
+        if (finalDamage > 0f) enemy.visualHitAge = 0f
         if (damageNumbers.size < 70 && finalDamage >= 0.8f) {
             val jitter = Vec2((random.nextFloat() - 0.5f) * 26f, -enemy.radius * 0.82f)
             val color = when (enemy.kind) {
@@ -2497,6 +2530,7 @@ private fun SpiritRunView(
         if (paused || levelUpChoices.isNotEmpty() || riftCooldown > 0f) return
         val dashDistance = (if (foxDoubleDash) 300f else 220f) * riftDistanceMul
         val dashDir = if (dragVector.length() > 0.1f) dragVector.normalized() else lastMoveDir
+        facePlayerAction(dashDir)
         val startPosition = player
         playerTrail += player to 0.35f
         player = moveWithCollision(player, player + dashDir * dashDistance)
@@ -2524,6 +2558,7 @@ private fun SpiritRunView(
             maxLife = 0.15f,
         )
         playerCastGlow = 0.15f
+        playerCastVisualAge = 0f
         if (riftLevel >= 5) riftShieldTimer = max(riftShieldTimer, 1.4f)
         if (foxAfterimage) {
             enemies.forEach { enemy: Enemy ->
@@ -2541,6 +2576,7 @@ private fun SpiritRunView(
 
     fun castFireball(target: Vec2) {
         if (paused || levelUpChoices.isNotEmpty() || fireballCooldown > 0f) return
+        facePlayerAction((target - player).normalized())
         val radius = 145f * fireballRadiusMul
         val blastTargets = if (twinFireball) {
             val side = Vec2(-lastMoveDir.y, lastMoveDir.x).normalized()
@@ -2581,6 +2617,7 @@ private fun SpiritRunView(
             burst(blastTarget, Color(0xFF79C3FF), if (index == 0) 24 else 16, 180f)
         }
         playerCastGlow = 0.15f
+        playerCastVisualAge = 0f
         screenShake = max(screenShake, 0.55f)
         val baseFireballCooldown = (7.0f - fireballCooldownBonus).coerceAtLeast(3.4f)
         fireballCooldown = baseFireballCooldown * effectiveCooldownFactor
@@ -2599,6 +2636,7 @@ private fun SpiritRunView(
             maxLife = 0.15f,
         )
         playerCastGlow = 0.15f
+        playerCastVisualAge = 0f
         enemies.forEach { enemy: Enemy ->
             val delta = enemy.position - center
             val distance = delta.length()
@@ -2649,6 +2687,7 @@ private fun SpiritRunView(
         if (!isMageCaster || paused || levelUpChoices.isNotEmpty()) return
         mageRuneSequence = (mageRuneSequence + rune).takeLast(2)
         playerCastGlow = 0.12f
+        playerCastVisualAge = 0f
         val color = if (rune == MageRune.FLAME) Color(0xFFFF7A3D) else Color(0xFF67E8F9)
         burst(player, color, 8, 55f)
     }
@@ -2684,6 +2723,7 @@ private fun SpiritRunView(
         if (!isMageCaster || paused || levelUpChoices.isNotEmpty() || fireballCooldown > 0f) return
         val sequence = mageRuneSequence
         val target = nearestMageTarget()
+        facePlayerAction((target - player).normalized())
         val spellName = mageComboName(sequence)
         when (sequence) {
             emptyList<MageRune>() -> {
@@ -2742,6 +2782,7 @@ private fun SpiritRunView(
         bossBannerTimer = max(bossBannerTimer, 1.1f)
         mageRuneSequence = emptyList()
         playerCastGlow = 0.18f
+        playerCastVisualAge = 0f
     }
 
 
@@ -2825,6 +2866,7 @@ private fun SpiritRunView(
 
     fun clearCombatStateAfterRun() {
         enemies.clear()
+        defeatedEnemyVisuals.clear()
         pendingEnemySpawns.clear()
         projectiles.clear()
         enemySkillShots.clear()
@@ -3530,6 +3572,14 @@ private fun SpiritRunView(
             }
             val dt = 0.016f
             elapsed += dt
+            playerAttackVisualAge = (playerAttackVisualAge + dt).coerceAtMost(10f)
+            playerCastVisualAge = (playerCastVisualAge + dt).coerceAtMost(10f)
+            val defeatedIterator = defeatedEnemyVisuals.iterator()
+            while (defeatedIterator.hasNext()) {
+                val defeated = defeatedIterator.next()
+                defeated.age += dt
+                if (defeated.age >= .36f) defeatedIterator.remove()
+            }
             wave = 1 + (elapsed / 22f).toInt()
             bossBannerTimer = max(0f, bossBannerTimer - dt)
             rpgToastTimer = max(0f, rpgToastTimer - dt)
@@ -3700,7 +3750,11 @@ private fun SpiritRunView(
             val currentPlayerMoveSpeed = stats.moveSpeed * moveSpeedMul * potionMoveSpeedMul * pactMoveSpeedMul * theme.heroMoveFactor * controlFactor * terrainMoveFactor
             val move = dragVector.normalized() * (currentPlayerMoveSpeed * dt)
             if (move.length() > 0.01f && random.nextFloat() < 0.18f) playerTrail += player to 0.28f
+            val beforePlayerMove = player
             player = moveWithCollision(player, player + move)
+            val actualPlayerDistance = (player - beforePlayerMove).length()
+            playerVisualTravel = (playerVisualTravel + actualPlayerDistance) % 2240f
+            playerVisualSpeed = actualPlayerDistance / dt
 
             val bossSpawnPressure = if (activeBossExists()) 0.35f else 1f
             if (random.nextFloat() < (0.014f * theme.enemySpeedFactor + wave * 0.0007f) * 1.5f * bossSpawnPressure * pactSpawnPressureMul) spawnEnemy()
@@ -3748,8 +3802,13 @@ private fun SpiritRunView(
                 enemies.firstOrNull { it.kind == EnemyKind.BOSS && it.bossId == BossId.BANSHI && it.hp > 0f }
             } else null
             val nearest = focusedBanshi ?: enemies.minByOrNull { (it.position - player).length() }
+            if (nearest != null && attackCooldown in 0f..min(.09f, (stats.attackInterval / attackSpeedMul) * .25f)) {
+                facePlayerAction((nearest.position - player).normalized())
+            }
             if (nearest != null && attackCooldown <= 0f) {
                 val dir = (nearest.position - player).normalized()
+                facePlayerAction(dir)
+                playerAttackVisualAge = 0f
                 val crit = if (random.nextFloat() < (stats.critChance + critBonus).coerceAtMost(0.55f)) 1.6f else 1f
                 projectiles += Projectile(
                     position = player,
@@ -4131,6 +4190,11 @@ private fun SpiritRunView(
             val enemyIterator = enemies.iterator()
             while (enemyIterator.hasNext()) {
                 val enemy = enemyIterator.next()
+                val previousAttackCooldown = enemy.attackCooldown
+                enemy.visualAttackAge = (enemy.visualAttackAge + dt).coerceAtMost(10f)
+                enemy.visualHitAge = (enemy.visualHitAge + dt).coerceAtMost(10f)
+                if (enemy.hp < enemy.visualLastHp - .01f) enemy.visualHitAge = 0f
+                enemy.visualLastHp = enemy.hp
                 enemy.hitFlash = max(0f, enemy.hitFlash - dt * 2f)
                 enemy.attackCooldown -= dt
                 enemy.dashCooldown -= dt
@@ -4310,11 +4374,17 @@ private fun SpiritRunView(
                 }
                 updateEnemyVisualDirection(
                     enemy = enemy,
-                    targetDirection = visualMoveDir,
+                    targetDirection = if (distanceToPlayer > .1f) dir else visualMoveDir,
                     dt = dt,
                     immediate = isDashing,
                 )
+                val beforeEnemyMove = enemy.position
                 enemy.position = clampInsideWorld(enemy.position + moveDir * moveSpeed * dt, worldWidth, worldHeight)
+                val actualEnemyDistance = (enemy.position - beforeEnemyMove).length()
+                enemy.visualTravel = (enemy.visualTravel + actualEnemyDistance) % 5600f
+                enemy.visualSpeed = actualEnemyDistance / dt
+                enemy.visualFacingLeft = PresentationMotion.facingToward(
+                    enemy.position.x, player.x, enemy.visualFacingLeft, 5f)
 
                 if (enemy.kind == EnemyKind.CASTER && enemy.attackCooldown <= 0f) {
                     enemySkillShots += EnemySkillShot(
@@ -4351,6 +4421,10 @@ private fun SpiritRunView(
                 }
 
                 val distance = (enemy.position - player).length()
+                if (enemy.attackCooldown > previousAttackCooldown + .05f ||
+                    (distance < enemy.radius + 24f && enemy.visualAttackAge > .72f && enemy.stunTimer <= 0f)) {
+                    enemy.visualAttackAge = 0f
+                }
                 if (
                     enemy.kind == EnemyKind.BOSS &&
                     enemy.bossId == BossId.BANSHI &&
@@ -4400,6 +4474,7 @@ private fun SpiritRunView(
                     }
                     screenShake = max(screenShake, if (enemy.kind == EnemyKind.BOSS) 0.44f else 0.35f)
                 }
+                if (enemy.attackCooldown > previousAttackCooldown + .05f) enemy.visualAttackAge = 0f
                 if (enemy.hp <= 0f) {
                     if (enemy.specialScoutActive && enemy.summonOwnerBossId == BossId.RAT_LORD) {
                         enemies.firstOrNull {
@@ -4503,6 +4578,9 @@ private fun SpiritRunView(
                     }
                     pickups += Pickup(enemy.position, xp = xpGain.coerceAtLeast(1), resources = resourceDropForEnemy(enemy))
                     burst(enemy.position, enemy.color, if (enemy.kind == EnemyKind.ELITE || enemy.kind == EnemyKind.CHAMPION || enemy.kind == EnemyKind.BOSS) 18 else 10, 120f)
+                    if (defeatedEnemyVisuals.size >= 32) defeatedEnemyVisuals.removeAt(0)
+                    defeatedEnemyVisuals += DefeatedEnemyVisual(enemy.position, enemy.kind, enemy.bossId,
+                        enemy.legacyHero != null, enemy.visualFacingLeft)
                     enemyIterator.remove()
                 }
             }
@@ -4666,7 +4744,11 @@ private fun SpiritRunView(
     ) {
         val screenWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val screenHeight = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val shakeOffset = if (!runFinished && screenShake > 0.01f) Vec2((random.nextFloat() - 0.5f) * 18f * screenShake, (random.nextFloat() - 0.5f) * 18f * screenShake) else Vec2.Zero
+        // Rendering must never consume the gameplay RNG; elapsed freezes with pause/lifecycle.
+        val shakeOffset = if (!runFinished && screenShake > 0.01f) Vec2(
+            sin(elapsed * 87f) * 8f * screenShake,
+            sin(elapsed * 113f + .7f) * 6f * screenShake,
+        ) else Vec2.Zero
         val camera = Vec2(
             x = player.x.coerceIn(screenWidth * 0.5f, worldWidth - screenWidth * 0.5f) + shakeOffset.x,
             y = player.y.coerceIn(screenHeight * 0.5f, worldHeight - screenHeight * 0.5f) + shakeOffset.y,
@@ -4919,13 +5001,19 @@ private fun SpiritRunView(
                 }
             }
 
+            defeatedEnemyVisuals.forEach { defeated ->
+                val p = toScreen(defeated.position)
+                if (p.x > -180f && p.x < size.width + 180f && p.y > -180f && p.y < size.height + 180f) {
+                    drawDefeatedEnemy(defeated, p, moonEnemyCombat, moonHeroActions)
+                }
+            }
             enemies.forEach { enemy: Enemy ->
                 val p = toScreen(enemy.position)
                 if (p.x > -80f && p.x < size.width + 80f && p.y > -80f && p.y < size.height + 80f) {
                     if (enemy.banshiSoulWailCastTimer > 0f || enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f) {
                         drawCircle(MoonCoral.copy(alpha = 0.70f), enemy.radius + 12f, p, style = Stroke(2.5f))
                     }
-                    drawEnemy(enemy, p, elapsed, moonEnemyAtlas, moonHeroAtlas)
+                    drawEnemy(enemy, p, elapsed, moonEnemyAtlas, moonEnemyCombat, moonHeroAtlas, moonHeroActions)
                 }
             }
 
@@ -4952,43 +5040,88 @@ private fun SpiritRunView(
             val companion = playerOffset + Offset(34f, -43f + sin(elapsed * 2f) * 4f)
             drawCircle(MoonInk.copy(alpha = 0.10f), 12f, companion)
             drawDiamond(companion, 5f, MoonInk.copy(alpha = 0.88f))
-            val isMoving = dragVector.length() > 0.08f && playerStunTimer <= 0f && playerRootTimer <= 0f
+            val isMoving = playerVisualSpeed > 1f && playerStunTimer <= 0f && playerRootTimer <= 0f
             val heroHeight = 48.dp.toPx().coerceIn(108f, 160f)
-            val castEffect = playerCastEffects.lastOrNull { it.life > 0f }
             val attackInterval = (stats.attackInterval / attackSpeedMul).coerceAtLeast(0.12f)
-            val attackDuration = min(0.22f, attackInterval * 0.7f)
-            val attackAge = attackInterval - attackCooldown
+            val anticipating = attackCooldown in .001f..min(.09f, attackInterval * .25f) && enemies.any { it.hp > 0f }
             val action = when {
                 hp <= 0f || runFinished -> 3
+                playerCastVisualAge < .36f -> 1
+                playerAttackVisualAge < .30f || anticipating -> 0
                 playerHitVisualTimer > 0f -> 2
-                playerCastGlow > 0f || castEffect != null -> 1
-                attackCooldown > 0f && attackAge in 0f..attackDuration -> 0
                 else -> -1
             }
+            val stridePhase = playerVisualTravel / 28f
+            val step = sin(stridePhase * PI.toFloat() / 4f)
+            val breath = sin(elapsed * 2.4f)
+            val foot = playerOffset + Offset(0f, heroHeight * .42f)
+            val shadowWidth = heroHeight * (if (isMoving) .48f - abs(step) * .035f else .48f)
+            drawOval(Color(0xFF070A15).copy(alpha = .30f),
+                topLeft = foot - Offset(shadowWidth / 2f, 4f), size = Size(shadowWidth, heroHeight * .075f))
+            var sx = 1f
+            var sy = 1f
+            var lean = 0f
+            var shift = Offset.Zero
+            var frame = 0
+            var flash = 0f
             if (action >= 0) {
-                val actionProgress = when (action) {
-                    0 -> attackAge / attackDuration.coerceAtLeast(0.01f)
-                    1 -> castEffect?.let { 1f - it.life / it.maxLife.coerceAtLeast(0.01f) }
-                        ?: (1f - playerCastGlow / 0.18f)
-                    2 -> 1f - playerHitVisualTimer / 0.20f
-                    else -> 1f
+                when (action) {
+                    0 -> {
+                        // Wind-up uses the existing cooldown; the release phase begins on the real shot event.
+                        val release = playerAttackVisualAge.coerceAtMost(.30f) / .30f
+                        val snap = if (anticipating && playerAttackVisualAge >= .30f) {
+                            PresentationMotion.attackOffset((1f - attackCooldown / .09f).coerceIn(0f, 1f) * .20f)
+                        } else PresentationMotion.attackOffset(.375f + release * .625f)
+                        val attackDirection = if (playerActionDirection.length() > .01f) playerActionDirection else lastMoveDir
+                        shift = Offset(attackDirection.x, attackDirection.y) * (heroHeight * .075f * snap)
+                        sx = 1f + snap * .035f; sy = 1f - snap * .025f
+                        lean = if (attackDirection.x < 0f) -3.8f * snap else 3.8f * snap
+                        frame = if (anticipating && playerAttackVisualAge >= .30f) {
+                            PresentationMotion.actionFrame(1f - attackCooldown / .09f, frameCount = 3)
+                        } else 3 + PresentationMotion.actionFrame(release, frameCount = 5)
+                    }
+                    1 -> {
+                        val progress = (playerCastVisualAge / .36f).coerceIn(0f, 1f)
+                        val lift = sin(progress * PI.toFloat())
+                        shift = Offset(0f, -heroHeight * .025f * lift)
+                        sy = 1f + .025f * lift; sx = 1f - .02f * lift
+                        frame = PresentationMotion.actionFrame(progress)
+                    }
+                    2 -> {
+                        val progress = (1f - playerHitVisualTimer / .20f).coerceIn(0f, 1f)
+                        val recoil = sin(progress * PI.toFloat())
+                        val away = if (playerActionDirection.length() > .01f) playerActionDirection else lastMoveDir
+                        shift = Offset(-away.x, -away.y) * (heroHeight * .035f * recoil)
+                        sx = 1f + .055f * recoil; sy = 1f - .065f * recoil
+                        flash = (playerHitVisualTimer / .20f).coerceIn(0f, 1f) * .70f
+                        frame = PresentationMotion.actionFrame(progress)
+                    }
+                    else -> { frame = 7; sy = .96f }
+                }
+                if (action != 2 && action != 3 && playerHitVisualTimer > 0f) {
+                    val impact = (playerHitVisualTimer / .20f).coerceIn(0f, 1f)
+                    sx += impact * .025f; sy -= impact * .035f
+                    flash = max(flash, impact * .65f)
                 }
                 drawMoonHeroAction(
-                    atlas = moonHeroActions,
-                    center = playerOffset,
-                    height = heroHeight,
-                    action = action,
-                    frame = (actionProgress.coerceIn(0f, 1f) * 4f).toInt().coerceIn(0, 3),
+                    atlas = moonHeroActions, center = playerOffset + shift, height = heroHeight,
+                    action = action, frame = frame, columns = 8,
+                    flipX = playerVisualFacingLeft, scaleX = sx, scaleY = sy,
+                    rotationDegrees = lean, flash = flash,
                 )
             } else {
+                val bob = if (isMoving) -abs(step) * heroHeight * .018f else -breath * heroHeight * .007f
+                sx = if (isMoving) 1f + abs(step) * .018f else 1f - breath * .006f
+                sy = if (isMoving) 1f - abs(step) * .014f else 1f + breath * .008f
+                lean = if (isMoving) step * 1.4f else breath * .35f
                 drawMoonHero(
-                    atlas = moonHeroAtlas,
-                    center = playerOffset,
-                    height = heroHeight,
-                    direction = moonDirection(foxDirectionFrom(lastMoveDir)),
-                    frame = if (isMoving) (elapsed * 7f).toInt() % 4 else 0,
+                    atlas = moonHeroAtlas, center = playerOffset + Offset(0f, bob), height = heroHeight,
+                    direction = moonDirection(foxDirectionFrom(if (isMoving) lastMoveDir else playerActionDirection)),
+                    frame = if (isMoving) PresentationMotion.distanceWalkFrame(playerVisualTravel, 224f) else 0, columns = 8,
+                    scaleX = sx, scaleY = sy, rotationDegrees = lean,
                 )
             }
+
         }
 
         InGameHudOverlay(
@@ -6596,56 +6729,131 @@ private fun moonDirection(direction: FoxWalkDirection): Int = when (direction) {
     FoxWalkDirection.LEFT -> 3
 }
 
-private fun DrawScope.drawEnemy(enemy: Enemy, center: Offset, elapsed: Float, enemyAtlas: ImageBitmap, heroAtlas: ImageBitmap) {
+private fun survivorEnemyKind(kind: EnemyKind, bossId: BossId?): Int = when (kind) {
+    EnemyKind.SCOUT -> 0
+    EnemyKind.TANK -> 1
+    EnemyKind.ELITE -> 2
+    EnemyKind.CASTER -> 3
+    EnemyKind.CHAMPION, EnemyKind.BOSS -> when (bossId) {
+        BossId.GRAVE_WARDEN, BossId.SWAMP_MATRIARCH -> 1
+        BossId.MOONFANG_HUNTER -> 2
+        BossId.BANSHI, BossId.RUNE_LICH -> 3
+        else -> 0
+    }
+}
+
+private fun survivorEnemyHeight(kind: EnemyKind): Float = when (kind) {
+    EnemyKind.SCOUT -> 84f
+    EnemyKind.CASTER -> 96f
+    EnemyKind.TANK -> 112f
+    EnemyKind.ELITE -> 104f
+    EnemyKind.CHAMPION -> 124f
+    EnemyKind.BOSS -> 146f
+}
+
+private val SurvivorBossCaptionPaint by lazy {
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(232, 227, 212)
+        textSize = 15f
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+    }
+}
+
+private fun DrawScope.drawEnemy(
+    enemy: Enemy, center: Offset, elapsed: Float,
+    enemyAtlas: ImageBitmap, combatAtlas: ImageBitmap, heroAtlas: ImageBitmap, heroActions: ImageBitmap,
+) {
     val boss = enemy.kind == EnemyKind.BOSS
     val echo = enemy.legacyHero != null
-    val height = (when (enemy.kind) {
-        EnemyKind.SCOUT -> 84f
-        EnemyKind.CASTER -> 96f
-        EnemyKind.TANK -> 112f
-        EnemyKind.ELITE -> 104f
-        EnemyKind.CHAMPION -> 124f
-        EnemyKind.BOSS -> 146f
-    }) * density.coerceIn(1f, 1.35f)
-    val frame = (elapsed * (if (enemy.stunTimer > 0f) 0f else 6f)).toInt() % 4
+    val height = survivorEnemyHeight(enemy.kind) * density.coerceIn(1f, 1.35f)
+    val phaseOffset = (System.identityHashCode(enemy) and 1023) * .013f
+    val moving = enemy.visualSpeed > 1f && enemy.stunTimer <= 0f
+    val walkPhase = enemy.visualTravel / 25f
+    val step = sin(walkPhase * PI.toFloat() / 2f)
+    val breath = sin(elapsed * 2.2f + phaseOffset)
+    val attackProgress = (enemy.visualAttackAge / .38f).coerceIn(0f, 1f)
+    val attacking = enemy.visualAttackAge < .38f && enemy.stunTimer <= 0f
+    val impact = (1f - enemy.visualHitAge / .20f).coerceIn(0f, 1f)
+    val warmup = (enemy.dashWarmup / .30f).coerceIn(0f, 1f)
+    val dashing = enemy.dashTime > 0f && enemy.dashWarmup <= 0f
+    val faceSign = if (enemy.visualFacingLeft) -1f else 1f
+    val attackPulse = if (attacking) PresentationMotion.attackOffset(attackProgress) else 0f
+    val hitRecoil = sin(impact * PI.toFloat())
+    val lean = when {
+        impact > 0f -> -faceSign * 5f * hitRecoil
+        warmup > 0f -> -faceSign * 4f * warmup
+        dashing -> faceSign * 8f
+        attacking -> faceSign * 4f * attackPulse
+        moving -> step * 1.5f
+        else -> breath * .45f
+    }
+    val sx = 1f + .045f * hitRecoil + .035f * warmup + if (dashing) .075f else 0f
+    val sy = 1f - .055f * hitRecoil - .045f * warmup + if (dashing) -.035f else breath * .009f
+    val offset = Offset(
+        faceSign * height * (.055f * attackPulse - .025f * hitRecoil),
+        if (moving) -abs(step) * height * .014f else -breath * height * .006f,
+    )
+    val foot = center + Offset(0f, height * .42f)
+    drawOval(Color(0xFF070A15).copy(alpha = .27f),
+        foot - Offset(height * .25f, 3f), Size(height * .5f, height * .075f))
     val color = if (echo) Color(0xFFBFA2CC) else MoonCoral
     if (enemy.specialScoutActive || enemy.stunTimer > 0f) {
-        drawCircle(if (enemy.stunTimer > 0f) MoonAmber else MoonCoral, enemy.radius + 5f, center + Offset(0f, 12f), style = Stroke(2f))
+        drawCircle(if (enemy.stunTimer > 0f) MoonAmber else MoonCoral, enemy.radius + 5f,
+            center + Offset(0f, 12f), style = Stroke(2f))
     }
-    if (echo) {
-        drawMoonHero(heroAtlas, center, height, moonDirection(enemy.visualDirection), frame, echo = true)
+    val combatPose = attacking || warmup > 0f || dashing || impact > 0f
+    val combatFrame = when {
+        impact > 0f -> 6
+        warmup > 0f -> (2f * (1f - warmup)).toInt().coerceIn(0, 2)
+        dashing -> 3
+        else -> PresentationMotion.actionFrame(attackProgress)
+    }
+    if (echo && combatPose) {
+        drawMoonHeroAction(heroActions, center + offset, height, if (impact > 0f) 2 else 0,
+            combatFrame, echo = true, columns = 8, flipX = enemy.visualFacingLeft,
+            scaleX = sx, scaleY = sy, rotationDegrees = lean, flash = impact * .70f)
+    } else if (echo) {
+        drawMoonHero(heroAtlas, center + offset, height, moonDirection(enemy.visualDirection),
+            if (moving) PresentationMotion.distanceWalkFrame(enemy.visualTravel, 224f) else 0, echo = true, columns = 8,
+            scaleX = sx, scaleY = sy, rotationDegrees = lean)
     } else {
-        val kind = when (enemy.kind) {
-            EnemyKind.SCOUT -> 0
-            EnemyKind.TANK -> 1
-            EnemyKind.ELITE -> 2
-            EnemyKind.CASTER -> 3
-            EnemyKind.CHAMPION, EnemyKind.BOSS -> when (enemy.bossId) {
-                BossId.GRAVE_WARDEN, BossId.SWAMP_MATRIARCH -> 1
-                BossId.MOONFANG_HUNTER -> 2
-                BossId.BANSHI, BossId.RUNE_LICH -> 3
-                else -> 0
-            }
-        }
-        drawMoonEnemy(enemyAtlas, center, height, kind, frame)
-    }
-    if (enemy.hitFlash > 0f) {
-        drawCircle(MoonInk.copy(alpha = 0.45f), 7f, center + Offset(0f, -height * 0.25f))
+        drawMoonEnemy(if (combatPose) combatAtlas else enemyAtlas, center + offset, height,
+            survivorEnemyKind(enemy.kind, enemy.bossId),
+            if (combatPose) combatFrame else if (moving) PresentationMotion.distanceWalkFrame(enemy.visualTravel, 100f, 4) else 0,
+            columns = if (combatPose) 8 else 4, flipX = enemy.visualFacingLeft,
+            scaleX = sx, scaleY = sy, rotationDegrees = lean, flash = impact * .70f)
     }
     if (enemy.hp < enemy.maxHp || boss || enemy.kind == EnemyKind.CHAMPION) {
         val width = if (boss) 90f else 48f
-        val origin = center + Offset(-width * 0.5f, -height * 0.58f)
-        drawRoundRect(Color(0xFF111626).copy(alpha = 0.86f), origin, Size(width, 5f), CornerRadius(5f, 5f))
+        val origin = center + Offset(-width * .5f, -height * .58f)
+        drawRoundRect(Color(0xFF111626).copy(alpha = .86f), origin, Size(width, 5f), CornerRadius(5f, 5f))
         drawRoundRect(color, origin, Size(width * (enemy.hp / enemy.maxHp).coerceIn(0f, 1f), 5f), CornerRadius(5f, 5f))
     }
     if (boss) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = android.graphics.Color.rgb(232, 227, 212)
-            textSize = 15f
-            textAlign = Paint.Align.CENTER
-            isFakeBoldText = true
-        }
-        drawContext.canvas.nativeCanvas.drawText(if (echo) "ТВОЁ ЭХО" else "СТРАЖ ПОРТАЛА", center.x, center.y - height * 0.58f - 8f, paint)
+        drawContext.canvas.nativeCanvas.drawText(if (echo) "ТВОЁ ЭХО" else "СТРАЖ ПОРТАЛА",
+            center.x, center.y - height * .58f - 8f, SurvivorBossCaptionPaint)
+    }
+}
+
+private fun DrawScope.drawDefeatedEnemy(
+    defeated: DefeatedEnemyVisual, center: Offset, combatAtlas: ImageBitmap, heroActions: ImageBitmap,
+) {
+    val progress = if (defeated.age.isFinite()) (defeated.age / .36f).coerceIn(0f, 1f) else 1f
+    val alpha = (1f - progress) * (1f - progress)
+    val height = survivorEnemyHeight(defeated.kind) * density.coerceIn(1f, 1.35f)
+    val collapse = 1f - progress * .26f
+    val lean = (if (defeated.facingLeft) 1f else -1f) * progress * 19f
+    val offset = Offset(0f, -height * progress * .025f)
+    if (defeated.echo) {
+        drawMoonHeroAction(heroActions, center + offset, height, 3,
+            PresentationMotion.actionFrame(progress), echo = true, alpha = alpha, columns = 8,
+            flipX = defeated.facingLeft, scaleX = 1f + progress * .07f, scaleY = collapse,
+            rotationDegrees = lean)
+    } else {
+        drawMoonEnemy(combatAtlas, center + offset, height, survivorEnemyKind(defeated.kind, defeated.bossId),
+            7, alpha = alpha, columns = 8, flipX = defeated.facingLeft,
+            scaleX = 1f + progress * .07f, scaleY = collapse, rotationDegrees = lean)
     }
 }
 

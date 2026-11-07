@@ -1,6 +1,6 @@
-# PawHero · Android · Living Village 0.8
+# PawHero · Android · Animation 0.9
 
-Нативная фитнес-RPG для Android Studio, объединённая из PawHeroRog22 и PawHero_1.01. Версия 0.8 превращает убежище в живую деревню с ходьбой, обходом зданий и входом по прибытии; сохраняет тёмно-сказочный чиби-стиль 0.7. Подробности: CHANGELOG-0.8.md и VALIDATION-0.8.md. Это разработческая сборка, не публикация в Google Play.
+Нативная фитнес-RPG для Android Studio, объединённая из PawHeroRog22 и PawHero_1.01. Версия 0.9 улучшает анимации в обоих режимах и живой деревне: восемь кадров, фазы удара и реакции, движение камеры и пауза. В roguelike лис и враги обращены друг к другу. Подробности: CHANGELOG-0.9.md и VALIDATION-0.9.md. Это разработческая сборка, не публикация в Google Play.
 
 ## Новая графика
 
@@ -51,7 +51,7 @@ APK телефона: `mobile/build/outputs/apk/debug/mobile-debug.apk`. Это 
 - `shared/` — модель состояния и движок, правила дневных заданий, тесты.
 - `wear/` — приложение часов.
 - `.github/workflows/android.yml` — сборка, тесты и проверка основных переходов на Android-эмуляторе в GitHub Actions.
-- `VALIDATION-0.8.md` — проверки интерактивной деревни; `VALIDATION.md` — результаты предыдущей версии.
+- `VALIDATION-0.9.md` — проверки анимации и направления; предыдущие результаты сохранены в VALIDATION-0.8.md и VALIDATION.md.
 
 Основные добавленные файлы: PawHeroHome.kt, PawHeroActions.kt, SurvivorPortalActivity.kt, SurvivorLegacyStore.kt. Сохранён applicationId `com.pawhero.rog`; namespace модуля mobile — `com.example.activitypet.phone`. Старые имена пакетов com.example остались для совместимости исходного кода; переименование отдельная миграция.
 

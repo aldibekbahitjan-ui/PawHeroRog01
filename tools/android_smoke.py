@@ -45,6 +45,33 @@ def has_app_failure(crash_logs: str, event_logs: str) -> bool:
             or any(app_event.search(line) for line in event_logs.splitlines()))
 
 
+def rog_actor_facings(tree: ET.Element) -> dict[str, dict]:
+    """Read actual sprite presentation tags; facing never comes from spoken labels."""
+    actors = {}
+    pattern = re.compile(r"rog_actor_(hero|enemy_[^:]+):facing=(left|right)(?:;.*)?")
+    for node in tree.iter("node"):
+        match = pattern.fullmatch(node.get("resource-id", ""))
+        if match:
+            bounds = re.findall(r"-?\d+", node.get("bounds", ""))
+            if len(bounds) == 4:
+                area = list(map(int, bounds))
+                if area[2] > area[0] and area[3] > area[1] and min(area) >= 0:
+                    actors[match[1]] = {"facing": match[2], "bounds": area}
+    return actors
+
+
+def assert_opposing_rog_facings(actors: dict[str, dict]) -> None:
+    hero = actors.get("hero")
+    enemies = [actor for key, actor in actors.items() if key.startswith("enemy_")]
+    if hero is None or not enemies:
+        raise RuntimeError("Rog combat sprite facing tags are missing")
+    if hero["facing"] != "right" or any(enemy["facing"] != "left" for enemy in enemies):
+        raise RuntimeError("Rog fox/enemies are not facing each other")
+    hero_center = (hero["bounds"][0] + hero["bounds"][2]) / 2
+    if any((enemy["bounds"][0] + enemy["bounds"][2]) / 2 <= hero_center for enemy in enemies):
+        raise RuntimeError("Rog facing tags contradict the visible left/right actor positions")
+
+
 class Smoke:
     def __init__(self, output: Path):
         self.output = output
@@ -279,7 +306,148 @@ class Smoke:
         if self.find(("pawhero",)) is None:
             raise RuntimeError("Home did not return after the village walk")
 
-    def run(self, apk: Path, *, village: bool = False):
+    def rog_event(self, tree: ET.Element) -> str:
+        for node in tree.iter("node"):
+            tag = node.get("resource-id", "")
+            if tag.startswith("rog_combat_event:"):
+                return tag
+        raise RuntimeError("The paused Rog combat event tag is missing")
+
+    def handle_rog_optional(self, root: ET.Element) -> bool:
+        # These are normal UI decisions on the fresh test profile, with no purchases.
+        pick = self.find(("rog_skill_pick_0",), root)
+        if pick is not None:
+            self.click(pick)
+            return True
+        titles = {re.sub(r"^[^\w]+", "", n.get("text", "").strip().casefold()).rstrip("! .")
+                  for n in root.iter("node")}
+        choices = (
+            ("основной навык", ("взять",)),
+            ("обязательное улучшение", ("взять",)),
+            ("бонусное испытание", ("пропустить без штрафа",)),
+            ("неизвестный портал", ("пройти мимо",)),
+            ("магазин навыков", ("закрыть",)),
+            ("эликсир", ("+12 max hp", "восстановить 40%")),
+            ("победа", ("продолжить",)),
+        )
+        for heading, labels in choices:
+            if heading in titles:
+                action = self.find(labels, root)
+                if action is None:
+                    raise RuntimeError(f"Rog modal action is not reachable: {heading}")
+                self.click(action)
+                return True
+        return False
+
+    def optional_rog_clip(self, resume: ET.Element):
+        """Save a short actual Android recording; unsupported encoders do not waive UI checks."""
+        remote = f"/sdcard/pawhero-rog-animation-{time.monotonic_ns()}.mp4"
+        destination = self.output / "rog-animation.mp4"
+        command = ["adb", "shell", "screenrecord", "--size", "720x1280", "--bit-rate", "1200000",
+                   "--time-limit", "12", remote]
+        process = None
+        try:
+            process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(.25)
+            self.click(resume, settle=.3)
+            # Native recording captures continuous frames; no hierarchy request during playback.
+            process.wait(timeout=18)
+            if process.returncode == 0:
+                adb("pull", remote, str(destination), timeout=35)
+                with destination.open("rb") as stream:
+                    header = stream.read(8)
+                if destination.stat().st_size > 1024 and header[4:8] == b"ftyp":
+                    self.step("rog-animation-clip", "12-second native screen recording saved; no FPS claim")
+                else:
+                    self.step("rog-animation-clip", "Optional encoder output was unusable; facing and action checks remain required")
+            else:
+                self.step("rog-animation-clip", "Optional Android encoder unavailable; facing and action checks passed separately")
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.step("rog-animation-clip", f"Optional recording unavailable: {type(exc).__name__}; core checks remain required")
+        finally:
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
+            adb("shell", "rm", "-f", remote, check=False)
+        self.activity(ROG)
+        self.assert_no_crash()
+
+    def rog_animation(self):
+        """Reach a real automatic battle through skill selection and dice, then pause it."""
+        self.activity(ROG)
+        rolls = 0
+        root = self.tree()
+        for _ in range(36):
+            if self.find(("rog_combat_arena",), root) is not None:
+                resume = self.find(("rog_combat_resume",), root)
+                if resume is None:
+                    pause = self.find(("rog_combat_pause",), root)
+                    if pause is None:
+                        raise RuntimeError("Rog combat has no reachable pause control")
+                    self.click(pause, settle=.3)
+                    root = self.tree()
+                break
+            if self.handle_rog_optional(root):
+                root = self.tree()
+                continue
+            roll = self.find(("rog_board_roll", "бросить 2 кубика"), root)
+            if roll is None:
+                raise RuntimeError("No normal Rog board roll or optional modal action is reachable")
+            if rolls >= 12:
+                raise RuntimeError("Rog combat was not reached after 12 normal board rolls")
+            self.click(roll, settle=.3)
+            rolls += 1
+            if rolls == 1:
+                self.capture("rog-board-walking", hierarchy=False)
+            # P is an idempotent normal pause shortcut and has no effect on the board.
+            # Pause as soon as combat starts rather than letting a short battle finish
+            # while a hierarchy dump waits for idle. Repeated P never resumes a battle.
+            for _ in range(18):
+                adb("shell", "input", "keyevent", "KEYCODE_P")
+                time.sleep(.15)
+            root = self.tree()
+        else:
+            raise RuntimeError("Rog navigation did not reach combat within the bounded UI decisions")
+
+        if self.find(("rog_combat_resume",), root) is None:
+            raise RuntimeError("Rog keyboard pause did not expose the resume control")
+        actors = rog_actor_facings(root)
+        assert_opposing_rog_facings(actors)
+        self.step("rog-facing", json.dumps({"board_rolls": rolls, "actors": actors}))
+        self.capture("rog-combat-facing")
+        frozen = self.rog_event(root)
+        adb("shell", "input", "keyevent", "KEYCODE_P")
+        time.sleep(.7)
+        root = self.tree()
+        if self.rog_event(root) != frozen:
+            raise RuntimeError("Paused Rog combat kept advancing its visual event timeline")
+        # Resume in small real UI intervals until an attack/cast pose is paused for inspection.
+        for _ in range(12):
+            event = self.rog_event(root)
+            if re.search(r"action=(?:ATTACK|CAST)(?:;|$)", event, re.IGNORECASE):
+                break
+            resume = self.find(("rog_combat_resume",), root)
+            if resume is None:
+                raise RuntimeError("Rog resume action is not reachable between attack samples")
+            self.click(resume, settle=.22)
+            adb("shell", "input", "keyevent", "KEYCODE_P")
+            time.sleep(.3)
+            root = self.tree()
+        else:
+            raise RuntimeError("No attack/cast presentation was observed in real Rog combat")
+        assert_opposing_rog_facings(rog_actor_facings(root))
+        self.step("rog-attack-presentation", self.rog_event(root))
+        self.capture("rog-combat-attack")
+        resume = self.find(("rog_combat_resume",), root)
+        if resume is None:
+            raise RuntimeError("Rog resume action missing after attack presentation check")
+        self.optional_rog_clip(resume)
+
+    def run(self, apk: Path, *, village: bool = False, animation: bool = False):
         adb("wait-for-device", timeout=90)
         adb("install", "-r", "-t", str(apk), timeout=180)
         adb("shell", "am", "force-stop", PACKAGE)
@@ -304,6 +472,8 @@ class Smoke:
         time.sleep(2)
         self.activity(ROG)
         self.capture("03-rog-entry", hierarchy=False)
+        if animation:
+            self.rog_animation()
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1)
         self.home()
@@ -349,18 +519,21 @@ def main() -> int:
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("build/device-smoke"))
     parser.add_argument("--village", action="store_true", help="Also exercise live village walking, Forge arrival and a ground tap")
+    parser.add_argument("--animation", action="store_true", help="Also enter actual Rog combat, verify facing and pause an attack presentation")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"success": False, "package": PACKAGE, "steps": [],
               "scope": "Native launch, normal default onboarding, home, Rog entry, survivor entry and pause. No physical integrations or gameplay balance coverage."}
     if args.village:
         report["scope"] += " Live village: walking screenshots, hero displacement, cancellation by destinations sheet, Forge sheet on a later arrival, return and ground-tap movement; no purchase or upgrade is performed."
+    if args.animation:
+        report["scope"] += " Animation: normal Rog skill/dice navigation into combat, opposing sprite facing, paused event freeze, attack/cast presentation and optional native recording. No frame-rate or AAA-quality certification."
     smoke = None
     try:
         if not args.apk.is_file():
             raise FileNotFoundError(args.apk)
         smoke = Smoke(args.output)
-        smoke.run(args.apk, village=args.village)
+        smoke.run(args.apk, village=args.village, animation=args.animation)
         report["success"] = True
     except Exception as exc:
         report["error"] = str(exc)

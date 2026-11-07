@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -83,9 +85,46 @@ private val VillagePlaces = listOf(
     VillagePlace("druid", 8, 500f, 180f, 215f), VillagePlace("gate", 9, 500f, 1320f, 265f),
 )
 private val VillageFootprints = VillagePlaces.map { it.obstacle }
+private val VillagePlacesByDepth = VillagePlaces.sortedBy { it.foot }
+private val VillagePlacesHitOrder = VillagePlacesByDepth.asReversed()
 private val VillageInk = Color(0xFFE8E3D4)
 private val VillageAmber = Color(0xFFE7A05A)
 private val VillagePanel = Color(0xFF1C2035)
+
+/** Reused foot contacts: no bitmap or particle-list creation in the frame loop. */
+private class VillageFootContacts {
+    val x = FloatArray(10)
+    val y = FloatArray(10)
+    val born = FloatArray(10) { -10f }
+    val side = IntArray(10)
+    private var next = 0
+
+    fun land(footX: Float, footY: Float, headingX: Float, headingY: Float, time: Float, foot: Int) {
+        val offset = if (foot == 0) -8f else 8f
+        x[next] = footX - headingY * offset - headingX * 6f
+        y[next] = footY + headingX * offset - headingY * 6f
+        born[next] = time
+        side[next] = foot
+        next = (next + 1) % x.size
+    }
+}
+
+/** Movement recomposition must not repeat the legacy phrase/regex translation pass. */
+@Composable
+private fun VillageText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    val language = LocalAppLanguage.current
+    val translated = remember(language, text) { uiTranslate(language, text) }
+    MaterialText(translated, modifier, color = color, fontSize = fontSize,
+        fontWeight = fontWeight, maxLines = maxLines, overflow = overflow)
+}
 
 /** A live courtyard: world-space navigation, independent depth-sorted props and arrival actions. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
@@ -97,7 +136,9 @@ internal fun LivingMoonVillage(
     val ru = LocalAppLanguage.current == AppLanguage.RU
     val ground = rememberMoonAtlas(R.drawable.moon_village_ground)
     val buildings = rememberMoonAtlas(R.drawable.moon_village_buildings)
-    val fox = rememberMoonAtlas(R.drawable.moon_hero_atlas)
+    val fox = rememberMoonAtlas(R.drawable.moon_hero_motion)
+    val footContacts = remember { VillageFootContacts() }
+    val routeInk = remember { Path() }
     val currentDestinations by rememberUpdatedState(destinations)
     var heroX by rememberSaveable { mutableFloatStateOf(500f) }
     var heroY by rememberSaveable { mutableFloatStateOf(1030f) }
@@ -115,6 +156,13 @@ internal fun LivingMoonVillage(
     var noRoute by remember { mutableStateOf(false) }
     var clock by remember { mutableFloatStateOf(0f) }
     var stride by remember { mutableFloatStateOf(0f) }
+    var walkSpeed by remember { mutableFloatStateOf(0f) }
+    var visualWalkWeight by remember { mutableFloatStateOf(0f) }
+    var visualLean by remember { mutableFloatStateOf(0f) }
+    var headingX by remember { mutableFloatStateOf(0f) }
+    var headingY by remember { mutableFloatStateOf(1f) }
+    var nextFootContact by remember { mutableFloatStateOf(66f) }
+    var arrivalAge by remember { mutableFloatStateOf(1f) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     val moving = route.isNotEmpty()
@@ -128,12 +176,19 @@ internal fun LivingMoonVillage(
     }
 
     fun walkTo(point: VillagePoint, destination: String? = null) {
+        val wasWalking = route.isNotEmpty()
         val planned = VillageNavigation.route(VillagePoint(heroX, heroY), point, VillageFootprints)
         route = planned
         selectedId = destination
         pendingId = destination.takeIf { planned.isNotEmpty() }
         noRoute = planned.isEmpty()
-        stride = 0f
+        if (!wasWalking) {
+            stride = 0f
+            nextFootContact = 66f
+            walkSpeed = 0f
+        }
+        if (planned.isEmpty()) walkSpeed = 0f
+        arrivalAge = 1f
         followHero = planned.isNotEmpty()
     }
     fun visit(destination: MoonVillageDestination) {
@@ -148,6 +203,8 @@ internal fun LivingMoonVillage(
             selectedId = null
             noRoute = false
             followHero = false
+            if (walkSpeed > 24f) arrivalAge = 0f
+            walkSpeed = 0f
         }
         walkController.cancelWalking = cancelWalking
         onDispose {
@@ -162,24 +219,46 @@ internal fun LivingMoonVillage(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
+    LaunchedEffect(active, showDestinations) {
+        if (!active || showDestinations) return@LaunchedEffect
         var previous = 0L
+        var ambientBudget = 0f
         while (isActive) {
             withFrameNanos { now ->
                 val dt = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, .05f)
                 previous = now
-                clock += dt
+                ambientBudget += dt
+                // Idle atmosphere needs thirty frames, while walking keeps display cadence.
+                if (route.isEmpty() && ambientBudget < 1f / 30f) return@withFrameNanos
+                val visualDt = ambientBudget
+                ambientBudget = 0f
+                clock += visualDt
+                if (arrivalAge < .28f) arrivalAge += visualDt
+                val weightGoal = (walkSpeed / 240f).coerceIn(0f, 1f)
+                visualWalkWeight += (weightGoal - visualWalkWeight) * (1f - exp(-visualDt * 12f))
+                val leanGoal = headingX * visualWalkWeight * 2.6f
+                visualLean += (leanGoal - visualLean) * (1f - exp(-visualDt * 13f))
                 if (route.isNotEmpty()) {
-                    var budget = 240f * dt
                     var position = VillagePoint(heroX, heroY)
                     val old = position
                     var remaining = route
+                    var remainingDistance = 0f
+                    for (index in remaining.indices) {
+                        val from = if (index == 0) position else remaining[index - 1]
+                        remainingDistance += hypot(remaining[index].x - from.x, remaining[index].y - from.y)
+                    }
+                    val desiredSpeed = minOf(240f, sqrt(2f * 1050f * remainingDistance).coerceAtLeast(24f))
+                    val acceleration = if (desiredSpeed < walkSpeed) 1400f else 1000f
+                    walkSpeed = if (walkSpeed < desiredSpeed) minOf(desiredSpeed, walkSpeed + acceleration * dt)
+                        else maxOf(desiredSpeed, walkSpeed - acceleration * dt)
+                    var budget = walkSpeed * dt
+                    var travelled = 0f
                     // Spend the whole distance budget, including short waypoints around corners.
                     while (budget > 0f && remaining.isNotEmpty()) {
                         val target = remaining.first()
                         val distance = hypot(target.x - position.x, target.y - position.y)
                         val next = VillageNavigation.moveTowards(position, target, budget)
+                        travelled += hypot(next.x - position.x, next.y - position.y)
                         budget = (budget - distance).coerceAtLeast(0f)
                         position = next
                         if (hypot(next.x - target.x, next.y - target.y) < .01f) {
@@ -189,8 +268,18 @@ internal fun LivingMoonVillage(
                     val dx = position.x - old.x
                     val dy = position.y - old.y
                     if (abs(dx) + abs(dy) > .01f) {
-                        direction = if (abs(dx) > abs(dy)) { if (dx > 0) 1 else 3 } else { if (dy > 0) 0 else 2 }
-                        stride += hypot(dx, dy)
+                        val distance = hypot(dx, dy)
+                        headingX = dx / distance; headingY = dy / distance
+                        // Preserve a diagonal's chosen row until the other axis clearly wins.
+                        val horizontal = if (direction == 1 || direction == 3) abs(dx) * 1.18f >= abs(dy)
+                            else abs(dx) > abs(dy) * 1.18f
+                        direction = if (horizontal) { if (dx > 0) 1 else 3 } else { if (dy > 0) 0 else 2 }
+                        stride += travelled
+                        while (stride >= nextFootContact) {
+                            val foot = (nextFootContact / 66f).toInt() and 1
+                            footContacts.land(position.x, position.y, headingX, headingY, clock, foot)
+                            nextFootContact += 66f
+                        }
                     }
                     heroX = position.x; heroY = position.y
                     route = remaining
@@ -203,6 +292,8 @@ internal fun LivingMoonVillage(
                     if (remaining.isEmpty()) {
                         val arrived = pendingId
                         pendingId = null
+                        walkSpeed = 0f
+                        arrivalAge = 0f
                         // Clear the pending action before opening any external dialog.
                         currentDestinations.firstOrNull { it.id == arrived }?.onEnter?.invoke()
                     }
@@ -214,7 +305,7 @@ internal fun LivingMoonVillage(
     Column(Modifier.fillMaxSize().padding(top = 94.dp, bottom = 96.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (ru) "Лунное убежище" else "Moonlit sanctuary", color = VillageInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                VillageText(if (ru) "Лунное убежище" else "Moonlit sanctuary", color = VillageInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 val hint = when {
                     noRoute -> if (ru) "Здесь не пройти. Выбери мостовую." else "Choose a point on the courtyard."
                     moving && selected != null -> if (ru) "Идём: ${selected.title}" else "Walking to ${selected.title}"
@@ -222,7 +313,7 @@ internal fun LivingMoonVillage(
                     selected != null -> "${selected.title} · ${selected.status}"
                     else -> if (ru) "Коснись для ходьбы · потяни карту" else "Tap to walk · drag to explore"
                 }
-                Text(hint, color = VillageInk.copy(alpha = .65f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                VillageText(hint, color = VillageInk.copy(alpha = .65f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = { walkController.cancel(); showDestinations = true }) {
                 Icon(Icons.Outlined.Apps, contentDescription = if (ru) "Все места деревни" else "Village destinations", tint = VillageAmber)
@@ -261,7 +352,7 @@ internal fun LivingMoonVillage(
                     .pointerInput(widthPx, heightPx) {
                         detectTapGestures { tap ->
                             val point = world(tap)
-                            val place = VillagePlaces.sortedByDescending { it.foot }.firstOrNull {
+                            val place = VillagePlacesHitOrder.firstOrNull {
                                 abs(point.x - it.x) < it.height * .46f && point.y in (it.foot - it.height * .88f)..(it.foot + 12f)
                             }
                             val destination = currentDestinations.firstOrNull { it.id == place?.id }
@@ -283,13 +374,33 @@ internal fun LivingMoonVillage(
                     drawImage(ground, dstOffset = IntOffset(origin.x.roundToInt(), origin.y.roundToInt()),
                         dstSize = IntSize((1000 * unit).roundToInt(), (1500 * unit).roundToInt()), filterQuality = FilterQuality.Medium)
                     if (route.isNotEmpty()) {
-                        val path = Path().apply {
+                        val path = routeInk.apply {
+                            reset()
                             val start = screen(VillagePoint(heroX, heroY)); moveTo(start.x, start.y)
                             route.forEach { val p = screen(it); lineTo(p.x, p.y) }
                         }
                         drawPath(path, VillageAmber.copy(alpha = .38f), style = Stroke(2.dp.toPx()))
                         val destination = screen(route.last())
                         drawCircle(VillageAmber.copy(alpha = .75f), 10f * unit, destination, style = Stroke(1.5.dp.toPx()))
+                    }
+                    for (index in footContacts.x.indices) {
+                        val age = clock - footContacts.born[index]
+                        if (age !in 0f..1.1f) continue
+                        val contact = screen(VillagePoint(footContacts.x[index], footContacts.y[index]))
+                        val printAlpha = (1f - age / 1.1f) * .13f
+                        drawOval(Color(0xFF070A16).copy(alpha = printAlpha),
+                            topLeft = contact - Offset(2.3f * unit, 3.6f * unit), size = Size(4.6f * unit, 7.2f * unit))
+                        if (age < .34f) {
+                            val life = age / .34f
+                            val spread = 5f + life * 11f
+                            repeat(3) { mote ->
+                                val side = if (footContacts.side[index] == 0) -1f else 1f
+                                val drift = Offset((mote - 1) * spread * unit + side * life * 4f * unit,
+                                    -life * (8f + mote * 2f) * unit)
+                                drawCircle(VillageInk.copy(alpha = (1f - life) * .09f),
+                                    (2.1f - life) * unit, contact + drift)
+                            }
+                        }
                     }
                     fun drawProp(place: VillagePlace) {
                         val p = screen(VillagePoint(place.x, place.foot))
@@ -314,12 +425,23 @@ internal fun LivingMoonVillage(
                     fun drawFox() {
                         val p = screen(VillagePoint(heroX, heroY))
                         val h = 126f * unit
-                        drawOval(Color(0xFF050915).copy(alpha = .32f), topLeft = p - Offset(26f * unit, 8f * unit), size = Size(52f * unit, 15f * unit))
-                        val frame = if (moving) (stride / 24f).toInt() % 4 else 0
-                        drawMoonHero(fox, Offset(p.x, p.y - h * .42f - sin(clock * 2f) * unit), h, direction, frame)
+                        val cycle = stride / 132f * (2f * PI.toFloat())
+                        val footLift = abs(sin(cycle)) * 3.4f * visualWalkWeight
+                        val breath = sin(clock * 2.15f)
+                        val landing = if (arrivalAge < .22f) sin((arrivalAge / .22f) * PI.toFloat()) * .016f else 0f
+                        val breathScale = breath * .006f * (1f - visualWalkWeight)
+                        val shadowWidth = (52f - footLift * .7f) * unit
+                        drawOval(Color(0xFF050915).copy(alpha = .32f - footLift * .012f),
+                            topLeft = p - Offset(shadowWidth / 2f, 8f * unit), size = Size(shadowWidth, 15f * unit))
+                        val frame = if (moving) (stride / 16.5f).toInt() % 8 else 0
+                        drawMoonHero(fox, Offset(p.x, p.y - h * .42f - (footLift + breath * .55f) * unit),
+                            h, direction, frame, columns = 8,
+                            scaleX = 1f - breathScale * .35f + landing * .4f,
+                            scaleY = 1f + breathScale - landing,
+                            rotationDegrees = visualLean)
                     }
                     var heroDrawn = false
-                    VillagePlaces.sortedBy { it.foot }.forEach { place ->
+                    VillagePlacesByDepth.forEach { place ->
                         if (!heroDrawn && heroY < place.foot) { drawFox(); heroDrawn = true }
                         drawProp(place)
                     }
@@ -347,7 +469,7 @@ internal fun LivingMoonVillage(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp),
                                 shape = RoundedCornerShape(12.dp), color = VillagePanel.copy(alpha = .91f),
                                 border = BorderStroke(1.dp, VillageInk.copy(alpha = .16f))) {
-                                Text(destination.title, color = VillageInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                VillageText(destination.title, color = VillageInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp, vertical = 7.dp))
                             }
                         }
@@ -377,14 +499,14 @@ internal fun LivingMoonVillage(
     if (showDestinations) {
         ModalBottomSheet(onDismissRequest = { showDestinations = false }, containerColor = VillagePanel) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(horizontal = 20.dp, vertical = 4.dp)) {
-                item { Text(if (ru) "Места убежища" else "Village destinations", color = VillageInk, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp)) }
+                item { VillageText(if (ru) "Места убежища" else "Village destinations", color = VillageInk, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp)) }
                 items(destinations.size) { index ->
                     val destination = destinations[index]
                     Surface(onClick = { visit(destination) }, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(destination.title, color = VillageInk, fontWeight = FontWeight.Bold)
-                                Text(destination.status, color = VillageInk.copy(alpha = .62f), fontSize = 12.sp)
+                                VillageText(destination.title, color = VillageInk, fontWeight = FontWeight.Bold)
+                                VillageText(destination.status, color = VillageInk.copy(alpha = .62f), fontSize = 12.sp)
                             }
                             Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = VillageAmber)
                         }

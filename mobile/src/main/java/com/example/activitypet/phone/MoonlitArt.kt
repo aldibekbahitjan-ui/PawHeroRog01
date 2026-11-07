@@ -15,9 +15,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.contentDescription
@@ -28,7 +30,7 @@ import kotlin.math.min
 
 /** Runtime sprite atlases, not a flattened picture of an interface.
  * Rows: hero front/right/back/left; enemies bandit/warden/hunter/bell witch.
- * Four real poses in every row. No bitmap allocations during a frame.
+ * Legacy sheets have four columns; motion sheets have eight. No per-frame bitmaps.
  */
 @Composable
 fun rememberMoonAtlas(resource: Int): ImageBitmap {
@@ -42,42 +44,73 @@ private val EchoFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
     .33f, .25f, .40f, 0f, 35f,
     0f, 0f, 0f, 1f, 0f,
 )))
+private val ContactFlashFilter = ColorFilter.tint(Color(0xFFFFF4DF), BlendMode.SrcAtop)
 
 private fun DrawScope.drawMoonCell(
     atlas: ImageBitmap, center: Offset, height: Float, row: Int, frame: Int,
     alpha: Float, filter: ColorFilter? = null,
+    columns: Int = 4, flipX: Boolean = false,
+    scaleX: Float = 1f, scaleY: Float = 1f, rotationDegrees: Float = 0f, flash: Float = 0f,
 ) {
     if (!height.isFinite() || height <= 0 || !center.x.isFinite() || !center.y.isFinite()) return
-    val col = ((frame % 4) + 4) % 4
+    val count = columns.coerceIn(1, 32)
+    val col = ((frame % count) + count) % count
     val safeRow = row.coerceIn(0, 3)
     // Use both division endpoints: generated atlas sizes need not be divisible by four.
-    val left = col * atlas.width / 4
+    val left = col * atlas.width / count
     val top = safeRow * atlas.height / 4
-    val width = (col + 1) * atlas.width / 4 - left
+    val width = (col + 1) * atlas.width / count - left
     val sourceHeight = (safeRow + 1) * atlas.height / 4 - top
     val drawHeight = height.toInt().coerceIn(1, 4096)
     val drawWidth = (height * width / sourceHeight).toInt().coerceIn(1, 4096)
-    drawImage(
-        image = atlas,
-        srcOffset = IntOffset(left, top), srcSize = IntSize(width, sourceHeight),
-        dstOffset = IntOffset((center.x - drawWidth / 2f).toInt(), (center.y - drawHeight / 2f).toInt()),
-        dstSize = IntSize(drawWidth, drawHeight),
-        alpha = alpha.coerceIn(0f, 1f), colorFilter = filter, filterQuality = FilterQuality.Medium,
-    )
+    if (width <= 0 || sourceHeight <= 0) return
+    val opacity = if (alpha.isFinite()) alpha.coerceIn(0f, 1f) else 1f
+    val contactFlash = if (flash.isFinite()) flash.coerceIn(0f, 1f) else 0f
+    val sx = if (scaleX.isFinite()) scaleX.coerceIn(.05f, 2f) else 1f
+    val sy = if (scaleY.isFinite()) scaleY.coerceIn(.05f, 2f) else 1f
+    val angle = if (rotationDegrees.isFinite()) rotationDegrees.coerceIn(-180f, 180f) else 0f
+    // Foot pivot keeps the ground contact stable during anticipation, recoil and mirroring.
+    val feet = Offset(center.x, center.y + drawHeight * .42f)
+    val destination = IntOffset((center.x - drawWidth / 2f).toInt(), (center.y - drawHeight / 2f).toInt())
+    withTransform({
+        scale(if (flipX) -sx else sx, sy, pivot = feet)
+        rotate(angle, pivot = feet)
+    }) {
+        drawImage(
+            image = atlas,
+            srcOffset = IntOffset(left, top), srcSize = IntSize(width, sourceHeight),
+            dstOffset = destination, dstSize = IntSize(drawWidth, drawHeight),
+            alpha = opacity, colorFilter = filter, filterQuality = FilterQuality.Medium,
+        )
+        if (contactFlash > 0f) drawImage(
+            image = atlas,
+            srcOffset = IntOffset(left, top), srcSize = IntSize(width, sourceHeight),
+            dstOffset = destination, dstSize = IntSize(drawWidth, drawHeight),
+            alpha = opacity * contactFlash,
+            colorFilter = ContactFlashFilter,
+            filterQuality = FilterQuality.Medium,
+        )
+    }
 }
 
 fun DrawScope.drawMoonHero(
     atlas: ImageBitmap, center: Offset, height: Float, direction: Int = 0,
     frame: Int = 0, echo: Boolean = false, alpha: Float = 1f,
+    columns: Int = 4, flipX: Boolean = false,
+    scaleX: Float = 1f, scaleY: Float = 1f, rotationDegrees: Float = 0f, flash: Float = 0f,
 ) {
-    drawMoonCell(atlas, center, height, direction, frame, alpha, if (echo) EchoFilter else null)
+    drawMoonCell(atlas, center, height, direction, frame, alpha, if (echo) EchoFilter else null,
+        columns, flipX, scaleX, scaleY, rotationDegrees, flash)
 }
 
 fun DrawScope.drawMoonEnemy(
     atlas: ImageBitmap, center: Offset, height: Float, kind: Int,
     frame: Int = 0, alpha: Float = 1f,
+    columns: Int = 4, flipX: Boolean = false,
+    scaleX: Float = 1f, scaleY: Float = 1f, rotationDegrees: Float = 0f, flash: Float = 0f,
 ) {
-    drawMoonCell(atlas, center, height, kind, frame, alpha)
+    drawMoonCell(atlas, center, height, kind, frame, alpha, columns = columns,
+        flipX = flipX, scaleX = scaleX, scaleY = scaleY, rotationDegrees = rotationDegrees, flash = flash)
 }
 
 @Composable
@@ -108,6 +141,9 @@ fun MoonFoxArt(modifier: Modifier = Modifier, echo: Boolean = false, animated: B
 fun DrawScope.drawMoonHeroAction(
     atlas: ImageBitmap, center: Offset, height: Float, action: Int,
     frame: Int = 0, echo: Boolean = false, alpha: Float = 1f,
+    columns: Int = 4, flipX: Boolean = false,
+    scaleX: Float = 1f, scaleY: Float = 1f, rotationDegrees: Float = 0f, flash: Float = 0f,
 ) {
-    drawMoonCell(atlas, center, height, action, frame, alpha, if (echo) EchoFilter else null)
+    drawMoonCell(atlas, center, height, action, frame, alpha, if (echo) EchoFilter else null,
+        columns, flipX, scaleX, scaleY, rotationDegrees, flash)
 }

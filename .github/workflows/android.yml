@@ -23,7 +23,7 @@ on:
         default: false
         type: boolean
       release_id:
-        description: '0.8 branch only: optional existing private DRAFT v0.8.0-living-village release ID'
+        description: '0.8/0.9 branches: optional existing private draft release ID'
         required: false
         default: ''
         type: string
@@ -47,8 +47,19 @@ jobs:
       retest_native: ${{ inputs.retest_native }}
       release_id: ${{ inputs.release_id }}
 
+  animation:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/pawhero-animation-0.9' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/animation.yml
+    with:
+      artifact_run_id: ${{ inputs.artifact_run_id }}
+      retest_native: ${{ inputs.retest_native }}
+      release_id: ${{ inputs.release_id }}
+
   build-and-smoke:
-    if: ${{ github.head_ref != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-living-village-0.8' && (github.event_name != 'workflow_dispatch' || (inputs.artifact_run_id == '' && !inputs.retest_native)) }}
+    if: ${{ github.head_ref != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-living-village-0.8' && github.head_ref != 'codex/pawhero-animation-0.9' && github.ref_name != 'codex/pawhero-animation-0.9' && (github.event_name != 'workflow_dispatch' || (inputs.artifact_run_id == '' && !inputs.retest_native)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -114,7 +125,7 @@ jobs:
           path: build/device-smoke/
 
   publish-assets:
-    if: ${{ github.ref_name != 'codex/pawhero-living-village-0.8' && github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
+    if: ${{ github.ref_name != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-animation-0.9' && github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
