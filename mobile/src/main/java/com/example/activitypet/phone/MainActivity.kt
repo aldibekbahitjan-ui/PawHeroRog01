@@ -11657,6 +11657,7 @@ private fun RpgVillageLobby(
     onEnterRiftGate: () -> Unit,
     snackbarHostState: SnackbarHostState,
 ) {
+    val walkController = remember { MoonVillageWalkController() }
     val materialCount = displayMeta.wood + displayMeta.stone + displayMeta.ironScrap + displayMeta.runeDust + displayMeta.spiritShard +
         displayMeta.moonHerb + displayMeta.bloodHerb + displayMeta.frostHerb
 
@@ -11666,6 +11667,7 @@ private fun RpgVillageLobby(
             .background(Color(0xFF07111B))
     ) {
         InteractiveRpgVillageMap(
+            walkController = walkController,
             storageLevelText = storageLevelText,
             forgeLevelText = forgeLevelText,
             alchemyLevelText = alchemyLevelText,
@@ -11689,10 +11691,10 @@ private fun RpgVillageLobby(
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.16f),
+                        0f to Color.Black.copy(alpha = 0.06f),
                         0.16f to Color.Transparent,
                         0.72f to Color.Transparent,
-                        1f to Color(0xFF07111B).copy(alpha = 0.66f)
+                        1f to Color(0xFF07111B).copy(alpha = 0.12f)
                     )
                 )
         )
@@ -11708,7 +11710,7 @@ private fun RpgVillageLobby(
 
         FriendlyRpgAdventureBar(
             highestWave = displayMeta.highestWave,
-            onEnterRiftGate = onEnterRiftGate,
+            onEnterRiftGate = { walkController.cancel(); onEnterRiftGate() },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -11729,6 +11731,7 @@ private const val RpgVillageDesignHeightPx = 1672f
 
 @Composable
 private fun InteractiveRpgVillageMap(
+    walkController: MoonVillageWalkController,
     storageLevelText: String,
     forgeLevelText: String,
     alchemyLevelText: String,
@@ -11748,67 +11751,18 @@ private fun InteractiveRpgVillageMap(
 ) {
     val ru = LocalAppLanguage.current == AppLanguage.RU
     val pact = druidRiftPact(selectedRiftPact)
-    Box(Modifier.fillMaxSize()) {
-        Image(
-            painter = painterResource(R.drawable.moon_village),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF101525).copy(alpha = 0.20f), Color(0xFF101525).copy(alpha = 0.50f), Color(0xFF101525).copy(alpha = 0.96f)))))
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, top = 106.dp, end = 16.dp, bottom = 116.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Box(Modifier.fillMaxWidth().height(238.dp)) {
-                    Column(Modifier.align(Alignment.TopStart).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(if (ru) "Лунное убежище" else "Moonlit sanctuary", color = Color(0xFFE8E3D4), fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
-                        Text(if (ru) "Тихий свет перед новым приключением" else "A quiet light before your next adventure", color = Color(0xFFD3CADB), fontSize = 12.sp, lineHeight = 18.sp)
-                    }
-                    MoonFoxArt(modifier = Modifier.align(Alignment.BottomCenter).size(182.dp))
-                }
-            }
-            item {
-                Text(if (ru) "ПОДГОТОВКА К ПУТИ" else "PREPARE FOR THE JOURNEY", color = Color(0xFFDAB6D2), fontSize = 11.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoonVillageBuildingCard(if (ru) "Кузница" else "Forge", forgeLevelText, Icons.Outlined.Handyman, Color(0xFFE7A05A), Modifier.weight(1f), onOpenForge)
-                    MoonVillageBuildingCard(if (ru) "Алхимия" else "Alchemy", alchemyLevelText, Icons.Outlined.Science, Color(0xFFDAB6D2), Modifier.weight(1f), onOpenAlchemy)
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoonVillageBuildingCard(if (ru) "Чародей" else "Enchanter", enchanterLevelText, Icons.Outlined.AutoAwesome, Color(0xFFDAB6D2), Modifier.weight(1f), onOpenEnchanter)
-                    MoonVillageBuildingCard(if (ru) "Хранилище" else "Storage", storageLevelText, Icons.Outlined.Inventory2, Color(0xFFADC4DC), Modifier.weight(1f), onOpenStorage)
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoonVillageBuildingCard(if (ru) "Лунный сад" else "Moon garden", if (ru) "Растения и зелья" else "Herbs and potions", Icons.Outlined.Spa, Color(0xFF9DBBB1), Modifier.weight(1f), onOpenGarden)
-                    MoonVillageBuildingCard(if (ru) "Охотник" else "Hunter", if (ru) "Припасы для забега" else "Supplies for the journey", Icons.Outlined.Explore, Color(0xFFE7A05A), Modifier.weight(1f), onOpenHunter)
-                }
-            }
-            item {
-                MoonVillageBuildingCard(
-                    if (ru) "Круг друида" else "Druid circle",
-                    if (druidUnlocked) pact.shortLabel else if (ru) "Нажми, чтобы узнать об открытии" else "Learn how to unlock",
-                    Icons.Outlined.Forest, Color(0xFF9DBBB1), Modifier.fillMaxWidth(), onOpenDruid
-                )
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoonVillageBuildingCard(if (ru) "Гильдия" else "Guild", if (ru) "Зал гильдии" else "Guild hall", Icons.Outlined.Groups, Color(0xFFADC4DC), Modifier.weight(1f), onOpenGuild)
-                    MoonVillageBuildingCard(if (ru) "Спутники" else "Recruit", if (ru) "Лагерь спутников" else "Companion camp", Icons.Outlined.PersonAdd, Color(0xFFDAB6D2), Modifier.weight(1f), onOpenRecruit)
-                }
-            }
-            item {
-                MoonVillageBuildingCard(if (ru) "Врата Разлома" else "Rift gate", if (ru) "Выбери путь и начни забег" else "Choose a path and begin a run", Icons.Outlined.BlurOn, Color(0xFFE7A05A), Modifier.fillMaxWidth(), onEnterRiftGate)
-            }
-        }
-    }
+    LivingMoonVillage(listOf(
+        MoonVillageDestination("forge", if (ru) "Кузница" else "Forge", forgeLevelText, onOpenForge),
+        MoonVillageDestination("alchemy", if (ru) "Алхимия" else "Alchemy", alchemyLevelText, onOpenAlchemy),
+        MoonVillageDestination("storage", if (ru) "Хранилище" else "Storage", storageLevelText, onOpenStorage),
+        MoonVillageDestination("enchanter", if (ru) "Чародей" else "Enchanter", enchanterLevelText, onOpenEnchanter),
+        MoonVillageDestination("garden", if (ru) "Лунный сад" else "Moon garden", if (ru) "Растения и зелья" else "Herbs and potions", onOpenGarden),
+        MoonVillageDestination("hunter", if (ru) "Охотник" else "Hunter", if (ru) "Припасы для забега" else "Journey supplies", onOpenHunter),
+        MoonVillageDestination("druid", if (ru) "Круг друида" else "Druid circle", if (druidUnlocked) pact.shortLabel else if (ru) "Условия открытия" else "Unlock requirements", onOpenDruid),
+        MoonVillageDestination("guild", if (ru) "Гильдия" else "Guild", if (ru) "Зал гильдии" else "Guild hall", onOpenGuild),
+        MoonVillageDestination("recruit", if (ru) "Спутники" else "Companions", if (ru) "Лагерь спутников" else "Companion camp", onOpenRecruit),
+        MoonVillageDestination("gate", if (ru) "Врата Разлома" else "Rift gate", if (ru) "Выбери путь" else "Choose a path", onEnterRiftGate),
+    ), walkController = walkController)
 }
 
 @Composable

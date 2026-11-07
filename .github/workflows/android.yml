@@ -2,6 +2,7 @@ name: Android build and device smoke
 
 on:
   push:
+    branches: [master, codex/pawhero-moonlit-0.7]
     paths-ignore:
       - 'docs/art-direction/**'
       - '**.md'
@@ -21,6 +22,11 @@ on:
         required: false
         default: false
         type: boolean
+      release_id:
+        description: '0.8 branch only: optional existing private DRAFT v0.8.0-living-village release ID'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -30,8 +36,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  living-village:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/pawhero-living-village-0.8' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/living-village.yml
+    with:
+      artifact_run_id: ${{ inputs.artifact_run_id }}
+      retest_native: ${{ inputs.retest_native }}
+      release_id: ${{ inputs.release_id }}
+
   build-and-smoke:
-    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.artifact_run_id == '' && !inputs.retest_native) }}
+    if: ${{ github.head_ref != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-living-village-0.8' && (github.event_name != 'workflow_dispatch' || (inputs.artifact_run_id == '' && !inputs.retest_native)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -97,7 +114,7 @@ jobs:
           path: build/device-smoke/
 
   publish-assets:
-    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
+    if: ${{ github.ref_name != 'codex/pawhero-living-village-0.8' && github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
