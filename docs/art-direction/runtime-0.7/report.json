@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "01-onboarding",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "02-home",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "03-rog-entry",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "04-portal-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "05-survivor",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "06-survivor-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    }
+  ],
+  "scope": "Native launch, normal default onboarding, home, Rog entry, survivor entry and pause. No physical integrations or gameplay balance coverage."
+}
