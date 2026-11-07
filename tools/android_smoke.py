@@ -72,6 +72,17 @@ def assert_opposing_rog_facings(actors: dict[str, dict]) -> None:
         raise RuntimeError("Rog facing tags contradict the visible left/right actor positions")
 
 
+def immersive_confirmation(tree: ET.Element) -> ET.Element | None:
+    """Android's one-time fullscreen education overlay, never an app permission."""
+    system = [node for node in tree.iter("node") if node.get("package") == "com.android.systemui"]
+    labels = " ".join(node.get("text", "").casefold() for node in system)
+    if not any(term in labels for term in ("viewing full screen", "полноэкранн", "полный экран")):
+        return None
+    return next((node for node in system
+                 if node.get("text", "").strip().casefold() in {"got it", "понятно"}
+                 and node.get("enabled", "true") == "true"), None)
+
+
 class Smoke:
     def __init__(self, output: Path):
         self.output = output
@@ -88,14 +99,24 @@ class Smoke:
 
     def tree(self) -> ET.Element:
         error = None
-        for _ in range(3):
+        for _ in range(5):
             remote = f"/sdcard/pawhero-smoke-{time.monotonic_ns()}.xml"
             try:
                 status = adb("shell", "uiautomator", "dump", "--compressed", remote, timeout=35)
                 if "ERROR" in status.upper():
                     raise ValueError(f"Android hierarchy dump failed: {status.strip()}")
                 raw = adb("exec-out", "cat", remote)
-                return ET.fromstring(raw[raw.index("<?xml"):])
+                start = raw.find("<?xml")
+                if start < 0:
+                    raise ValueError("Android did not return a fresh XML hierarchy")
+                root = ET.fromstring(raw[start:])
+                confirmation = immersive_confirmation(root)
+                if confirmation is not None and self.visible(confirmation):
+                    self.click(confirmation, settle=.6)
+                    self.step("android-fullscreen-tip", "Acknowledged the system fullscreen education overlay")
+                    error = ValueError("Fullscreen overlay dismissed; waiting for fresh app hierarchy")
+                    continue
+                return root
             except (ValueError, ET.ParseError, subprocess.SubprocessError) as exc:
                 error = exc
                 time.sleep(1)
