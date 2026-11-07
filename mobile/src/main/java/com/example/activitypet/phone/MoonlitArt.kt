@@ -75,8 +75,9 @@ private fun DrawScope.drawMoonCell(
     val feet = Offset(center.x, center.y + drawHeight * .42f)
     val destination = IntOffset((center.x - drawWidth / 2f).toInt(), (center.y - drawHeight / 2f).toInt())
     withTransform({
-        scale(if (flipX) -sx else sx, sy, pivot = feet)
+        // Screen-space lean must keep its sign when a right-facing sheet is mirrored.
         rotate(angle, pivot = feet)
+        scale(if (flipX) -sx else sx, sy, pivot = feet)
     }) {
         drawImage(
             image = atlas,
