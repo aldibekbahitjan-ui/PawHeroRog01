@@ -74,7 +74,8 @@ def assert_opposing_rog_facings(actors: dict[str, dict]) -> None:
 
 def immersive_confirmation(tree: ET.Element) -> ET.Element | None:
     """Android's one-time fullscreen education overlay, never an app permission."""
-    system = [node for node in tree.iter("node") if node.get("package") == "com.android.systemui"]
+    system = [node for node in tree.iter("node")
+              if node.get("package") in {"android", "com.android.systemui"}]
     labels = " ".join(node.get("text", "").casefold() for node in system)
     if not any(term in labels for term in ("viewing full screen", "полноэкранн", "полный экран")):
         return None
