@@ -300,7 +300,20 @@ class Smoke:
         root = self.wait_village()
         forge = self.find(("village_destination:forge",), root)
         if forge is None:
+            # Following even a short interrupted walk can move the Forge above the
+            # clipped viewport. Use the same overview control available to a player.
+            overview = self.find(("показать всю деревню", "show village"), root)
+            if overview is None:
+                raise RuntimeError("Village overview is not reachable after cancelling a route")
+            before_overview = self.hero_status(root)
+            self.click(overview, settle=.6)
+            root = self.wait_village()
+            if self.moved(before_overview, self.hero_status(root)):
+                raise RuntimeError("Village overview unexpectedly moved the hero")
+            forge = self.find(("village_destination:forge",), root)
+        if forge is None:
             raise RuntimeError("The Forge marker did not return after closing village destinations")
+        second_start = self.hero_status(root)
         self.click(forge, settle=.6)
         self.capture("village-02-walking-to-forge", hierarchy=False)
         time.sleep(5)
@@ -311,7 +324,7 @@ class Smoke:
         self.activity("com.example.activitypet.phone.MainActivity")
         root = self.wait_village()
         arrived = self.hero_status(root)
-        if not self.moved(initial, arrived):
+        if not self.moved(initial, arrived) or not self.moved(second_start, arrived):
             raise RuntimeError("Forge opened without the hero moving from its initial position")
         self.step("village-forge-arrival", json.dumps({"from": initial, "to": arrived}))
         self.capture("village-04-return-from-forge")
