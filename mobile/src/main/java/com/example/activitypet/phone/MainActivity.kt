@@ -7451,8 +7451,15 @@ private fun MotionCameraPreview(
                 val mainExecutor = ContextCompat.getMainExecutor(viewContext)
 
                 cameraProviderFuture.addListener(
-                    {
-                        val cameraProvider = cameraProviderFuture.get()
+                    cameraReady@{
+                        val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrElse {
+                            latestOnMotionDetected.value(MotionDetectionUi(
+                                title = "Camera unavailable",
+                                phase = "Check camera access",
+                                feedback = "Check camera permission and close other apps using the camera. You can leave and try again.",
+                            ))
+                            return@cameraReady
+                        }
                         val preview = Preview.Builder()
                             .setTargetAspectRatio(AspectRatio.RATIO_4_3)
                             .build().also { cameraPreview ->
@@ -7545,6 +7552,12 @@ private fun MotionCameraPreview(
                                     preview,
                                     imageAnalysis
                                 )
+                            }.onFailure {
+                                latestOnMotionDetected.value(MotionDetectionUi(
+                                    title = "Camera unavailable",
+                                    phase = "Check camera access",
+                                    feedback = "Could not open a camera. Check permission and try again.",
+                                ))
                             }
                         }
                     },

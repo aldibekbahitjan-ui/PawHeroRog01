@@ -519,8 +519,14 @@ private fun RogCameraPreview(
                 val isProcessing = AtomicBoolean(false)
                 val lastAnalysisStartedAt = AtomicLong(0L)
                 val mainExecutor = ContextCompat.getMainExecutor(viewContext)
-                providerFuture.addListener({
-                    val provider = providerFuture.get()
+                providerFuture.addListener(cameraReady@{
+                    val provider = runCatching { providerFuture.get() }.getOrElse {
+                        latestDetectionCallback.value(RogPoseDetection(
+                            title = "Камера недоступна",
+                            feedback = "Проверь разрешение камеры и закрой другие приложения, использующие её. Можно выйти и попробовать снова.",
+                        ))
+                        return@cameraReady
+                    }
                     val preview = Preview.Builder()
                         .setTargetAspectRatio(AspectRatio.RATIO_4_3)
                         .build()
@@ -611,6 +617,11 @@ private fun RogCameraPreview(
                         runCatching {
                             provider.unbindAll()
                             provider.bindToLifecycle(lifecycleOwner, fallback, preview, analysis)
+                        }.onFailure {
+                            latestDetectionCallback.value(RogPoseDetection(
+                                title = "Камера недоступна",
+                                feedback = "Не удалось открыть камеру. Проверь разрешение и попробуй снова.",
+                            ))
                         }
                     }
                 }, ContextCompat.getMainExecutor(viewContext))
