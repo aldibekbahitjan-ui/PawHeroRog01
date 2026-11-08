@@ -5,7 +5,8 @@
     <uses-permission android:name="android.permission.BODY_SENSORS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <application android:allowBackup="true" android:label="Activity Pet Watch" android:supportsRtl="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+    <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="PawHero Watch" android:supportsRtl="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

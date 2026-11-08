@@ -441,6 +441,7 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     var showEnergyDetails by rememberSaveable { mutableStateOf(false) }
     var showPawHealthDashboard by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showProfileEditor by rememberSaveable { mutableStateOf(false) }
     var showMealEntry by rememberSaveable { mutableStateOf(false) }
     val appState by viewModel.state.collectAsState()
     val result = remember(appState) {
@@ -460,29 +461,6 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
         }
     }
 
-    var launchLoadingStage by rememberSaveable { mutableIntStateOf(0) }
-    var launchLoadingFinished by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        val stageDurations = listOf(140L, 180L, 200L, 160L)
-        stageDurations.forEachIndexed { index, duration ->
-            launchLoadingStage = index
-            delay(duration)
-        }
-        launchLoadingStage = stageDurations.size
-        delay(120L)
-        launchLoadingFinished = true
-    }
-
-    if (!launchLoadingFinished) {
-        PawHeroLaunchLoadingScreen(
-            language = lang,
-            stage = launchLoadingStage,
-            stageCount = 5,
-        )
-        return
-    }
-
     CompositionLocalProvider(LocalAppLanguage provides lang) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -493,6 +471,7 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshHealthData()
+                scope.launch { hasHealthPermission = viewModel.checkHealthPermissions() }
             }
         }
         foregroundOwner.lifecycle.addObserver(observer)
@@ -501,7 +480,9 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
 
 
     BackHandler(enabled = showPawHealthDashboard) { showPawHealthDashboard = false }
-    BackHandler(enabled = showSettings && !showPawHealthDashboard) { showSettings = false }
+    BackHandler(enabled = showSettings && !showPawHealthDashboard) {
+        if (showProfileEditor) showProfileEditor = false else showSettings = false
+    }
 
     LaunchedEffect(appState.progress.level) {
         val newLevel = appState.progress.level
@@ -557,27 +538,6 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                     Toast.LENGTH_LONG
                 ).show()
             }
-        }
-    }
-
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            WaterReminderScheduler.schedule(context)
-            Toast.makeText(context, uiTranslate(lang, "Water reminders enabled"), Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, uiTranslate(lang, "Notification permission is needed for water reminders"), Toast.LENGTH_LONG).show()
-        }
-    }
-
-    fun requestNotificationsIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            WaterReminderScheduler.schedule(context)
         }
     }
 
@@ -641,6 +601,26 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                     },
                 )
             } else if (showSettings) {
+                if (!showProfileEditor) {
+                    ProductSettingsScreen(
+                        state = appState,
+                        hasHealthPermission = hasHealthPermission,
+                        onEditProfile = { showProfileEditor = true },
+                        onConnectHealth = {
+                            val sdkStatus = HealthConnectClient.getSdkStatus(context)
+                            if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
+                                healthPermissionLauncher.launch(healthPermissions)
+                            } else {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.google.android.apps.healthdata")))
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    Toast.makeText(context, uiTranslate(lang, "Health Connect unavailable. Install or update Health Connect from Play Store."), Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
+                        onBack = { showSettings = false },
+                    )
+                } else {
                 ProfileSettingsScreen(
                     t = t,
                     language = lang,
@@ -654,8 +634,9 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                     onAvatarChange = { viewModel.updateAvatar(it) },
                     onAvatarSync = { viewModel.syncPawAvatarCloud() },
                     onLanguageChange = { viewModel.updateLanguage(it) },
-                    onBack = { showSettings = false },
+                    onBack = { showProfileEditor = false },
                 )
+                }
             } else when (selectedTab) {
                 PhoneTab.HOME -> PawHeroHome(
                     state = appState,
@@ -5199,8 +5180,9 @@ private fun findBooleanField(text: String, vararg keys: String): Boolean? {
 }
 
 private fun ChatMessage.resolvedFoodAnalysis(): FoodAiResponse? =
-    foodAnalysis?.let { normalizeFoodAiResponse(it) }?.takeIf { it.hasMealData() }
-        ?: parseFoodAiResponseFromText(text)
+    // A structured plain-chat response must remain chat, even if it quotes example JSON.
+    if (foodAnalysis != null) foodAnalysis.takeIf { it.hasMealData() }
+    else parseFoodAiResponseFromText(text)
 
 private fun buildMealRecalculationPrompt(res: FoodAiResponse): String {
     val dish = res.dishName?.takeIf { it.isNotBlank() } ?: "this meal"
@@ -5396,7 +5378,16 @@ private fun AiAssistantScreen(
     var selectedTrainingMode by rememberSaveable { mutableStateOf(TrainingActivityMode.EXERCISE) }
     var voiceCoachEnabled by rememberSaveable { mutableStateOf(true) }
     var motionReps by rememberSaveable { mutableIntStateOf(0) }
-    var motionSessionActive by rememberSaveable { mutableStateOf(false) }
+    // A restored Activity must require an explicit start, never credit a background session.
+    var motionSessionActive by remember { mutableStateOf(false) }
+    val motionOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(motionOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) motionSessionActive = false
+        }
+        motionOwner.lifecycle.addObserver(observer)
+        onDispose { motionOwner.lifecycle.removeObserver(observer) }
+    }
     val listState = rememberLazyListState()
 
     LaunchedEffect(initialTab) {
@@ -5460,7 +5451,8 @@ private fun AiAssistantScreen(
             try {
             val service = FoodAiService(BuildConfig.GEMINI_API_KEY, language)
             val response = service.analyzeFoodCombined(image, text, conversation)
-            val normalized = response?.let { normalizeFoodAiResponse(it) }
+            // The gateway response has already been validated as structured meal or plain chat.
+            val normalized = response
             if (normalized != null) {
                 onSaveMessage(normalized.chatResponse, false, image, normalized, false)
             } else {
@@ -7403,7 +7395,7 @@ private fun Context.findLifecycleOwner(): LifecycleOwner? {
     return null
 }
 
-@OptIn(ExperimentalGetImage::class)
+@androidx.annotation.OptIn(markerClass = [ExperimentalGetImage::class])
 @SuppressLint("MissingPermission")
 @Composable
 private fun MotionCameraPreview(
@@ -18604,7 +18596,7 @@ private fun ConquestMapScreen(
 
     fun addRuleEvent(title: String, detail: String, color: Color) {
         ruleEvents.add(0, ConquestRuleEvent(title = title, detail = detail, color = color))
-        while (ruleEvents.size > 5) ruleEvents.removeLast()
+        while (ruleEvents.size > 5) ruleEvents.removeAt(ruleEvents.lastIndex)
     }
 
     fun queueClaimForSync(claim: ConquestZoneClaim) {
@@ -22025,7 +22017,7 @@ private fun ProfileChoiceChip(label: String, selected: Boolean, accent: Color, m
 private fun FriendlySettingsStepperButton(symbol: String, accent: Color, filled: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
-            .size(42.dp)
+            .size(48.dp)
             .clickable(onClick = onClick),
         shape = CircleShape,
         color = if (filled) accent else FriendlyUi.Surface,

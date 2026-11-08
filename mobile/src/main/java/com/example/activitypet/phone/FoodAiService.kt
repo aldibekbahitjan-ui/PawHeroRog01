@@ -2,18 +2,17 @@ package com.example.activitypet.phone
 
 import android.graphics.Bitmap
 import android.util.Base64
-import android.util.Log
 import com.example.activitypet.engine.AppLanguage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.SocketTimeoutException
 
 @Serializable
 data class FoodAiResponse(
@@ -24,44 +23,17 @@ data class FoodAiResponse(
     val fat: Double? = null,
     val protein: Double? = null,
     val isHealthy: Boolean? = null,
-    val chatResponse: String? = null
+    val chatResponse: String? = null,
 )
 
-data class FoodAiConversationTurn(
-    val text: String,
-    val isUser: Boolean,
-)
+data class FoodAiConversationTurn(val text: String, val isUser: Boolean)
 
-class FoodAiService(private val apiKey: String, private val language: AppLanguage = AppLanguage.EN) {
+/** Source-compatible with the former direct-Gemini client. The legacy apiKey argument
+ * is intentionally ignored: provider credentials must never be sent from an APK. */
+@Suppress("UNUSED_PARAMETER")
+class FoodAiService(apiKey: String, private val language: AppLanguage = AppLanguage.EN) {
     private val json = Json { ignoreUnknownKeys = true }
-
-    private val endpoint =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-
-    private val responseLanguageName: String = when (language) {
-        AppLanguage.EN -> "English"
-        AppLanguage.RU -> "Russian"
-        AppLanguage.KK -> "Kazakh"
-        AppLanguage.ZH -> "Simplified Chinese"
-        AppLanguage.ES -> "Spanish"
-        AppLanguage.JA -> "Japanese"
-        AppLanguage.FR -> "French"
-    }
-
-    private val systemPrompt = """
-        You are a nutrition expert and a friendly food assistant inside a fitness RPG pet app.
-        Always communicate in $responseLanguageName. For JSON meal analysis, localize dishName to $responseLanguageName.
-
-        Response rules:
-        1. If the user sends a food photo or asks to analyze a specific meal, return valid JSON only, without markdown or extra text:
-           {"dishName":"Localized dish name","servingGrams":250,"calories":123,"protein":10.5,"carbs":20.0,"fat":5.2,"isHealthy":true}
-           Use the key calories. servingGrams is required; estimate it when unknown.
-        2. If the user changes the portion, recalculate using the new grams and return the same JSON structure.
-        3. For normal conversation, answer briefly and warmly in $responseLanguageName without JSON.
-        4. Estimate calories and macros realistically and clearly indicate estimated servingGrams.
-        5. If the user asks for a meal plan, menu, diet, or personalized nutrition schedule, do not create it until the conversation confirms all of the following: food allergies, food intolerances, medically required dietary restrictions, dietary pattern, and the user's goal. If anything is missing, ask for all missing details in one concise message and clearly say that a personalized plan has not been generated yet. After the details are confirmed, provide an informational plan, identify likely allergens in each meal, remind the user to check product labels, and never claim that a meal is guaranteed allergen-free.
-        6. Do not diagnose, prescribe treatment, or replace advice from a physician or registered dietitian. For medical conditions, pregnancy, eating disorders, or severe allergies, keep the guidance general and recommend professional review.
-    """.trimIndent()
+    private val ru get() = language == AppLanguage.RU
 
     suspend fun analyzeFoodCombined(
         bitmap: Bitmap?,
@@ -69,316 +41,114 @@ class FoodAiService(private val apiKey: String, private val language: AppLanguag
         conversation: List<FoodAiConversationTurn> = emptyList(),
     ): FoodAiResponse? {
         if (bitmap == null && userText.isNullOrBlank()) return null
-
-        val cleanApiKey = apiKey.trim()
-        if (cleanApiKey.isBlank()) {
-            return FoodAiResponse(
-                chatResponse = if (language == AppLanguage.RU) "Облачный AI пока не подключён. Фото и сообщения не отправлены. Питание можно записать вручную на главном экране; тренировки с камерой и йога работают без AI‑сервиса." else "Cloud AI is not connected. Your photo and message were not sent. Log meals manually from Home; camera workouts and yoga work on device."
+        when (AiGatewayConfiguration.state()) {
+            AiGatewayState.NOT_CONFIGURED -> return message(
+                "Облачный AI пока не подключён. Фото и сообщения не отправлены. Питание можно записать вручную; камера и йога работают на устройстве.",
+                "Cloud AI is not connected. Your photo and message were not sent. Log meals manually; camera workouts and yoga run on device.",
             )
-        }
-
-        return withContext(Dispatchers.IO) {
-            try {
-                val requestBody = buildRequestBody(bitmap, userText, conversation)
-                val responseBody = postGenerateContent(cleanApiKey, requestBody)
-                val responseText = extractGeminiText(responseBody)?.trim()
-
-                if (responseText.isNullOrBlank()) {
-                    Log.w("Gemini", "Empty model response")
-                    FoodAiResponse(chatResponse = uiTranslate(language, extractGeminiError(responseBody) ?: "Gemini returned an empty response."))
-                } else {
-                    parseFoodOrChat(responseText)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("Gemini", "Request failed: ${e.javaClass.simpleName}")
-                FoodAiResponse(
-                    chatResponse = uiTranslate(language, "Gemini request failed: ${e.message ?: "unknown error"}")
-                )
-            }
-        }
-    }
-
-    private fun buildRequestBody(
-        bitmap: Bitmap?,
-        userText: String?,
-        conversation: List<FoodAiConversationTurn>,
-    ): String {
-        val parts = JSONArray()
-
-        if (bitmap != null) {
-            parts.put(
-                JSONObject().put(
-                    "inline_data",
-                    JSONObject()
-                        .put("mime_type", "image/jpeg")
-                        .put("data", bitmap.toJpegBase64())
-                )
+            AiGatewayState.AUTH_REQUIRED -> return message(
+                "Для облачного AI нужна действующая сессия. Фото и сообщения не отправлены. В этой версии вход в AI ещё не подключён; ручной дневник доступен.",
+                "Cloud AI needs an authenticated session. Your photo and message were not sent. AI sign-in is not connected in this version; the manual diary is available.",
             )
+            AiGatewayState.READY_UNVERIFIED -> Unit
         }
-
-        val promptText = when {
-            !userText.isNullOrBlank() -> userText.trim()
-            bitmap != null -> "Analyze this meal photo. Estimate dish name, servingGrams, calories, protein, carbs, fat, and healthiness. Return JSON only."
-            else -> ""
-        }
-
-        if (promptText.isNotBlank()) {
-            parts.put(JSONObject().put("text", promptText))
-        }
-
-        val contents = JSONArray()
-        conversation
-            .takeLast(8)
-            .forEach { turn ->
-                val text = turn.text.trim().take(1_200)
-                if (text.isNotBlank()) {
-                    contents.put(
-                        JSONObject()
-                            .put("role", if (turn.isUser) "user" else "model")
-                            .put("parts", JSONArray().put(JSONObject().put("text", text)))
-                    )
-                }
-            }
-        contents.put(
-            JSONObject()
-                .put("role", "user")
-                .put("parts", parts)
+        if (userText != null && userText.length > 4000) return message(
+            "Сообщение слишком длинное: максимум 4000 символов. Оно не отправлено.",
+            "Message too long: use at most 4000 characters. It was not sent.",
         )
-
-        return JSONObject()
-            .put(
-                "system_instruction",
-                JSONObject().put(
-                    "parts",
-                    JSONArray().put(JSONObject().put("text", systemPrompt))
-                )
+        return try {
+            val body = withContext(Dispatchers.Default) {
+                ensureActive()
+                val request = JSONObject()
+                    .put("language", language.name)
+                    .put("message", userText?.trim().orEmpty())
+                val turns = JSONArray()
+                conversation.takeLast(8).forEach { turn ->
+                    val text = turn.text.trim().take(1200)
+                    if (text.isNotEmpty()) turns.put(JSONObject().put("text", text).put("isUser", turn.isUser))
+                }
+                request.put("conversation", turns)
+                if (bitmap != null) {
+                    request.put("image", JSONObject().put("mimeType", "image/jpeg").put("data", bitmap.toBoundedJpeg()))
+                }
+                ensureActive()
+                request.toString().toByteArray(Charsets.UTF_8)
+            }
+            val response = AiGatewayTransport.post(
+                BuildConfig.AI_GATEWAY_BASE_URL, AiGatewayConfiguration.accessToken(), body,
             )
-            .put(
-                "contents",
-                contents
-            )
-            .put(
-                "generationConfig",
-                JSONObject()
-                    .put("temperature", 0.25)
-                    .put("topP", 0.9)
-                    .put("maxOutputTokens", 1024)
-                    .put("responseMimeType", "text/plain")
-            )
-            .toString()
+            val root = JSONObject(response)
+            val result = root.getJSONObject("result")
+            val parsed = json.decodeFromString(FoodAiResponse.serializer(), result.toString())
+            requireValidResponse(parsed)
+            if (parsed.dishName != null && parsed.chatResponse.isNullOrBlank()) {
+                parsed.copy(chatResponse = mealSummary(parsed))
+            } else parsed
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: GatewayHttpException) {
+            when (error.status) {
+                401, 403 -> message("Сессия AI истекла или не принята сервером. Требуется повторный вход.", "The AI session expired or was rejected. Sign in again.")
+                413, 422, 400 -> message("AI не принял запрос. Используйте короткое описание или другое фото.", "AI could not accept this request. Use a shorter description or another photo.")
+                429 -> message("Лимит запросов AI исчерпан. Попробуйте через минуту.", "AI request limit reached. Try again in a minute.")
+                503 -> message("AI на сервере пока недоступен. Используйте ручной дневник.", "Server AI is not available. Use the manual diary.")
+                else -> message("AI не смог ответить. Запись питания не создана; попробуйте позже.", "AI could not answer. No meal entry was created; try again later.")
+            }
+        } catch (timeout: SocketTimeoutException) {
+            message("Время ожидания AI истекло. Запись питания не создана.", "AI timed out. No meal entry was created.")
+        } catch (tooLarge: GatewaySizeException) {
+            message("Фото или ответ превышает допустимый размер. Запись питания не создана.", "The photo or response exceeds the size limit. No meal entry was created.")
+        } catch (error: Exception) {
+            // No prompt, image, response body, token, or provider error is logged.
+            message("AI недоступен или вернул неподходящий ответ. Запись питания не создана; проверьте сеть или используйте ручной дневник.", "AI is unavailable or returned an invalid response. No meal entry was created; check the network or use the manual diary.")
+        }
     }
 
-    private fun postGenerateContent(apiKey: String, requestBody: String): String {
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 25_000
-            readTimeout = 45_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            setRequestProperty("x-goog-api-key", apiKey)
-        }
+    private fun message(russian: String, english: String) = FoodAiResponse(chatResponse = if (ru) russian else uiTranslate(language, english))
 
-        return try {
-            connection.outputStream.use { output ->
-                output.write(requestBody.toByteArray(Charsets.UTF_8))
+    private fun requireValidResponse(value: FoodAiResponse) {
+        require(value.chatResponse == null || value.chatResponse.length in 1..6000)
+        val hasMeal = value.dishName != null || listOf(value.calories, value.protein, value.carbs, value.fat, value.servingGrams).any { it != null }
+        if (hasMeal) {
+            require(!value.dishName.isNullOrBlank() && value.dishName.length <= 120)
+            require(value.servingGrams?.let { it.isFinite() && it > 0 && it <= 10000 } == true)
+            require(value.calories?.let { it.isFinite() && it in 0.0..20000.0 } == true)
+            listOf(value.protein, value.carbs, value.fat).forEach { amount ->
+                require(amount?.let { it.isFinite() && it in 0.0..10000.0 } == true)
             }
+        } else require(!value.chatResponse.isNullOrBlank())
+    }
 
-            val stream = if (connection.responseCode in 200..299) {
-                connection.inputStream
-            } else {
-                connection.errorStream ?: connection.inputStream
+    private fun mealSummary(value: FoodAiResponse): String {
+        val portion = value.servingGrams!!.toInt()
+        val kcal = value.calories!!.toInt()
+        val protein = value.protein!!.toInt()
+        val carbs = value.carbs!!.toInt()
+        val fat = value.fat!!.toInt()
+        return if (ru) "${value.dishName}\nОценка порции: $portion г · $kcal ккал\nБ: $protein г · У: $carbs г · Ж: $fat г\nЭто приблизительная оценка. Проверьте перед сохранением."
+        else "${value.dishName}\nEstimated portion: ${portion}g · $kcal kcal\nProtein: ${protein}g · Carbs: ${carbs}g · Fat: ${fat}g\nThis is an estimate. Review before saving."
+    }
+
+    private fun Bitmap.toBoundedJpeg(): String {
+        require(!isRecycled && width > 0 && height > 0)
+        val ratio = minOf(1.0, 1024.0 / maxOf(width, height))
+        val resized = if (ratio < 1.0) Bitmap.createScaledBitmap(this, maxOf(1, (width * ratio).toInt()), maxOf(1, (height * ratio).toInt()), true) else this
+        try {
+            val output = object : ByteArrayOutputStream() {
+                override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                    if (size() + length > 800_000) throw GatewaySizeException()
+                    super.write(buffer, offset, length)
+                }
+                override fun write(value: Int) {
+                    if (size() >= 800_000) throw GatewaySizeException()
+                    super.write(value)
+                }
             }
-            val response = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-
-            if (connection.responseCode !in 200..299) {
-                val message = extractGeminiError(response) ?: "HTTP ${connection.responseCode}"
-                throw IllegalStateException(message)
-            }
-
-            response
+            check(resized.compress(Bitmap.CompressFormat.JPEG, 80, output))
+            if (output.size() > 800_000) throw GatewaySizeException()
+            return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
         } finally {
-            connection.disconnect()
+            if (resized !== this) resized.recycle()
         }
-    }
-
-    private fun extractGeminiText(responseBody: String): String? {
-        val root = JSONObject(responseBody)
-        if (root.has("error")) return null
-
-        val candidates = root.optJSONArray("candidates") ?: return null
-        val texts = mutableListOf<String>()
-
-        for (i in 0 until candidates.length()) {
-            val parts = candidates
-                .optJSONObject(i)
-                ?.optJSONObject("content")
-                ?.optJSONArray("parts")
-                ?: continue
-
-            for (j in 0 until parts.length()) {
-                val text = parts.optJSONObject(j)?.optString("text").orEmpty()
-                if (text.isNotBlank()) texts.add(text)
-            }
-        }
-
-        return texts.joinToString(separator = "\n").takeIf { it.isNotBlank() }
-    }
-
-    private fun extractGeminiError(responseBody: String): String? {
-        return runCatching {
-            val error = JSONObject(responseBody).optJSONObject("error") ?: return@runCatching null
-            val message = error.optString("message")
-            val status = error.optString("status")
-            when {
-                message.isNotBlank() && status.isNotBlank() -> "$status: $message"
-                message.isNotBlank() -> message
-                else -> null
-            }
-        }.getOrNull()
-    }
-
-    private fun parseFoodOrChat(responseText: String): FoodAiResponse {
-        val jsonPart = extractJsonObject(responseText)
-        if (jsonPart != null) {
-            parseFoodJson(jsonPart)?.let { return it.copy(chatResponse = prettyMealResponse(it)) }
-        }
-        parseLooseFoodJson(responseText)?.let { return it.copy(chatResponse = prettyMealResponse(it)) }
-        return FoodAiResponse(chatResponse = responseText)
-    }
-
-    private fun parseFoodJson(jsonText: String): FoodAiResponse? {
-        return try {
-            val obj = JSONObject(jsonText)
-            FoodAiResponse(
-                dishName = obj.optStringOrNull("dishName")
-                    ?: obj.optStringOrNull("name")
-                    ?: obj.optStringOrNull("meal")
-                    ?: obj.optStringOrNull("dish"),
-                servingGrams = obj.optDoubleOrNull("servingGrams", "servingGram", "grams", "portionGrams", "weightGrams", "estimatedGrams"),
-                calories = obj.optDoubleOrNull("calories", "calorie", "kcal", "colories"),
-                protein = obj.optDoubleOrNull("protein", "proteinG", "proteins"),
-                carbs = obj.optDoubleOrNull("carbs", "carbohydrates", "carbsG"),
-                fat = obj.optDoubleOrNull("fat", "fats", "fatG"),
-                isHealthy = obj.optBooleanOrNull("isHealthy", "healthy")
-            ).takeIf { it.hasMealData() }
-        } catch (jsonException: Exception) {
-            try {
-                json.decodeFromString<FoodAiResponse>(jsonText).takeIf { it.hasMealData() }
-            } catch (serializationException: Exception) {
-                Log.e("Gemini", "Parse error: ${serializationException.message}")
-                null
-            }
-        }
-    }
-
-    private fun FoodAiResponse.hasMealData(): Boolean =
-        !dishName.isNullOrBlank() || calories != null || protein != null || carbs != null || fat != null
-
-    private fun parseLooseFoodJson(text: String): FoodAiResponse? {
-        val response = FoodAiResponse(
-            dishName = findStringField(text, "dishName", "name", "meal", "dish"),
-            servingGrams = findNumberField(text, "servingGrams", "servingGram", "grams", "portionGrams", "weightGrams", "estimatedGrams"),
-            calories = findNumberField(text, "calories", "calorie", "kcal", "colories"),
-            protein = findNumberField(text, "protein", "proteinG", "proteins"),
-            carbs = findNumberField(text, "carbs", "carbohydrates", "carbsG"),
-            fat = findNumberField(text, "fat", "fats", "fatG"),
-            isHealthy = findBooleanField(text, "isHealthy", "healthy")
-        )
-        return response.takeIf { it.hasMealData() }
-    }
-
-    private fun prettyMealResponse(response: FoodAiResponse): String {
-        val dish = response.dishName?.takeIf { it.isNotBlank() } ?: "Estimated meal"
-        val grams = response.servingGrams?.toInt() ?: 0
-        val calories = response.calories?.toInt() ?: 0
-        val protein = response.protein?.toInt() ?: 0
-        val carbs = response.carbs?.toInt() ?: 0
-        val fat = response.fat?.toInt() ?: 0
-        val gramsText = if (grams > 0) "⚖️ Estimated portion: ${grams}g\n" else "⚖️ Estimated portion: not specified\n"
-        return uiTranslate(
-            language,
-            "🍽️ $dish\n${gramsText}🔥 $calories kcal • 💪 ${protein}g protein • 🍞 ${carbs}g carbs • 🥑 ${fat}g fat\n🦊 Review, then save as pet food fuel."
-        )
-    }
-
-    private fun findStringField(text: String, vararg keys: String): String? {
-        for (key in keys) {
-            val keyRegex = Regex.escape(key)
-            val match = Regex("\"$keyRegex\"\\s*:\\s*\"([^\\\"]+)\"", RegexOption.IGNORE_CASE).find(text)
-            val value = match?.groupValues?.getOrNull(1)?.trim()
-            if (!value.isNullOrBlank()) return value
-        }
-        return null
-    }
-
-    private fun findNumberField(text: String, vararg keys: String): Double? {
-        for (key in keys) {
-            val keyRegex = Regex.escape(key)
-            val match = Regex("\"$keyRegex\"\\s*:\\s*\"?(-?\\d+(?:[.,]\\d*)?)", RegexOption.IGNORE_CASE).find(text)
-            val raw = match?.groupValues?.getOrNull(1)
-                ?.replace(',', '.')
-                ?.trimEnd('.')
-                ?.trim()
-            raw?.toDoubleOrNull()?.let { return it }
-        }
-        return null
-    }
-
-    private fun findBooleanField(text: String, vararg keys: String): Boolean? {
-        for (key in keys) {
-            val keyRegex = Regex.escape(key)
-            val match = Regex("\"$keyRegex\"\\s*:\\s*\"?(true|false|1|0|yes|no|healthy|unhealthy)\"?", RegexOption.IGNORE_CASE).find(text)
-            when (match?.groupValues?.getOrNull(1)?.lowercase()) {
-                "true", "1", "yes", "healthy" -> return true
-                "false", "0", "no", "unhealthy" -> return false
-            }
-        }
-        return null
-    }
-
-    private fun JSONObject.optStringOrNull(key: String): String? =
-        if (has(key) && !isNull(key)) optString(key).trim().takeIf { it.isNotBlank() } else null
-
-    private fun JSONObject.optDoubleOrNull(vararg keys: String): Double? {
-        for (key in keys) {
-            if (has(key) && !isNull(key)) {
-                val raw = optString(key).replace(",", ".").trim()
-                raw.toDoubleOrNull()?.let { return it }
-            }
-        }
-        return null
-    }
-
-    private fun JSONObject.optBooleanOrNull(vararg keys: String): Boolean? {
-        for (key in keys) {
-            if (has(key) && !isNull(key)) {
-                return when (optString(key).trim().lowercase()) {
-                    "true", "1", "yes", "healthy" -> true
-                    "false", "0", "no", "unhealthy" -> false
-                    else -> optBoolean(key)
-                }
-            }
-        }
-        return null
-    }
-
-    private fun extractJsonObject(text: String): String? {
-        val cleaned = text
-            .replace("```json", "```")
-            .substringAfter("```", text)
-            .substringBefore("```", text)
-            .trim()
-
-        val start = cleaned.indexOf('{')
-        val end = cleaned.lastIndexOf('}')
-        return if (start >= 0 && end > start) cleaned.substring(start, end + 1) else null
-    }
-
-    private fun Bitmap.toJpegBase64(): String {
-        val output = ByteArrayOutputStream()
-        compress(Bitmap.CompressFormat.JPEG, 86, output)
-        return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
     }
 }

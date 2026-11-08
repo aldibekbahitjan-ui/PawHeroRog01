@@ -1,8 +1,20 @@
 package com.example.activitypet.phone
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import kotlinx.serialization.Serializable
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.activitypet.engine.FallenHeroSnapshot
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -43,6 +55,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -105,9 +119,47 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 import java.util.UUID
 
+@OptIn(FlowPreview::class)
 class PawHeroRogActivity : ComponentActivity() {
     private var currentRun: RogRunState? = null
+    private val checkpointStore by lazy { RogCheckpointStore.get(applicationContext) }
+    private var progressGeneration = -1L
+    private var checkpointWritesEnabled = true
 
+    private fun persistCurrentRun(): Boolean {
+        val run = currentRun ?: return true
+        if (!checkpointWritesEnabled) return false
+        return PhoneRepository.get(this).withProgressGeneration(progressGeneration) {
+            checkpointStore.writeNow(run.checkpoint().copy(progressGeneration = progressGeneration))
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // An import/reset in Settings invalidates a retained expedition as one unit.
+        if (progressGeneration >= 0L && PhoneRepository.get(this).progressGeneration != progressGeneration) {
+            checkpointWritesEnabled = false
+            finish()
+        }
+    }
+
+    override fun onStop() {
+        currentRun?.let { run ->
+            if (run.phase.value == RogPhase.COMBAT) run.combatPaused.value = true
+            run.timerRunning.value = false
+            if (checkpointWritesEnabled && !persistCurrentRun()) run.persistenceNotice.value = "Не удалось сохранить поход. Освободите место и повторите сохранение перед выходом."
+        }
+        super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        persistCurrentRun()
+        super.onSaveInstanceState(outState)
+    }
+
+    // Unhandled framework keys must reach Activity/Compose; the inherited method
+    // is marked restricted by ComponentActivity despite being the platform hook.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val run = currentRun
         if (run?.phase?.value == RogPhase.COMBAT && event.keyCode in setOf(KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_SPACE)) {
@@ -144,12 +196,41 @@ class PawHeroRogActivity : ComponentActivity() {
             .withDamageMultiplier(intent.getFloatExtra(EXTRA_DAMAGE_MULTIPLIER, 1.0f))
         val mapLabel = intent.getStringExtra(EXTRA_MAP_LABEL).orEmpty().ifBlank { "Древний замок" }
         val repository = PhoneRepository.get(this)
+        progressGeneration = repository.progressGeneration
+        val savedCheckpoint = checkpointStore.read()?.takeIf { it.canResumeAtGeneration(progressGeneration) }
         val retainedRun = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                RogRunViewModel(boosts, mapLabel) as T
+                RogRunViewModel(boosts, mapLabel, savedCheckpoint) as T
         })[RogRunViewModel::class.java]
         currentRun = retainedRun.run
+        val actualRun = retainedRun.run
+        if (checkpointStore.lastReadFailed || (savedCheckpoint != null && !validRogCatalogCheckpoint(savedCheckpoint))) {
+            actualRun.persistenceNotice.value = "Сохранение похода не удалось прочитать. Общий прогресс деревни сохранён; начата новая экспедиция."
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Elapsed visual milliseconds are deliberately excluded from observation.
+                // Real state transitions are debounced; onStop always flushes the newest full state.
+                snapshotFlow { actualRun.checkpoint(includeElapsed = false) }
+                    .map { checkpointStore.capture(actualRun.checkpoint().copy(progressGeneration = progressGeneration)) }
+                    .debounce(120L)
+                    .collect { record ->
+                        val saved = withContext(Dispatchers.IO) {
+                            if (checkpointWritesEnabled) repository.withProgressGeneration(progressGeneration) { checkpointStore.write(record) } else true
+                        }
+                        if (!saved) actualRun.persistenceNotice.value = "Поход пока не сохранён. Проверьте свободное место и повторите попытку."
+                    }
+            }
+        }
+        fun guardedReward(deliver: () -> ProgressWriteResult): ProgressWriteResult {
+            var result = ProgressWriteResult.FAILED
+            repository.withProgressGeneration(progressGeneration) {
+                result = deliver()
+                result != ProgressWriteResult.FAILED
+            }
+            return result
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -163,12 +244,24 @@ class PawHeroRogActivity : ComponentActivity() {
             ) {
                 PawHeroRogGame(
                     run = retainedRun.run,
-                    boosts = boosts,
-                    mapLabel = mapLabel,
-                    onBack = { finish() },
-                    onStageLoot = { rare -> repository.grantRogStageMaterials(mapLabel, rare) },
-                    onSeedDrop = { rare -> repository.grantRogSeedDrop(mapLabel, rare) },
-                    onRunCompleted = { heroLevel -> repository.completeRogBoardRun(mapLabel, heroLevel) },
+                    boosts = actualRun.boosts,
+                    mapLabel = actualRun.mapLabel,
+                    onBack = { if (persistCurrentRun()) finish() else actualRun.persistenceNotice.value = "Не удалось сохранить поход. Освободите место и повторите выход." },
+                    onCheckpoint = ::persistCurrentRun,
+                    onAbandon = {
+                        val abandoned = repository.withProgressGeneration(progressGeneration) {
+                            // A durable tombstone is safer than delete(), whose failure
+                            // can otherwise resurrect an explicitly abandoned run.
+                            checkpointStore.writeNow(actualRun.checkpoint().copy(progressGeneration = progressGeneration, abandoned = true))
+                        }
+                        if (abandoned) {
+                            checkpointWritesEnabled = false
+                            finish()
+                        } else actualRun.persistenceNotice.value = "Не удалось сохранить завершение похода. Повторите попытку."
+                    },
+                    onStageLoot = { rare, rewardId -> guardedReward { repository.grantRogStageMaterials(actualRun.mapLabel, rare, rewardId = rewardId) } },
+                    onSeedDrop = { rare, rewardId -> guardedReward { repository.grantRogSeedDrop(actualRun.mapLabel, rare, rewardId = rewardId) } },
+                    onRunCompleted = { heroLevel, rewardId -> guardedReward { repository.completeRogBoardRun(actualRun.mapLabel, heroLevel, rewardId = rewardId) } },
                 )
             }
         }
@@ -207,8 +300,10 @@ private enum class RogPhase {
     RUN_COMPLETE,
 }
 
+@Serializable
 internal enum class CombatTurn { HERO, ENEMIES }
 
+@Serializable
 internal enum class EncounterRank(val title: String, val icon: String) {
     NORMAL("Обычная группа", "⚔️"),
     ELITE("Элитная группа", "🟣"),
@@ -247,12 +342,14 @@ private data class SkillDef(
     val tags: Set<String> = emptySet(),
 )
 
-private data class OwnedSkill(
+@Serializable
+internal data class OwnedSkill(
     val id: String,
     val level: Int = 1,
 )
 
-private data class DailyBoosts(
+@Serializable
+internal data class DailyBoosts(
     val activityScore: Int,
     val hydrationScore: Int,
     val nutritionScore: Int,
@@ -312,12 +409,13 @@ private fun DailyBoosts.withVillagePotion(potionId: String): DailyBoosts = when 
 private fun DailyBoosts.withDamageMultiplier(multiplier: Float): DailyBoosts =
     copy(damageMultiplier = multiplier.coerceIn(0.10f, 1.0f))
 
+@Serializable
 internal data class EnemyState(
     val id: Int,
     val name: String,
     val icon: String,
     val rank: EncounterRank,
-    val visualKind: RogSpriteKind,
+    @Serializable(with = RogSpriteKindCodec::class) val visualKind: RogSpriteKind,
     val hp: Int,
     val maxHp: Int,
     val damage: Int,
@@ -330,17 +428,20 @@ internal data class EnemyState(
     val staggeredTurns: Int = 0,
 )
 
+@Serializable
 internal enum class CombatVisualActor { HERO, ENEMY, SYSTEM }
 
+@Serializable
 internal data class CombatVisualEvent(
     val actor: CombatVisualActor,
     val actorId: Int = 0,
-    val action: RogSpriteAction,
+    @Serializable(with = RogSpriteActionCodec::class) val action: RogSpriteAction,
     val amount: Int = 0,
     val label: String = "",
     val durationMs: Long = 360L,
 )
 
+@Serializable
 internal data class CombatState(
     val heroHp: Int,
     val heroMaxHp: Int,
@@ -710,15 +811,17 @@ private val skillCatalog = listOf(
 
 /**
  * A run is a single retained unit: board, build, encounter, choices and reward flags.
- * Rotation keeps it intact. Process death deliberately starts a fresh expedition;
- * no partial Bundle is restored over an empty combat/build. Village loot already
- * committed to PhoneRepository remains durable and is never replayed on recreation.
+ * Rotation retains the live object. Process recreation restores a single bounded
+ * checkpoint containing build, board and already-resolved combat together. Shared
+ * village rewards use stable durable receipts and cannot be replayed on recovery.
  */
-private class RogRunViewModel(boosts: DailyBoosts, mapLabel: String) : ViewModel() {
-    val run = RogRunState(boosts, mapLabel)
+private class RogRunViewModel(boosts: DailyBoosts, mapLabel: String, checkpoint: RogRunCheckpoint?) : ViewModel() {
+    val run = checkpoint?.takeIf(::validRogCatalogCheckpoint)?.let { saved ->
+        RogRunState(saved.boosts, saved.mapLabel).also { it.restore(saved, fromProcess = true) }
+    } ?: RogRunState(boosts, mapLabel)
 }
 
-private class RogRunState(boosts: DailyBoosts, mapLabel: String) {
+private class RogRunState(val boosts: DailyBoosts, val mapLabel: String) {
     val phase = mutableStateOf(RogPhase.START_SKILL)
     val currentCell = mutableIntStateOf(0)
     val isBoardMoving = mutableStateOf(false)
@@ -774,7 +877,152 @@ private class RogRunState(boosts: DailyBoosts, mapLabel: String) {
     var runId: String = UUID.randomUUID().toString()
     var fallenRecorded: Boolean = false
     val activeSeconds = mutableIntStateOf(0)
+    var encounterIndex: Int = 0
+    var victorySeedDropped: Boolean? = null
+    val persistenceNotice = mutableStateOf("")
+    val completionRetry = mutableIntStateOf(0)
+
+    fun checkpoint(includeElapsed: Boolean = true): RogRunCheckpoint = RogRunCheckpoint(
+        mapLabel = mapLabel, boosts = boosts,
+        phase = phase.value.name,
+        currentCell = currentCell.value,
+        isBoardMoving = isBoardMoving.value,
+        isTurnLocked = isTurnLocked.value,
+        moveStepsRemaining = moveStepsRemaining.value,
+        rollCount = rollCount.value,
+        level = level.value,
+        xp = xp.value,
+        maxHp = maxHp.value,
+        hp = hp.value,
+        lastRoll = lastRoll.value,
+        lastDieOne = lastDieOne.value,
+        lastDieTwo = lastDieTwo.value,
+        message = message.value,
+        gold = gold.value,
+        consecutiveBattles = consecutiveBattles.value,
+        foresightBattles = foresightBattles.value,
+        deferredEncounterRankName = deferredEncounterRankName.value,
+        deferredEncounterCell = deferredEncounterCell.value,
+        completeAfterLevelUp = completeAfterLevelUp.value,
+        boardLayoutCode = boardLayoutCode.value,
+        exercise = exercise.value.name,
+        lastExerciseName = lastExerciseName.value,
+        reps = reps.value,
+        targetReps = targetReps.value,
+        secondsLeft = secondsLeft.value,
+        timerRunning = timerRunning.value,
+        bonusDieRoll = bonusDieRoll.value,
+        rewardRarity = rewardRarity.value.name,
+        pendingRewardSkillId = pendingRewardSkillId.value,
+        ownedSkills = ownedSkills.value,
+        levelChoices = levelChoices.value.map { it.id },
+        startChoices = startChoices.value.map { it.id },
+        mythicChoices = mythicChoices.value.map { it.id },
+        shopChoices = shopChoices.value.map { it.id },
+        showSkillBook = showSkillBook.value,
+        villageRewardGranted = villageRewardGranted.value,
+        combatState = combatState.value,
+        activeCombatEvent = activeCombatEvent.value,
+        activeCombatEventToken = activeCombatEventToken.value,
+        activeCombatEventElapsedMs = if (includeElapsed) activeCombatEventElapsedMs.longValue else 0L,
+        combatPaused = combatPaused.value,
+        currentEncounterRank = currentEncounterRank.value,
+        defeatedEnemyNames = defeatedEnemyNames.value,
+        victoryXp = victoryXp.value,
+        victoryHeal = victoryHeal.value,
+        victoryGold = victoryGold.value,
+        pendingResolvedTurn = pendingResolvedTurn,
+        pendingEventIndex = pendingEventIndex,
+        pendingEventStarted = pendingEventStarted,
+        runId = runId,
+        fallenRecorded = fallenRecorded,
+        activeSeconds = if (includeElapsed) activeSeconds.intValue else 0,
+        encounterIndex = encounterIndex,
+        victorySeedDropped = victorySeedDropped,
+    )
+
+    fun restore(saved: RogRunCheckpoint, fromProcess: Boolean) {
+        require(validRogCatalogCheckpoint(saved))
+        phase.value = RogPhase.valueOf(saved.phase)
+        currentCell.value = saved.currentCell
+        isBoardMoving.value = saved.isBoardMoving
+        isTurnLocked.value = saved.isTurnLocked
+        moveStepsRemaining.value = saved.moveStepsRemaining
+        rollCount.value = saved.rollCount
+        level.value = saved.level
+        xp.value = saved.xp
+        maxHp.value = saved.maxHp
+        hp.value = saved.hp
+        lastRoll.value = saved.lastRoll
+        lastDieOne.value = saved.lastDieOne
+        lastDieTwo.value = saved.lastDieTwo
+        message.value = saved.message
+        gold.value = saved.gold
+        consecutiveBattles.value = saved.consecutiveBattles
+        foresightBattles.value = saved.foresightBattles
+        deferredEncounterRankName.value = saved.deferredEncounterRankName
+        deferredEncounterCell.value = saved.deferredEncounterCell
+        completeAfterLevelUp.value = saved.completeAfterLevelUp
+        boardLayoutCode.value = saved.boardLayoutCode
+        exercise.value = RogExercise.valueOf(saved.exercise)
+        lastExerciseName.value = saved.lastExerciseName
+        reps.value = saved.reps
+        targetReps.value = saved.targetReps
+        secondsLeft.value = saved.secondsLeft
+        timerRunning.value = if (fromProcess) false else saved.timerRunning
+        bonusDieRoll.value = saved.bonusDieRoll
+        rewardRarity.value = SkillRarity.valueOf(saved.rewardRarity)
+        pendingRewardSkillId.value = saved.pendingRewardSkillId
+        ownedSkills.value = saved.ownedSkills
+        levelChoices.value = saved.levelChoices.map { id -> skillCatalog.first { it.id == id } }
+        startChoices.value = saved.startChoices.map { id -> skillCatalog.first { it.id == id } }
+        mythicChoices.value = saved.mythicChoices.map { id -> skillCatalog.first { it.id == id } }
+        shopChoices.value = saved.shopChoices.map { id -> skillCatalog.first { it.id == id } }
+        showSkillBook.value = saved.showSkillBook
+        villageRewardGranted.value = saved.villageRewardGranted
+        combatState.value = saved.combatState
+        activeCombatEvent.value = saved.activeCombatEvent
+        activeCombatEventToken.value = saved.activeCombatEventToken
+        activeCombatEventElapsedMs.value = saved.activeCombatEventElapsedMs
+        combatPaused.value = fromProcess || saved.combatPaused
+        currentEncounterRank.value = saved.currentEncounterRank
+        defeatedEnemyNames.value = saved.defeatedEnemyNames
+        victoryXp.value = saved.victoryXp
+        victoryHeal.value = saved.victoryHeal
+        victoryGold.value = saved.victoryGold
+        pendingResolvedTurn = saved.pendingResolvedTurn
+        pendingEventIndex = saved.pendingEventIndex
+        pendingEventStarted = saved.pendingEventStarted
+        runId = saved.runId
+        fallenRecorded = saved.fallenRecorded
+        activeSeconds.value = saved.activeSeconds
+        encounterIndex = saved.encounterIndex
+        victorySeedDropped = saved.victorySeedDropped
+        if (fromProcess && saved.phase == RogPhase.EXERCISE.name) persistenceNotice.value = "Тренировка восстановлена на паузе. Продолжите, когда будете готовы."
+    }
 }
+
+internal fun validRogCatalogCheckpoint(saved: RogRunCheckpoint): Boolean {
+    if (!saved.structurallyValid()) return false
+    if (RogPhase.entries.none { it.name == saved.phase } || RogExercise.entries.none { it.name == saved.exercise } ||
+        SkillRarity.entries.none { it.name == saved.rewardRarity } ||
+        (saved.lastExerciseName != null && RogExercise.entries.none { it.name == saved.lastExerciseName }) ||
+        (saved.deferredEncounterRankName != null && EncounterRank.entries.none { it.name == saved.deferredEncounterRankName })) return false
+    val ids = skillCatalog.map { it.id }.toSet()
+    if ((saved.ownedSkills.map { it.id } + saved.levelChoices + saved.startChoices + saved.mythicChoices + saved.shopChoices + listOfNotNull(saved.pendingRewardSkillId)).any { it !in ids }) return false
+    val encoded = saved.boardLayoutCode
+    if (!encoded.startsWith("$BOARD_LAYOUT_VERSION:")) return false
+    val cells = encoded.removePrefix("$BOARD_LAYOUT_VERSION:").split("|")
+    if (cells.size != boardCellCountForMap(saved.mapLabel) || cells.any { value -> StageKind.entries.none { it.name == value } } ||
+        fixedCampIndicesForMap(saved.mapLabel).any { cells.getOrNull(it) != StageKind.CAMP.name } || saved.currentCell !in cells.indices) return false
+    if (saved.phase == RogPhase.COMBAT.name && saved.combatState == null) return false
+    if (saved.phase == RogPhase.BONUS_REWARD.name && saved.pendingRewardSkillId == null) return false
+    if (saved.phase == RogPhase.START_SKILL.name && saved.startChoices.isEmpty()) return false
+    if (saved.phase in setOf(RogPhase.LEVEL_UP.name, RogPhase.MANDATORY_UPGRADE.name) && saved.levelChoices.isEmpty()) return false
+    if (saved.phase == RogPhase.MYTHIC_REWARD.name && saved.mythicChoices.isEmpty()) return false
+    return true
+}
+
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -783,12 +1031,16 @@ private fun PawHeroRogGame(
     boosts: DailyBoosts,
     mapLabel: String,
     onBack: () -> Unit,
-    onStageLoot: (Boolean) -> Unit,
-    onSeedDrop: (Boolean) -> Unit,
-    onRunCompleted: (Int) -> Unit,
+    onCheckpoint: () -> Boolean,
+    onAbandon: () -> Unit,
+    onStageLoot: (Boolean, String) -> ProgressWriteResult,
+    onSeedDrop: (Boolean, String) -> ProgressWriteResult,
+    onRunCompleted: (Int, String) -> ProgressWriteResult,
 ) {
     val context = LocalContext.current
     val legacyStore = remember(context) { SurvivorLegacyStore(context.applicationContext) }
+    val repository = remember(context) { PhoneRepository.get(context.applicationContext) }
+    val runGeneration = remember(run) { repository.progressGeneration }
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val isForeground = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val combatForeground = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
@@ -851,7 +1103,8 @@ private fun PawHeroRogGame(
         if (!isForeground) return@LaunchedEffect
         while (true) {
             delay(1_000L)
-            if (phase != RogPhase.GAME_OVER && phase != RogPhase.RUN_COMPLETE) {
+            if (phase != RogPhase.GAME_OVER && phase != RogPhase.RUN_COMPLETE &&
+                !(phase == RogPhase.COMBAT && combatPaused)) {
                 run.activeSeconds.intValue += 1
             }
         }
@@ -865,7 +1118,7 @@ private fun PawHeroRogGame(
         fun pathLevel(vararg ids: String): Int = ownedSkills
             .filter { it.id in ids }.maxOfOrNull { it.level }?.coerceIn(1, 5) ?: 1
         val name = PhoneRepository.get(context).state.value.appearance.name.ifBlank { "Лис" }
-        legacyStore.save(FallenHeroSnapshot(
+        val fallen = FallenHeroSnapshot(
             id = run.runId,
             name = name,
             level = level,
@@ -876,8 +1129,10 @@ private fun PawHeroRogGame(
             fireballLevel = pathLevel("burning_edge", "fire_wave", "burning_revenge", "fire_trail"),
             riftLevel = pathLevel("charged_start", "reaction_energy", "overload", "focused_answer"),
             survivedSeconds = run.activeSeconds.intValue,
-        ))
-        run.fallenRecorded = true
+        )
+        val saved = repository.withProgressGeneration(runGeneration) { legacyStore.save(fallen) }
+        run.fallenRecorded = saved
+        if (!saved) run.persistenceNotice.value = "Не удалось сохранить прежнего героя. Повторите попытку перед началом нового похода."
     }
 
     fun xpToNextLevel(): Int = 20 + level * 10
@@ -928,6 +1183,10 @@ private fun PawHeroRogGame(
     }
 
     fun startCombat(cell: Int, rank: EncounterRank) {
+        run.encounterIndex += 1
+        run.victorySeedDropped = null
+        run.pendingResolvedTurn = null
+        run.pendingEventIndex = 0
         combatPaused = false
         run.pendingEventStarted = false
         run.activeCombatEventElapsedMs.longValue = 0L
@@ -1058,56 +1317,79 @@ private fun PawHeroRogGame(
     }
 
     fun finishVictory() {
-        // A queued second tap must not grant village loot for the same victory.
+        // Decide the seed once and persist that decision before touching shared economy.
         if (phase != RogPhase.VICTORY) return
+        if (run.victorySeedDropped == null) {
+            run.victorySeedDropped = currentEncounterRank != EncounterRank.NORMAL || Random.nextInt(100) < 25
+        }
+        val before = run.checkpoint()
+        if (!onCheckpoint()) {
+            run.persistenceNotice.value = "Не удалось сохранить победу. Награда ожидает сохранения; повторите попытку."
+            return
+        }
+        val rare = currentEncounterRank != EncounterRank.NORMAL
+        val rewardPrefix = "${run.runId}:encounter:${run.encounterIndex}"
+        if (onStageLoot(rare, "$rewardPrefix:materials") == ProgressWriteResult.FAILED ||
+            (run.victorySeedDropped == true && onSeedDrop(rare, "$rewardPrefix:seed") == ProgressWriteResult.FAILED)) {
+            run.persistenceNotice.value = "Награда пока не сохранена. Повторная попытка не выдаст её дважды."
+            return
+        }
         hp = combatState?.heroHp?.coerceAtLeast(1) ?: hp
         xp += victoryXp
         gold += victoryGold
         consecutiveBattles += 1
         if (foresightBattles > 0) foresightBattles -= 1
 
-        onStageLoot(currentEncounterRank != EncounterRank.NORMAL)
-        val seedDropped = currentEncounterRank != EncounterRank.NORMAL || Random.nextInt(100) < 25
-        if (seedDropped) {
-            onSeedDrop(currentEncounterRank != EncounterRank.NORMAL)
-            message = "$message 🌱 Семя отправлено в сад деревни."
-        }
-
-        if (currentEncounterRank != EncounterRank.NORMAL) {
-            val availableMythics = skillCatalog
-                .filter { it.rarity == SkillRarity.MYTHIC && ownedLevel(it.id) < 5 }
-            val mythicPool = if (availableMythics.size >= 3) {
-                availableMythics
-            } else {
-                skillCatalog.filter { it.rarity == SkillRarity.MYTHIC }
-            }
+        if (rare) {
+            val availableMythics = skillCatalog.filter { it.rarity == SkillRarity.MYTHIC && ownedLevel(it.id) < 5 }
+            val mythicPool = if (availableMythics.size >= 3) availableMythics else skillCatalog.filter { it.rarity == SkillRarity.MYTHIC }
             mythicChoices = mythicPool.shuffled().take(3)
             completeAfterLevelUp = rollCount >= FINAL_ROLL && currentEncounterRank == EncounterRank.BOSS
             phase = RogPhase.MYTHIC_REWARD
-            return
-        }
-
-        val threshold = xpToNextLevel()
-        if (xp >= threshold) {
-            xp -= threshold
-            level += 1
-            levelChoices = createLevelChoices()
-            completeAfterLevelUp = false
-            phase = RogPhase.LEVEL_UP
         } else {
-            message = "Победа над группой: $defeatedEnemyNames. Получено $victoryXp опыта и $victoryGold золота."
-            phase = RogPhase.BOARD
+            val threshold = xpToNextLevel()
+            if (xp >= threshold) {
+                xp -= threshold
+                level += 1
+                levelChoices = createLevelChoices()
+                completeAfterLevelUp = false
+                phase = RogPhase.LEVEL_UP
+            } else {
+                message = "Победа над группой: $defeatedEnemyNames. Получено $victoryXp опыта и $victoryGold золота."
+                phase = RogPhase.BOARD
+            }
+        }
+        if (run.victorySeedDropped == true) message = "$message 🌱 Семя отправлено в сад деревни."
+        if (!onCheckpoint()) {
+            // Economy is already durable, but replaying this local transition is safe:
+            // its stable receipts prevent materials or seeds from being duplicated.
+            run.restore(before, fromProcess = false)
+            run.persistenceNotice.value = "Не удалось сохранить продолжение похода. Повторите получение награды."
         }
     }
 
-    LaunchedEffect(phase, villageRewardGranted, isForeground) {
+    LaunchedEffect(phase, villageRewardGranted, isForeground, run.completionRetry.intValue) {
         if (isForeground && phase == RogPhase.RUN_COMPLETE && !villageRewardGranted) {
-            villageRewardGranted = true
-            onRunCompleted(level)
+            if (onRunCompleted(level, "${run.runId}:complete") != ProgressWriteResult.FAILED) {
+                villageRewardGranted = true
+                if (!onCheckpoint()) {
+                    villageRewardGranted = false
+                    run.persistenceNotice.value = "Итоговая награда сохранена. Повторите сохранение результата похода."
+                }
+            } else {
+                run.persistenceNotice.value = "Итоговая награда ожидает сохранения. Повторите попытку."
+            }
         }
+        if (isForeground && phase == RogPhase.GAME_OVER && !run.fallenRecorded) recordFallenHero()
     }
 
     fun resetRun() {
+        if (phase == RogPhase.GAME_OVER && !run.fallenRecorded) {
+            recordFallenHero()
+            if (!run.fallenRecorded) return
+        }
+        run.encounterIndex = 0
+        run.victorySeedDropped = null
         run.runId = UUID.randomUUID().toString()
         run.fallenRecorded = false
         run.activeSeconds.intValue = 0
@@ -1236,7 +1518,14 @@ private fun PawHeroRogGame(
         }).also {
             run.pendingResolvedTurn = it
             run.pendingEventIndex = 0
+            // The outcome is durable before the first visible attack. A process
+            // restart never rolls the already-presented damage a second time.
+            if (!onCheckpoint()) {
+                combatPaused = true
+                run.persistenceNotice.value = "Не удалось сохранить ход боя. Повторите сохранение и продолжите бой."
+            }
         }
+        if (combatPaused) return@LaunchedEffect
 
         val timeline = compactCombatTimeline(resolved.visualEvents)
         while (run.pendingEventIndex < timeline.size) {
@@ -1272,6 +1561,7 @@ private fun PawHeroRogGame(
         if (next.heroHp <= 0) {
             recordFallenHero()
             phase = RogPhase.GAME_OVER
+            onCheckpoint()
             return@LaunchedEffect
         }
         if (next.enemies.none { it.hp > 0 }) {
@@ -1292,9 +1582,39 @@ private fun PawHeroRogGame(
             defeatedEnemyNames = next.enemies.joinToString { it.name }
             phase = RogPhase.VICTORY
         }
+        onCheckpoint()
     }
 
     BackHandler(enabled = phase == RogPhase.COMBAT) { combatPaused = !combatPaused }
+    var showAbandonConfirmation by remember { mutableStateOf(false) }
+    if (showAbandonConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showAbandonConfirmation = false },
+            title = { Text("Завершить этот поход?") },
+            text = { Text("Герой и навыки этого похода будут сброшены. Уже полученные ресурсы деревни останутся. Для продолжения позже выберите «Сохранить и в убежище».") },
+            confirmButton = { TextButton(onClick = { showAbandonConfirmation = false; onAbandon() }) { Text("Завершить поход") } },
+            dismissButton = { TextButton(onClick = { showAbandonConfirmation = false }) { Text("Остаться") } },
+        )
+    }
+    val persistenceNotice by run.persistenceNotice
+    if (persistenceNotice.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { run.persistenceNotice.value = "" },
+            title = { Text("Сохранение похода") },
+            text = { Text(persistenceNotice) },
+            confirmButton = {
+                TextButton(onClick = {
+                    run.persistenceNotice.value = ""
+                    when (phase) {
+                        RogPhase.VICTORY -> finishVictory()
+                        RogPhase.RUN_COMPLETE, RogPhase.GAME_OVER -> run.completionRetry.intValue += 1
+                        else -> if (!onCheckpoint()) run.persistenceNotice.value = "Сохранение пока недоступно. Проверьте свободное место."
+                    }
+                }) { Text("Повторить сохранение") }
+            },
+            dismissButton = { TextButton(onClick = { run.persistenceNotice.value = "" }) { Text("Позже") } },
+        )
+    }
     Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = RogNavyDeep) {
         when (phase) {
             RogPhase.COMBAT -> combatState?.let {
@@ -1308,6 +1628,8 @@ private fun PawHeroRogGame(
                     eventElapsedMs = activeCombatEventElapsedMs,
                     paused = combatPaused,
                     onTogglePause = { combatPaused = !combatPaused },
+                    onExit = onBack,
+                    onAbandon = { showAbandonConfirmation = true },
                     defeatedActorIds = compactCombatTimeline(run.pendingResolvedTurn?.visualEvents.orEmpty())
                         .take(run.pendingEventIndex).filter { event -> event.actor == CombatVisualActor.ENEMY && event.action == RogSpriteAction.DIE }.map { event -> event.actorId }.toSet(),
                     modifier = Modifier.fillMaxSize(),

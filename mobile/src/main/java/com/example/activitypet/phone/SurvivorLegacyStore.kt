@@ -1,48 +1,42 @@
 package com.example.activitypet.phone
 
 import android.content.Context
-import org.json.JSONObject
-import com.example.activitypet.engine.FallenHeroSnapshot
 import com.example.activitypet.engine.EchoRules
-import com.example.activitypet.engine.RunRewardGate
+import com.example.activitypet.engine.FallenHeroSnapshot
+import com.example.activitypet.engine.ProgressWriteResult
+import org.json.JSONObject
 
+/** Compatibility adapter; the echo and its retirement now share the atomic progress store. */
 class SurvivorLegacyStore(context: Context) {
-    private val prefs = context.getSharedPreferences("pawhero_survivor_legacy_v1", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
 
-    fun load(): FallenHeroSnapshot? = runCatching {
-        val raw = prefs.getString("fallen", null) ?: return null
-        val value = JSONObject(raw)
-        val id = value.getString("id")
-        if (prefs.getString("defeated", "") == id) return null
-        EchoRules.normalize(FallenHeroSnapshot(
-            id, value.getString("name"), value.getInt("level"),
-            value.getDouble("hp").toFloat(), value.getDouble("damage").toFloat(),
-            value.getDouble("speed").toFloat(), value.getInt("blade"),
-            value.getInt("fireball"), value.getInt("rift"), value.getInt("seconds"),
-        ))
-    }.getOrNull()
-
-    fun save(snapshot: FallenHeroSnapshot) {
-        val hero = EchoRules.normalize(snapshot)
-        val value = JSONObject()
-            .put("id", hero.id).put("name", hero.name).put("level", hero.level)
-            .put("hp", hero.maxHp).put("damage", hero.damage).put("speed", hero.moveSpeed)
-            .put("blade", hero.bladeLevel).put("fireball", hero.fireballLevel)
-            .put("rift", hero.riftLevel).put("seconds", hero.survivedSeconds)
-        prefs.edit().putString("fallen", value.toString()).apply()
+    fun load(): FallenHeroSnapshot? {
+        val state = PhoneRepository.get(appContext).state.value
+        return state.fallenHero?.takeUnless { it.id == state.defeatedEchoId }
     }
 
-    fun markDefeated(id: String) {
-        prefs.edit().putString("defeated", id).apply()
-    }
+    fun save(snapshot: FallenHeroSnapshot): Boolean =
+        PhoneRepository.get(appContext).saveFallenHero(snapshot) != ProgressWriteResult.FAILED
 
-    /** A bounded receipt also protects the shared economy from duplicate result callbacks. */
-    @Synchronized
-    fun deliverRunOnce(id: String, deliver: () -> Unit) {
-        val receipts = prefs.getStringSet("rewarded_runs", emptySet()).orEmpty()
-        val gate = RunRewardGate(receipts)
-        if (gate.deliverOnce(id, deliver)) {
-            prefs.edit().putStringSet("rewarded_runs", gate.snapshot()).apply()
-        }
+    fun markDefeated(id: String): Boolean =
+        PhoneRepository.get(appContext).retireFallenHero(id) != ProgressWriteResult.FAILED
+
+    companion object {
+        /** Called only during the first migration, before a repository singleton exists. */
+        fun readLegacy(context: Context): Pair<FallenHeroSnapshot?, String?> = runCatching {
+            val prefs = context.applicationContext.getSharedPreferences("pawhero_survivor_legacy_v1", Context.MODE_PRIVATE)
+            val raw = prefs.getString("fallen", null)
+            require(raw == null || raw.toByteArray(Charsets.UTF_8).size <= 16 * 1024)
+            val hero = raw?.let {
+                val value = JSONObject(it)
+                EchoRules.normalize(FallenHeroSnapshot(
+                    value.getString("id"), value.getString("name"), value.getInt("level"),
+                    value.getDouble("hp").toFloat(), value.getDouble("damage").toFloat(),
+                    value.getDouble("speed").toFloat(), value.getInt("blade"),
+                    value.getInt("fireball"), value.getInt("rift"), value.getInt("seconds"),
+                )).takeIf { it.id.isNotBlank() && it.name.isNotBlank() }
+            }
+            hero to prefs.getString("defeated", null)?.takeIf { it.isNotBlank() && it.length <= 128 }
+        }.getOrDefault(null to null)
     }
 }

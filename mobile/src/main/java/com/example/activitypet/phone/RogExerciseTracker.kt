@@ -477,7 +477,7 @@ private fun exerciseSetupText(exercise: RogExercise): String = when (exercise) {
     RogExercise.ARM_CURLS -> "Встаньте к камере; плечо, локоть, кисть и корпус должны быть видны."
 }
 
-@OptIn(ExperimentalGetImage::class)
+@androidx.annotation.OptIn(markerClass = [ExperimentalGetImage::class])
 @SuppressLint("MissingPermission")
 @Composable
 private fun RogCameraPreview(
