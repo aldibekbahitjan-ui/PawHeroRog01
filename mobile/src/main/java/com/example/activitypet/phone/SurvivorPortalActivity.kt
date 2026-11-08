@@ -29,15 +29,57 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.activitypet.engine.PetGameEngine
 import com.example.activitypet.engine.FallenHeroSnapshot
+import com.example.activitypet.engine.ProgressWriteResult
+import com.example.activitypet.engine.SurvivorPendingResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** Native entry point for the restored real-time mode; both games use PhoneRepository. */
 class SurvivorPortalActivity : ComponentActivity() {
+    private var openedGeneration: Long? = null
+
+    override fun onResume() {
+        super.onResume()
+        val generation = openedGeneration ?: return
+        if (PhoneRepository.get(this).progressGeneration != generation) finish()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val repository = PhoneRepository.get(this)
+        val generation = repository.progressGeneration
+        openedGeneration = generation
+        val resultStore = SurvivorResultStore(this)
+        val legacyStore = SurvivorLegacyStore(this)
+
+        fun deliver(result: SurvivorPendingResult): Boolean = runCatching { repository.withProgressGeneration(generation) {
+            if (result.generation != generation) return@withProgressGeneration false
+            // The result is already durable before either of these writes. A failed step
+            // leaves it pending; the economy receipt makes a retry safe after process death.
+            val material = result.resources
+            val applied = repository.saveRpgRun(
+                bestTimeSeconds = result.bestTimeSeconds, kills = result.kills,
+                crystals = result.crystals, highestWave = result.wave,
+                wood = material[0], slime = material[1], stone = material[2],
+                ironScrap = material[3], runeDust = material[4], spiritShard = material[5],
+                toxicSpores = material[6], graveBone = material[7], wardenSeal = material[8],
+                swampHeart = material[9], lichSigil = material[10],
+                ratLordDefeated = result.ratLordDefeated,
+                moonfangHunterDefeated = result.moonfangHunterDefeated,
+                consumedPotionIds = result.consumedPotionIds,
+                rewardId = "${result.runId}:complete",
+                fallenHero = result.fallenHero,
+                defeatedEchoId = result.defeatedEchoId,
+            )
+            if (applied == ProgressWriteResult.FAILED) return@withProgressGeneration false
+            resultStore.clear(result.runId)
+        } }.getOrDefault(false)
+
         setContent {
-            val repository = remember { PhoneRepository.get(this) }
             val state by repository.state.collectAsStateWithLifecycle()
+            val scope = rememberCoroutineScope()
             CompositionLocalProvider(LocalAppLanguage provides state.language) {
                 MaterialTheme(colorScheme = darkColorScheme(
                     primary = Color(0xFFE7A05A), background = Color(0xFF101525),
@@ -48,49 +90,134 @@ class SurvivorPortalActivity : ComponentActivity() {
                         val engine = remember(state.profile, state.stats, state.progress) {
                             PetGameEngine.evaluateDay(state.profile, state.stats, state.progress)
                         }
-                        val legacyStore = remember { SurvivorLegacyStore(this) }
                         var running by remember { mutableStateOf(false) }
                         var selectedMapName by rememberSaveable { mutableStateOf(RpgMapSelection.BALANCED.name) }
                         var runId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-                        val selectedMap = RpgMapSelection.valueOf(selectedMapName)
+                        var stored by remember { mutableStateOf(runCatching { resultStore.load() }) }
+                        var saving by remember { mutableStateOf(false) }
+                        var saveMessage by remember { mutableStateOf<String?>(null) }
+                        val selectedMap = RpgMapSelection.entries.firstOrNull { it.name == selectedMapName } ?: RpgMapSelection.BALANCED
+                        val pending = stored.getOrNull()?.pending
+                        LaunchedEffect(pending) {
+                            if (pending == null) return@LaunchedEffect
+                            saving = true
+                            val success = withContext(Dispatchers.IO) { deliver(pending) }
+                            saving = false
+                            saveMessage = if (success) "Результат предыдущего путешествия сохранён." else "Не удалось сохранить результат. Освободи место и повтори попытку."
+                            stored = runCatching { resultStore.load() }
+                        }
                         if (running) {
                             SpiritSurvivorScreen(
                                 engineResult = engine,
                                 meta = state.rpgMeta,
                                 onSelectSpirit = repository::selectSpirit,
-                                onSaveRun = { time, kills, crystals, wave, resources, ratLord, moonfang, potions, defeatedEchoId ->
-                                    legacyStore.deliverRunOnce(runId) {
-                                        repository.saveRpgRun(
-                                            bestTimeSeconds = time, kills = kills, crystals = crystals, highestWave = wave,
-                                            wood = resources.wood, slime = resources.slime, stone = resources.stone,
-                                            ironScrap = resources.ironScrap, runeDust = resources.runeDust,
-                                            spiritShard = resources.spiritShard, toxicSpores = resources.toxicSpores,
-                                            graveBone = resources.graveBone, wardenSeal = resources.wardenSeal,
-                                            swampHeart = resources.swampHeart, lichSigil = resources.lichSigil,
-                                            ratLordDefeated = ratLord, moonfangHunterDefeated = moonfang,
-                                            consumedPotionIds = potions,
-                                        )
-                                        // The old echo retires only after its loot is committed.
-                                        defeatedEchoId?.let(legacyStore::markDefeated)
+                                onSaveRun = { time, kills, crystals, wave, resources, ratLord, moonfang, potions, defeatedEchoId, fallenHero ->
+                                    val result = SurvivorPendingResult(
+                                        runId = runId, generation = generation,
+                                        bestTimeSeconds = time, kills = kills, crystals = crystals, wave = wave,
+                                        resources = listOf(resources.wood, resources.slime, resources.stone,
+                                            resources.ironScrap, resources.runeDust, resources.spiritShard,
+                                            resources.toxicSpores, resources.graveBone, resources.wardenSeal,
+                                            resources.swampHeart, resources.lichSigil),
+                                        ratLordDefeated = ratLord, moonfangHunterDefeated = moonfang,
+                                        consumedPotionIds = potions, defeatedEchoId = defeatedEchoId,
+                                        fallenHero = fallenHero,
+                                    )
+                                    withContext(Dispatchers.IO) {
+                                        repository.withProgressGeneration(generation) {
+                                            resultStore.stage(result) && deliver(result)
+                                        }
                                     }
                                 },
-                                onRunActiveChange = { active -> if (!active) running = false },
+                                onAbandonRun = {
+                                    repository.withProgressGeneration(generation) { resultStore.clear(runId) }
+                                    stored = runCatching { resultStore.load() }
+                                },
+                                onRunActiveChange = { active ->
+                                    if (!active) {
+                                        running = false
+                                        stored = runCatching { resultStore.load() }
+                                    }
+                                },
                                 startInRun = true,
                                 selectedMap = selectedMap,
                             )
                         } else {
                             BackHandler { finish() }
                             val previousHero = legacyStore.load()
-                            MoonPortalLobby(
-                                dailyScore = engine.scores.dailyScore,
-                                highestWave = state.rpgMeta.highestWave,
-                                totalRuns = state.rpgMeta.totalRuns,
-                                previousHero = previousHero,
-                                selectedMap = selectedMap,
-                                onMapSelected = { selectedMapName = it.name },
-                                onStart = { runId = UUID.randomUUID().toString(); running = true },
-                                onBack = { finish() },
-                            )
+                            Box(Modifier.fillMaxSize()) {
+                                MoonPortalLobby(
+                                    dailyScore = engine.scores.dailyScore,
+                                    highestWave = state.rpgMeta.highestWave,
+                                    totalRuns = state.rpgMeta.totalRuns,
+                                    previousHero = previousHero,
+                                    selectedMap = selectedMap,
+                                    onMapSelected = { selectedMapName = it.name },
+                                    onStart = {
+                                        if (!saving && stored.getOrNull()?.activeRunId == null && stored.isSuccess) {
+                                            saving = true
+                                            val nextId = UUID.randomUUID().toString()
+                                            scope.launch {
+                                                val success = withContext(Dispatchers.IO) {
+                                                    repository.withProgressGeneration(generation) { resultStore.start(nextId, generation) }
+                                                }
+                                                saving = false
+                                                if (success) {
+                                                    runId = nextId
+                                                    running = true
+                                                } else {
+                                                    saveMessage = "Не удалось начать путешествие: проверь свободное место."
+                                                    stored = runCatching { resultStore.load() }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onBack = { finish() },
+                                )
+                                val unfinished = stored.getOrNull()?.takeIf { it.pending == null }?.activeRunId
+                                if (stored.isFailure || pending != null || unfinished != null || saveMessage != null) {
+                                    AlertDialog(
+                                        onDismissRequest = { if (pending == null && unfinished == null && stored.isSuccess) saveMessage = null },
+                                        title = { Text(when {
+                                            stored.isFailure -> "Не удалось прочитать результат"
+                                            pending != null -> "Сохранение путешествия"
+                                            unfinished != null -> "Путешествие прервано"
+                                            else -> "Путешествие сохранено"
+                                        }) },
+                                        text = { Text(when {
+                                            stored.isFailure -> "Файл результата повреждён или недоступен. Игровой прогресс в святилище сохранён. Проверь место на устройстве или восстанови резервную копию в настройках."
+                                            pending != null -> if (saving) "Восстанавливаем завершённый результат…" else saveMessage ?: "Результат сохранён отдельно и ожидает начисления наград. Повтор не начислит их дважды."
+                                            unfinished != null -> "Незавершённый забег был закрыт. Точный ход боя не восстановлен; находки этого забега не начислены. Прогресс в святилище сохранён."
+                                            else -> saveMessage.orEmpty()
+                                        }) },
+                                        confirmButton = {
+                                            TextButton(enabled = !saving, onClick = {
+                                                when {
+                                                    stored.isFailure -> finish()
+                                                    pending != null -> {
+                                                        saving = true
+                                                        scope.launch {
+                                                            val success = withContext(Dispatchers.IO) { deliver(pending) }
+                                                            saving = false
+                                                            saveMessage = if (success) "Результат путешествия сохранён." else "Не удалось сохранить результат. Освободи место и повтори попытку."
+                                                            stored = runCatching { resultStore.load() }
+                                                        }
+                                                    }
+                                                    unfinished != null -> {
+                                                        val success = repository.withProgressGeneration(generation) { resultStore.clear(unfinished) }
+                                                        stored = runCatching { resultStore.load() }
+                                                        saveMessage = if (success) null else "Не удалось закрыть прерванный забег. Проверь свободное место."
+                                                    }
+                                                    else -> saveMessage = null
+                                                }
+                                            }) { Text(when { stored.isFailure -> "К святилищу"; pending != null -> "Повторить"; else -> "Понятно" }) }
+                                        },
+                                        dismissButton = if (pending != null) {
+                                            { TextButton(onClick = { finish() }) { Text("К святилищу") } }
+                                        } else null,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

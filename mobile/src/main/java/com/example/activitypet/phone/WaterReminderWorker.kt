@@ -10,6 +10,7 @@ class WaterReminderWorker(
 ) : Worker(appContext, workerParams) {
     override fun doWork(): Result {
         val context = applicationContext
+        if (!WaterReminderScheduler.isEnabled(context)) return Result.success()
         WaterReminderScheduler.createChannel(context)
         if (WaterReminderScheduler.shouldNotifyNow(context)) {
             WaterReminderScheduler.notify(context)

@@ -72,6 +72,20 @@ def assert_opposing_rog_facings(actors: dict[str, dict]) -> None:
         raise RuntimeError("Rog facing tags contradict the visible left/right actor positions")
 
 
+def water_progress(tree: ET.Element) -> tuple[int, int]:
+    """Read the actual Home hydration value, never unrelated numbers or test IDs."""
+    for node in tree.iter("node"):
+        if node.get("resource-id", "") != "product_water_value":
+            continue
+        text = " ".join(child.get("text", "") for child in node.iter("node"))
+        match = re.search(r"(?<!\d)(\d+)\s*/\s*(\d+)(?!\d)", text)
+        if match:
+            amount, target = map(int, match.groups())
+            if amount >= 0 and target > 0:
+                return amount, target
+    raise RuntimeError("Home water amount/goal is missing from the actual hydration value")
+
+
 def immersive_confirmation(tree: ET.Element) -> ET.Element | None:
     """Android's one-time fullscreen education overlay, never an app permission."""
     system = [node for node in tree.iter("node")
@@ -286,7 +300,20 @@ class Smoke:
         root = self.wait_village()
         forge = self.find(("village_destination:forge",), root)
         if forge is None:
+            # Following even a short interrupted walk can move the Forge above the
+            # clipped viewport. Use the same overview control available to a player.
+            overview = self.find(("показать всю деревню", "show village"), root)
+            if overview is None:
+                raise RuntimeError("Village overview is not reachable after cancelling a route")
+            before_overview = self.hero_status(root)
+            self.click(overview, settle=.6)
+            root = self.wait_village()
+            if self.moved(before_overview, self.hero_status(root)):
+                raise RuntimeError("Village overview unexpectedly moved the hero")
+            forge = self.find(("village_destination:forge",), root)
+        if forge is None:
             raise RuntimeError("The Forge marker did not return after closing village destinations")
+        second_start = self.hero_status(root)
         self.click(forge, settle=.6)
         self.capture("village-02-walking-to-forge", hierarchy=False)
         time.sleep(5)
@@ -297,7 +324,7 @@ class Smoke:
         self.activity("com.example.activitypet.phone.MainActivity")
         root = self.wait_village()
         arrived = self.hero_status(root)
-        if not self.moved(initial, arrived):
+        if not self.moved(initial, arrived) or not self.moved(second_start, arrived):
             raise RuntimeError("Forge opened without the hero moving from its initial position")
         self.step("village-forge-arrival", json.dumps({"from": initial, "to": arrived}))
         self.capture("village-04-return-from-forge")
@@ -398,7 +425,7 @@ class Smoke:
         self.activity(ROG)
         self.assert_no_crash()
 
-    def rog_animation(self):
+    def rog_animation(self, *, checkpoint: bool = False):
         """Reach a real automatic battle through skill selection and dice, then pause it."""
         self.activity(ROG)
         rolls = 0
@@ -442,6 +469,27 @@ class Smoke:
         self.step("rog-facing", json.dumps({"board_rolls": rolls, "actors": actors}))
         self.capture("rog-combat-facing")
         frozen = self.rog_event(root)
+        if checkpoint:
+            # Let normal lifecycle persistence finish, then kill the actual process.
+            # Re-enter through Home; never inject a checkpoint or launch a private Activity.
+            adb("shell", "input", "keyevent", "KEYCODE_HOME")
+            time.sleep(1)
+            adb("shell", "am", "force-stop", PACKAGE)
+            self.home()
+            if not self.click_label(("начать путь", "begin your journey", "в поход"), scrolls=2):
+                raise RuntimeError("Home journey action is not reachable after the Rog process restart")
+            time.sleep(1)
+            self.activity(ROG)
+            root = self.tree()
+            if (self.find(("rog_combat_resume",), root) is None
+                    or self.rog_event(root) != frozen):
+                raise RuntimeError("Rog checkpoint did not restore the same paused combat event after process death")
+            restored_actors = rog_actor_facings(root)
+            assert_opposing_rog_facings(restored_actors)
+            if set(restored_actors) != set(actors):
+                raise RuntimeError("Rog checkpoint restored different visible actors")
+            self.capture("rog-checkpoint-restored")
+            self.step("rog-process-persistence", "Normal Home re-entry restored the same paused event and actors after force-stop")
         adb("shell", "input", "keyevent", "KEYCODE_P")
         time.sleep(.7)
         root = self.tree()
@@ -469,7 +517,84 @@ class Smoke:
             raise RuntimeError("Rog resume action missing after attack presentation check")
         self.optional_rog_clip(resume)
 
-    def run(self, apk: Path, *, village: bool = False, animation: bool = False):
+    def scroll_find(self, terms: tuple[str, ...], *, toward_top: bool = False, attempts: int = 6) -> tuple[ET.Element, ET.Element]:
+        for attempt in range(attempts + 1):
+            root = self.tree()
+            node = self.find(terms, root)
+            if node is not None:
+                return node, root
+            if attempt < attempts:
+                if toward_top:
+                    adb("shell", "input", "swipe", str(self.width // 2), str(int(self.height * .34)),
+                        str(self.width // 2), str(int(self.height * .80)), "400")
+                    time.sleep(.5)
+                else:
+                    self.scroll_up()
+        raise RuntimeError("Product UI action is not reachable: " + ", ".join(terms))
+
+    def hide_keyboard(self):
+        state = adb("shell", "dumpsys", "input_method", timeout=25)
+        if re.search(r"\b(?:mInputShown|mIsInputViewShown|isInputViewShown)=true\b", state):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(.4)
+
+    def product(self):
+        """Exercise real manual hydration and a saved goal on the isolated fresh profile."""
+        package = adb("shell", "dumpsys", "package", PACKAGE)
+        if (re.search(r"\bversionCode=100\b", package) is None
+                or re.search(r"(?m)^\s*versionName=0\.10\.0-product\s*$", package) is None):
+            raise RuntimeError("Product check requires the actual 100 / 0.10.0-product APK")
+        _, root = self.scroll_find(("product_water_value",))
+        before, old_goal = water_progress(root)
+        add = self.find(("product_water_add_250",), root)
+        if add is None:
+            raise RuntimeError("Home manual +250 ml action is not reachable")
+        self.click(add, settle=.7)
+        _, root = self.scroll_find(("product_water_value",))
+        amount, current_goal = water_progress(root)
+        if amount != before + 250 or current_goal != old_goal:
+            raise RuntimeError(f"Manual water entry did not add exactly 250 ml: {before}/{old_goal} -> {amount}/{current_goal}")
+        self.capture("product-01-water-added")
+
+        settings, _ = self.scroll_find(("product_settings_open",), toward_top=True)
+        self.click(settings, settle=.6)
+        root = self.tree()
+        if self.find(("product_settings_screen",), root) is None:
+            raise RuntimeError("The product settings screen did not open")
+        field, _ = self.scroll_find(("product_goal_water",))
+        new_goal = 2250 if old_goal != 2250 else 2500
+        self.click(field, settle=.4)
+        # Edit through normal Android text input; no repository writes or fake health values.
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *("KEYCODE_DEL",) * 16)
+        adb("shell", "input", "text", str(new_goal))
+        time.sleep(.4)
+        self.hide_keyboard()
+        save, _ = self.scroll_find(("product_goals_save",))
+        self.click(save, settle=.7)
+        self.capture("product-02-settings-saved")
+        root = self.tree()
+        if self.find(("product_settings_screen",), root) is not None:
+            back = self.find(("product_settings_back",), root)
+            if back is None:
+                back, _ = self.scroll_find(("product_settings_back",), toward_top=True)
+            self.click(back, settle=.7)
+        _, root = self.scroll_find(("product_water_value",))
+        if water_progress(root) != (amount, new_goal):
+            raise RuntimeError("Saved manual hydration goal is not reflected on Home")
+        self.capture("product-03-goal-on-home")
+
+        adb("shell", "am", "force-stop", PACKAGE)
+        self.home()
+        _, root = self.scroll_find(("product_water_value",))
+        if water_progress(root) != (amount, new_goal):
+            raise RuntimeError("Water entry or daily goal did not persist after a real process restart")
+        self.capture("product-04-restarted-progress")
+        self.step("product-water-persistence", json.dumps({"before_ml": before, "after_ml": amount,
+                  "old_goal_ml": old_goal, "saved_goal_ml": new_goal}))
+        # Restore the Home entry point before the existing village and game checks.
+        self.scroll_find(("product_settings_open",), toward_top=True)
+
+    def run(self, apk: Path, *, village: bool = False, animation: bool = False, product: bool = False):
         adb("wait-for-device", timeout=90)
         adb("install", "-r", "-t", str(apk), timeout=180)
         adb("shell", "am", "force-stop", PACKAGE)
@@ -486,6 +611,9 @@ class Smoke:
             raise RuntimeError("Home brand is not visible after onboarding")
         self.capture("02-home")
 
+        if product:
+            self.product()
+
         if village:
             self.village()
 
@@ -495,7 +623,7 @@ class Smoke:
         self.activity(ROG)
         self.capture("03-rog-entry", hierarchy=False)
         if animation:
-            self.rog_animation()
+            self.rog_animation(checkpoint=product)
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1)
         self.home()
@@ -542,6 +670,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("build/device-smoke"))
     parser.add_argument("--village", action="store_true", help="Also exercise live village walking, Forge arrival and a ground tap")
     parser.add_argument("--animation", action="store_true", help="Also enter actual Rog combat, verify facing and pause an attack presentation")
+    parser.add_argument("--product", action="store_true", help="Also verify real hydration entry, settings goals and persistence across a process restart")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"success": False, "package": PACKAGE, "steps": [],
@@ -550,12 +679,14 @@ def main() -> int:
         report["scope"] += " Live village: walking screenshots, hero displacement, cancellation by destinations sheet, Forge sheet on a later arrival, return and ground-tap movement; no purchase or upgrade is performed."
     if args.animation:
         report["scope"] += " Animation: normal Rog skill/dice navigation into combat, opposing sprite facing, paused event freeze, attack/cast presentation and optional native recording. No frame-rate or AAA-quality certification."
+    if args.product:
+        report["scope"] += " Product: actual version 100, manual +250 ml water entry, editable daily hydration goal, Home update and persistence after force-stop/restart; no health provider data is fabricated. With --animation, the same paused Rog combat event and actors must also restore after normal Home re-entry following process death."
     smoke = None
     try:
         if not args.apk.is_file():
             raise FileNotFoundError(args.apk)
         smoke = Smoke(args.output)
-        smoke.run(args.apk, village=args.village, animation=args.animation)
+        smoke.run(args.apk, village=args.village, animation=args.animation, product=args.product)
         report["success"] = True
     except Exception as exc:
         report["error"] = str(exc)

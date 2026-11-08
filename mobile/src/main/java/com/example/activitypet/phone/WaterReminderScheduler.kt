@@ -31,8 +31,30 @@ object WaterReminderScheduler {
     private const val START_HOUR = 10
     private const val END_HOUR = 20
 
+    private const val PREFERENCES = "pawhero_notifications"
+    private const val ENABLED = "water_reminders_enabled"
+
+    /** Reminders are opt-in; denying notification permission never blocks the diary or game. */
+    fun isEnabled(context: Context): Boolean = context.applicationContext
+        .getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            .edit().putBoolean(ENABLED, enabled).apply()
+        if (enabled) schedule(context) else cancel(context)
+    }
+
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+        cancelCurrentNotification(context.applicationContext)
+    }
+
     fun schedule(context: Context) {
         val appContext = context.applicationContext
+        if (!isEnabled(appContext)) {
+            cancel(appContext)
+            return
+        }
         createChannel(appContext)
         val delayMs = computeNextDelayMillis(appContext)
         val request = OneTimeWorkRequestBuilder<WaterReminderWorker>()
@@ -62,11 +84,17 @@ object WaterReminderScheduler {
     }
 
     fun canPostNotifications(context: Context): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            manager?.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        return true
     }
 
     fun shouldNotifyNow(context: Context): Boolean {
+        if (!isEnabled(context) || !canPostNotifications(context)) return false
         val now = Calendar.getInstance()
         val hour = now.get(Calendar.HOUR_OF_DAY)
         if (hour < START_HOUR || hour >= END_HOUR) return false
@@ -74,7 +102,9 @@ object WaterReminderScheduler {
     }
 
     fun remainingWaterMl(context: Context): Int {
-        val state = PhoneRepository.get(context.applicationContext).state.value
+        val repository = PhoneRepository.get(context.applicationContext)
+        repository.checkDayChanged()
+        val state = repository.state.value
         val target = PetGameEngine.buildTargets(state.profile).waterMl.coerceAtLeast(PORTION_ML)
         return (target - state.stats.waterMl).coerceAtLeast(0)
     }
@@ -125,6 +155,12 @@ object WaterReminderScheduler {
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val actionIntent = PendingIntent.getBroadcast(context, 3102, intent, flags)
+        val openApp = PendingIntent.getActivity(context, 3103, Intent(context, MainActivity::class.java).apply {
+            // Launcher semantics bring the existing task forward, preserving a paused game.
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        }, flags)
 
         val language = PhoneRepository.get(context.applicationContext).state.value.language
         val title = uiTranslate(language, "Time to hydrate")
@@ -139,13 +175,18 @@ object WaterReminderScheduler {
             )
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
+            .setContentIntent(openApp)
             .addAction(R.drawable.ic_action_water, uiTranslate(language, "+200 ml"), actionIntent)
             .build()
     }
 
     fun notify(context: Context) {
-        if (!canPostNotifications(context)) return
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, buildNotification(context))
+        if (!isEnabled(context) || !canPostNotifications(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, buildNotification(context))
+        } catch (_: SecurityException) {
+            // Permission may be revoked after the check while a worker is running.
+        }
     }
 
     fun cancelCurrentNotification(context: Context) {

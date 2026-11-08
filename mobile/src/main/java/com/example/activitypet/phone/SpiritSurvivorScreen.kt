@@ -37,6 +37,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import com.example.activitypet.engine.EngineResult
 import com.example.activitypet.engine.PresentationMotion
+import com.example.activitypet.engine.SurvivorStepClock
 import com.example.activitypet.engine.FallenHeroSnapshot
 import com.example.activitypet.engine.EchoRules
 import com.example.activitypet.engine.CombatKit
@@ -94,6 +97,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -963,7 +967,8 @@ fun SpiritSurvivorScreen(
     engineResult: EngineResult,
     meta: RpgMetaState,
     onSelectSpirit: (SpiritType) -> Unit,
-    onSaveRun: (bestTimeSeconds: Int, kills: Int, crystals: Int, highestWave: Int, resources: ResourceBundle, ratLordDefeated: Boolean, moonfangHunterDefeated: Boolean, consumedPotionIds: List<String>, defeatedEchoId: String?) -> Unit,
+    onSaveRun: suspend (bestTimeSeconds: Int, kills: Int, crystals: Int, highestWave: Int, resources: ResourceBundle, ratLordDefeated: Boolean, moonfangHunterDefeated: Boolean, consumedPotionIds: List<String>, defeatedEchoId: String?, fallenHero: FallenHeroSnapshot) -> Boolean,
+    onAbandonRun: () -> Unit = {},
     onRunActiveChange: (Boolean) -> Unit = {},
     startInRun: Boolean = false,
     selectedMap: RpgMapSelection = RpgMapSelection.AUTO,
@@ -974,7 +979,6 @@ fun SpiritSurvivorScreen(
     var seed by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var inRun by remember { mutableStateOf(startInRun) }
     var lastSummary by remember { mutableStateOf<String?>(null) }
-    var lastSavedRunKey by remember { mutableStateOf<String?>(null) }
 
     // Tribe MVP: experimental equipment system.
     // For now equipment affects only damage dealt to bosses.
@@ -1060,12 +1064,11 @@ fun SpiritSurvivorScreen(
                 hunterScoutBuffActive = meta.hunterScoutBuffActive,
                 craftedForgeItemIds = meta.craftedForgeItemIds,
                 testLabMode = testLabMode,
+                onCompleted = { summary, fallenHero ->
+                    onSaveRun(summary.bestTimeSeconds, summary.kills, summary.crystals, summary.wave, summary.resources,
+                        summary.ratLordDefeated, summary.moonfangHunterDefeated, consumedPotionIds, summary.defeatedEchoId, fallenHero)
+                },
                 onExit = { summary: RunSummary ->
-                    val runKey = "${summary.bestTimeSeconds}:${summary.kills}:${summary.wave}:${summary.resources.summary()}:${summary.ratLordDefeated}:${summary.moonfangHunterDefeated}"
-                    if (lastSavedRunKey != runKey) {
-                        onSaveRun(summary.bestTimeSeconds, summary.kills, summary.crystals, summary.wave, summary.resources, summary.ratLordDefeated, summary.moonfangHunterDefeated, consumedPotionIds, summary.defeatedEchoId)
-                        lastSavedRunKey = runKey
-                    }
                     if (startInRun) {
                         // Runs opened from the Rift Gate return directly to the parent Tribe screen.
                         // Do not reveal the legacy Spirit Survival lobby after a completed run.
@@ -1076,6 +1079,7 @@ fun SpiritSurvivorScreen(
                     }
                 },
                 onBackToLobby = {
+                    onAbandonRun()
                     if (startInRun) onRunActiveChange(false) else inRun = false
                 }
             )
@@ -1688,6 +1692,7 @@ private fun SpiritRunView(
     hunterScoutBuffActive: Boolean,
     craftedForgeItemIds: List<String>,
     testLabMode: Boolean,
+    onCompleted: suspend (RunSummary, FallenHeroSnapshot) -> Boolean,
     onExit: (RunSummary) -> Unit,
     onBackToLobby: () -> Unit,
 ) {
@@ -1697,14 +1702,6 @@ private fun SpiritRunView(
     var previousHeroSpawned by remember(seed) { mutableStateOf(false) }
     val runLifecycle = LocalLifecycleOwner.current
     var lifecycleActive by remember { mutableStateOf(runLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    DisposableEffect(runLifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            lifecycleActive = event == Lifecycle.Event.ON_RESUME ||
-                (event != Lifecycle.Event.ON_PAUSE && event != Lifecycle.Event.ON_STOP && runLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-        }
-        runLifecycle.lifecycle.addObserver(observer)
-        onDispose { runLifecycle.lifecycle.removeObserver(observer) }
-    }
     val kit: SpiritKit = spirit.kit()
     val isMageCaster = activeCombatKit == CombatKit.MAGE_CASTER
     val hasHealingFlask = hasActivePotion(activeRunPotions, "minor_healing_flask")
@@ -1811,10 +1808,39 @@ private fun SpiritRunView(
     var crystals by remember { mutableIntStateOf(0) }
     var runResources by remember { mutableStateOf(ResourceBundle()) }
     var paused by remember { mutableStateOf(false) }
+    LaunchedEffect(paused, lifecycleActive) {
+        if (paused || !lifecycleActive) dragVector = Vec2.Zero
+    }
+    var showAbandonConfirmation by remember { mutableStateOf(false) }
     BackHandler { paused = true }
+    DisposableEffect(runLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            lifecycleActive = event == Lifecycle.Event.ON_RESUME ||
+                (event != Lifecycle.Event.ON_PAUSE && event != Lifecycle.Event.ON_STOP && runLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+            if (!lifecycleActive) paused = true
+        }
+        runLifecycle.lifecycle.addObserver(observer)
+        onDispose { runLifecycle.lifecycle.removeObserver(observer) }
+    }
     var runFinished by remember { mutableStateOf(false) }
     var exitSubmitted by remember { mutableStateOf(false) }
     var deathSummary by remember { mutableStateOf<RunSummary?>(null) }
+    var fallenSnapshot by remember { mutableStateOf<FallenHeroSnapshot?>(null) }
+    var resultSaved by remember { mutableStateOf<Boolean?>(null) }
+    var resultRetry by remember { mutableIntStateOf(0) }
+    val latestOnCompleted by rememberUpdatedState(onCompleted)
+    LaunchedEffect(deathSummary, resultRetry) {
+        val summary = deathSummary ?: return@LaunchedEffect
+        val fallen = fallenSnapshot ?: return@LaunchedEffect
+        resultSaved = null
+        resultSaved = try {
+            latestOnCompleted(summary, fallen)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
     var riftCooldown by remember { mutableFloatStateOf(0f) }
     var fireballCooldown by remember { mutableFloatStateOf(0f) }
     var pulseCooldown by remember { mutableFloatStateOf(0f) }
@@ -2925,7 +2951,7 @@ private fun SpiritRunView(
     fun finishRunOnce() {
         if (runFinished || deathSummary != null) return
         val summary = runSummary()
-        legacyStore.save(FallenHeroSnapshot(
+        fallenSnapshot = EchoRules.normalize(FallenHeroSnapshot(
             id = seed.toString(), name = "Эхо героя · ур. $level", level = level,
             maxHp = stats.maxHp + bonusHp, damage = stats.damage * damageMul,
             moveSpeed = stats.moveSpeed * moveSpeedMul,
@@ -3554,7 +3580,8 @@ private fun SpiritRunView(
     }
 
     LaunchedEffect(seed, paused, lifecycleActive) {
-        if (exitSubmitted) return@LaunchedEffect
+        val stepClock = SurvivorStepClock()
+        if (exitSubmitted || runFinished) return@LaunchedEffect
         if (enemies.isEmpty()) repeat(18) { spawnEnemy() }
         if (testLabMode && !testChainInitialized) switchTestBoss(0, resetChain = true)
         while (!runFinished && !exitSubmitted) {
@@ -3567,10 +3594,19 @@ private fun SpiritRunView(
                 }
             }
             if (paused || !lifecycleActive) {
-                delay(16)
+                stepClock.steps(System.nanoTime(), false)
+                delay(50)
                 continue
             }
-            val dt = 0.016f
+            val steps = stepClock.steps(System.nanoTime(), true)
+            if (steps == 0) {
+                delay(4)
+                continue
+            }
+            for (step in 0 until steps) {
+                // An upgrade/pause/death can be reached partway through catch-up.
+                if (paused || !lifecycleActive || runFinished || exitSubmitted) break
+            val dt = SurvivorStepClock.GAME_DT
             elapsed += dt
             playerAttackVisualAge = (playerAttackVisualAge + dt).coerceAtMost(10f)
             playerCastVisualAge = (playerCastVisualAge + dt).coerceAtMost(10f)
@@ -4731,7 +4767,8 @@ private fun SpiritRunView(
                 }
             }
 
-            delay(20)
+            }
+            delay(4)
         }
     }
 
@@ -5165,7 +5202,7 @@ private fun SpiritRunView(
                 else -> null
             },
             onPause = { paused = !paused },
-            onExit = onBackToLobby,
+            onExit = { showAbandonConfirmation = true },
             skill1Title = skill1Title,
             skill2Title = skill2Title,
             skill3Title = skill3Title,
@@ -5186,7 +5223,7 @@ private fun SpiritRunView(
             shrines = shrines,
             enemies = enemies,
             joystickVector = dragVector,
-            onJoystickChange = { dragVector = it }
+            onJoystickChange = { dragVector = if (paused || !lifecycleActive) Vec2.Zero else it }
         )
 
         if (testLabMode) {
@@ -5347,15 +5384,32 @@ private fun SpiritRunView(
             )
         }
 
+        if (showAbandonConfirmation && deathSummary == null) {
+            AlertDialog(
+                onDismissRequest = { showAbandonConfirmation = false },
+                title = { Text("Завершить путешествие?") },
+                text = { Text("Ты вернёшься к порталу. Незавершённый забег и его находки не сохранятся. Бой остаётся на паузе.") },
+                confirmButton = { TextButton(onClick = {
+                    showAbandonConfirmation = false
+                    exitSubmitted = true
+                    onBackToLobby()
+                }) { Text("Вернуться к порталу") } },
+                dismissButton = { TextButton(onClick = { showAbandonConfirmation = false }) { Text("Остаться") } },
+            )
+        }
         deathSummary?.let { summary ->
             RunFinishedOverlay(
                 summary = summary,
                 accent = theme.accent,
+                saved = resultSaved,
                 onExitToLobby = {
-                    // Route directly back to the Tribe Lobby. The parent already de-duplicates
-                    // saved run summaries, so the button must never be blocked by local run state.
-                    exitSubmitted = true
-                    onExit(summary)
+                    if (resultSaved == true) {
+                        exitSubmitted = true
+                        onExit(summary)
+                    } else if (resultSaved == false) {
+                        resultSaved = null
+                        resultRetry += 1
+                    }
                 }
             )
         }
@@ -5394,6 +5448,7 @@ private fun DrawScope.drawFloatingDamageNumber(number: FloatingDamageNumber, pos
 private fun RunFinishedOverlay(
     summary: RunSummary,
     accent: Color,
+    saved: Boolean?,
     onExitToLobby: () -> Unit,
 ) {
     Box(
@@ -5414,7 +5469,7 @@ private fun RunFinishedOverlay(
             shadowElevation = 18.dp
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -5441,7 +5496,11 @@ private fun RunFinishedOverlay(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Лис возвращается в святилище. Твоя история и собранные награды сохранены.",
+                    text = when (saved) {
+                        true -> "Лис возвращается в святилище. Твоя история и собранные награды сохранены."
+                        false -> "Не удалось сохранить результат. Освободи место на устройстве и повтори попытку. Награды не будут начислены дважды."
+                        null -> "Сохраняем результат и находки путешествия…"
+                    },
                     color = MoonInk.copy(alpha = 0.66f),
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
@@ -5488,17 +5547,14 @@ private fun RunFinishedOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .zIndex(101f)
-                        .clickable { onExitToLobby() }
-                        .pointerInput(Unit) {
-                            detectTapGestures { onExitToLobby() }
-                        },
+                        .clickable(enabled = saved != null) { onExitToLobby() },
                     shape = RoundedCornerShape(22.dp),
                     color = accent.copy(alpha = 0.92f),
                     tonalElevation = 0.dp,
                     shadowElevation = 12.dp
                 ) {
                     Text(
-                        text = "Вернуться к порталу",
+                        text = when (saved) { true -> "Вернуться к порталу"; false -> "Повторить сохранение"; null -> "Сохранение…" },
                         modifier = Modifier.padding(vertical = 14.dp),
                         color = Color(0xFF071018),
                         fontSize = 15.sp,
@@ -5692,7 +5748,7 @@ private fun InGameHudOverlay(
                 color = MoonPanel.copy(alpha = 0.98f), shape = RoundedCornerShape(28.dp),
                 border = BorderStroke(1.dp, MoonInk.copy(alpha = 0.16f)),
             ) {
-                Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Text("ЛУННАЯ ПЕРЕДЫШКА", color = MoonAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Text("Приключение подождёт", color = MoonInk, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Text("Волна $wave  ·  Победы $kills  ·  Кристаллы $crystals", color = MoonInk.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)

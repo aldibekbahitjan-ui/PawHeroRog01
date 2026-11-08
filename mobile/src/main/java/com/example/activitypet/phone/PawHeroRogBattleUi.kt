@@ -133,6 +133,8 @@ internal fun AutomaticCombatScreen(
     eventElapsedMs: Long = 0L,
     paused: Boolean = false,
     onTogglePause: () -> Unit = {},
+    onExit: () -> Unit = {},
+    onAbandon: () -> Unit = {},
     defeatedActorIds: Set<Int> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
@@ -157,14 +159,23 @@ internal fun AutomaticCombatScreen(
                 Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp),
                     shape = RoundedCornerShape(16.dp), color = BattlePanel,
                     border = BorderStroke(1.dp, BattleGold.copy(alpha = .5f))) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("ЛУННАЯ ПЕРЕДЫШКА", color = BattleGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Бой приостановлен", color = BattleInk, fontSize = 11.sp)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("ЛУННАЯ ПЕРЕДЫШКА", color = BattleGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Бой приостановлен", color = BattleInk, fontSize = 11.sp)
+                            }
+                            androidx.compose.material3.Button(onClick = onTogglePause, modifier = Modifier.testTag("rog_combat_resume")) {
+                                Text("Продолжить бой", fontSize = 11.sp)
+                            }
                         }
-                        androidx.compose.material3.Button(onClick = onTogglePause, modifier = Modifier.testTag("rog_combat_resume")) {
-                            Text("Продолжить бой", fontSize = 11.sp)
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            androidx.compose.material3.TextButton(onClick = onExit, modifier = Modifier.testTag("rog_combat_save_exit")) {
+                                Text("Сохранить и в убежище", color = BattleInk, fontSize = 11.sp)
+                            }
+                            androidx.compose.material3.TextButton(onClick = onAbandon) {
+                                Text("Завершить поход", color = BattleRed, fontSize = 11.sp)
+                            }
                         }
                     }
                 }

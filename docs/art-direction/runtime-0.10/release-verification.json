@@ -1,0 +1,10 @@
+{
+  "source_zip_sha256": "0a025805f24b0124d1d9e3b1ac63aa05362422d59f5a6a5a113b4e75097be223",
+  "size": 280908576,
+  "entries": 1040,
+  "CRC": "all passed",
+  "paths_and_modules": "passed",
+  "versions": 100,
+  "exact_archived_source": "d531a1da0a16a265284a92a3c294569f628aee62",
+  "four_asset_digests": "matched"
+}

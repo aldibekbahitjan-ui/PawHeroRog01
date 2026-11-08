@@ -28,6 +28,9 @@ data class UserProfile(
     val heightCm: Int = 170,
     val weightKg: Float = 60f,
     val goalType: GoalType = GoalType.MAINTAIN,
+    val manualWaterMl: Int? = null,
+    val manualStepGoal: Int? = null,
+    val manualSleepHours: Float? = null,
 )
 
 @Serializable
@@ -325,6 +328,8 @@ data class PhoneAppState(
     val chatHistory: List<ChatMessagePayload> = emptyList(),
     val mealDiary: List<MealDiaryEntry> = emptyList(),
     val rpgMeta: RpgMetaState = RpgMetaState(),
+    val fallenHero: FallenHeroSnapshot? = null,
+    val defeatedEchoId: String = "",
     val dailyChallenge: DailyChallengeState = DailyChallengeState(),
     val pawHealth: PawHealthSnapshot = PawHealthSnapshot(),
     val pawHealthHistory: List<PawHealthDailyRecord> = emptyList(),
@@ -423,10 +428,10 @@ object PetGameEngine {
             proteinG = proteinG,
             fatG = fatG,
             carbsG = carbsG,
-            waterMl = waterMl,
-            stepGoal = stepGoal,
+            waterMl = profile.manualWaterMl?.takeIf { it in 500..6000 } ?: waterMl,
+            stepGoal = profile.manualStepGoal?.takeIf { it in 500..50000 } ?: stepGoal,
             activityMinutesGoal = activityMinutesGoal,
-            sleepGoalHours = sleepGoalHours
+            sleepGoalHours = profile.manualSleepHours?.takeIf { it.isFinite() && it in 4f..12f } ?: sleepGoalHours
         )
     }
 

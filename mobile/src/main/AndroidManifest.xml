@@ -22,7 +22,7 @@
         </intent>
     </queries>
 
-    <application android:allowBackup="false" android:label="PawHero" android:supportsRtl="true" android:theme="@style/Theme.PawHero.Launch" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
+    <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="PawHero" android:supportsRtl="true" android:theme="@style/Theme.PawHero.Launch" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
 
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -31,8 +31,8 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".PawHeroRogActivity" android:exported="false" />
-        <activity android:name=".SurvivorPortalActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" />
+        <activity android:name=".PawHeroRogActivity" android:launchMode="singleTop" android:exported="false" />
+        <activity android:name=".SurvivorPortalActivity" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" />
 
         
         <activity android:name=".HealthConnectRationaleActivity" android:exported="true">

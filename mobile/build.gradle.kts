@@ -13,6 +13,11 @@ val localProperties = Properties().apply {
     }
 }
 
+// Treat local configuration as data, including quotes and Windows path separators.
+fun configString(value: String): String = "\"" + value
+    .replace("\\", "\\\\").replace("\"", "\\\"")
+    .replace("\n", "\\n").replace("\r", "\\r") + "\""
+
 android {
     namespace = "com.example.activitypet.phone"
     compileSdk = 36
@@ -21,23 +26,26 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 90
-        versionName = "0.9.0-animation"
+        versionCode = 100
+        versionName = "0.10.0-product"
         
-        val geminiApiKey = localProperties.getProperty("GEMINI_API_KEY") ?: ""
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+        // Kept empty for source compatibility. Provider credentials belong on the server.
+        buildConfigField("String", "GEMINI_API_KEY", "\"\"")
+        buildConfigField("String", "AI_GATEWAY_BASE_URL", configString(localProperties.getProperty("AI_GATEWAY_BASE_URL") ?: ""))
+        buildConfigField("String", "AI_GATEWAY_DEV_TOKEN", configString(localProperties.getProperty("AI_GATEWAY_DEV_TOKEN") ?: ""))
         
         val mapsApiKey = localProperties.getProperty("MAPS_API_KEY") ?: ""
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
 
         val pawAvatarApiBaseUrl = localProperties.getProperty("PAWAVATAR_API_BASE_URL") ?: ""
-        buildConfigField("String", "PAWAVATAR_API_BASE_URL", "\"$pawAvatarApiBaseUrl\"")
+        buildConfigField("String", "PAWAVATAR_API_BASE_URL", configString(pawAvatarApiBaseUrl))
     }
 
     buildTypes {
         getByName("release") {
             // Personal development keys must never ship in a release APK.
             buildConfigField("String", "GEMINI_API_KEY", "\"\"")
+            buildConfigField("String", "AI_GATEWAY_DEV_TOKEN", "\"\"")
         }
     }
 
@@ -64,6 +72,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":shared"))
 
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
@@ -82,8 +91,6 @@ dependencies {
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-    implementation("com.google.ai.client.generativeai:generativeai:0.9.0")
-
     // CameraX + pose detection foundation for Motion Training
     implementation("androidx.camera:camera-core:1.3.4")
     implementation("androidx.camera:camera-camera2:1.3.4")

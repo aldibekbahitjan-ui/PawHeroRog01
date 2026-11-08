@@ -16,6 +16,12 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.activitypet.engine.FallenHeroSnapshot
+import com.example.activitypet.engine.EchoRules
+import com.example.activitypet.engine.ProgressBackupCodec
+import com.example.activitypet.engine.ProgressBackupPreview
+import com.example.activitypet.engine.ProgressTransactions
+import com.example.activitypet.engine.StoredProgress
 import com.example.activitypet.engine.DailyStats
 import com.example.activitypet.engine.DailyChallengeExercise
 import com.example.activitypet.engine.DailyChallengeExerciseProgress
@@ -45,6 +51,7 @@ import com.example.activitypet.engine.GardenPlotState
 import com.example.activitypet.engine.CombatKit
 import com.example.activitypet.sync.WatchPetStatePayload
 import com.example.activitypet.phone.sync.PhoneWearSyncRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +75,10 @@ import kotlin.math.roundToInt
 
 class PhoneRepository private constructor(private val context: Context) {
     private val prefs = context.getSharedPreferences("phone_state_v3", Context.MODE_PRIVATE)
+    private val progressStore = AtomicProgressStore(context)
+    private var receiptIds: List<String> = emptyList()
+    @Volatile var progressGeneration: Long = 0L
+        private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val syncRepository = PhoneWearSyncRepository(context)
     private val json = Json { 
@@ -137,7 +148,12 @@ class PhoneRepository private constructor(private val context: Context) {
     init {
         checkDayChanged()
         cleanupOldMessages()
-        saveState(_state.value)
+        if (saveState(_state.value)) {
+            // The new blob already contains the migrated echo; old preferences are no longer a source.
+            if (prefs.edit().remove("full_state").putBoolean("atomic_migrated", true).commit()) {
+                context.getSharedPreferences("pawhero_survivor_legacy_v1", Context.MODE_PRIVATE).edit().clear().commit()
+            }
+        }
     }
 
     private fun getTodayDate(): String = LocalDate.now().toString()
@@ -218,6 +234,7 @@ class PhoneRepository private constructor(private val context: Context) {
         return runCatching {
             val safeId = entryId.replace(Regex("[^A-Za-z0-9_-]"), "_")
             val fileName = "$safeId.jpg"
+            if (base64.length > 12 * 1024 * 1024) return@runCatching null
             val target = File(mealPhotoDirectory(), fileName)
             if (!target.exists() || target.length() == 0L) {
                 val bytes = Base64.decode(base64, Base64.DEFAULT)
@@ -229,10 +246,10 @@ class PhoneRepository private constructor(private val context: Context) {
     }
 
     fun loadMealPhoto(fileName: String?): Bitmap? {
-        if (fileName.isNullOrBlank()) return null
+        if (fileName.isNullOrBlank() || !Regex("[A-Za-z0-9_-]+\\.jpg").matches(fileName)) return null
         return runCatching {
             val file = File(mealPhotoDirectory(), fileName)
-            if (file.exists() && file.length() > 0L) BitmapFactory.decodeFile(file.absolutePath) else null
+            if (file.exists() && file.length() in 1..(8L * 1024L * 1024L)) BitmapFactory.decodeFile(file.absolutePath) else null
         }.getOrNull()
     }
 
@@ -410,7 +427,16 @@ class PhoneRepository private constructor(private val context: Context) {
         today: String,
     ): DailyChallengeState = DailyChallengeRules.forDate(challenge, today)
 
-    fun updateProfile(profile: UserProfile) = updateState { it.copy(profile = profile) }
+    fun updateProfile(profile: UserProfile): ProgressWriteResult = updateDurably(null) {
+        it.copy(profile = profile.copy(
+            name = profile.name.take(100), age = profile.age.coerceIn(12, 99),
+            heightCm = profile.heightCm.coerceIn(120, 230),
+            weightKg = profile.weightKg.takeIf { value -> value.isFinite() }?.coerceIn(20f, 500f) ?: 60f,
+            manualWaterMl = profile.manualWaterMl?.takeIf { value -> value in 500..6000 },
+            manualStepGoal = profile.manualStepGoal?.takeIf { value -> value in 500..50000 },
+            manualSleepHours = profile.manualSleepHours?.takeIf { value -> value.isFinite() && value in 4f..12f },
+        ))
+    }
 
     fun updateAvatar(avatar: PawAvatar) = updateState { state ->
         val normalized = ensurePawAvatarCloudIdentity(state)
@@ -444,12 +470,10 @@ class PhoneRepository private constructor(private val context: Context) {
         ) : PawAvatarSyncResult
     }
 
+    @Synchronized
     fun syncPawAvatarCloud() {
         val identityState = ensurePawAvatarCloudIdentity(_state.value)
-        if (identityState != _state.value) {
-            _state.value = identityState
-            saveState(identityState)
-        }
+        if (identityState != _state.value && saveState(identityState)) _state.value = identityState
         if (!pawAvatarCloudClient.isConfigured) {
             updateState { state ->
                 state.copy(avatarCloud = state.avatarCloud.copy(syncStatus = PawAvatarSyncStatus.LOCAL_ONLY, lastError = null))
@@ -459,6 +483,7 @@ class PhoneRepository private constructor(private val context: Context) {
 
         val snapshot = _state.value
         val cloudSnapshot = snapshot.avatarCloud
+        val syncGeneration = progressGeneration
         updateState { state ->
             state.copy(avatarCloud = state.avatarCloud.copy(syncStatus = PawAvatarSyncStatus.SYNCING, lastError = null))
         }
@@ -506,7 +531,9 @@ class PhoneRepository private constructor(private val context: Context) {
                     }
                 }
             }.onSuccess { result ->
+                if (syncGeneration != progressGeneration) return@onSuccess
                 updateState { current ->
+                    if (syncGeneration != progressGeneration) return@updateState current
                     when (result) {
                         is PawAvatarSyncResult.Pulled -> current.copy(
                             avatar = result.response.avatar,
@@ -548,8 +575,11 @@ class PhoneRepository private constructor(private val context: Context) {
                     }
                 }
             }.onFailure { error ->
-                Log.e("PawAvatarCloud", "Sync failed", error)
+                if (error is CancellationException) throw error
+                if (syncGeneration != progressGeneration) return@onFailure
+                Log.e("PawAvatarCloud", "Sync failed")
                 updateState { current ->
+                    if (syncGeneration != progressGeneration) return@updateState current
                     current.copy(
                         avatarCloud = current.avatarCloud.copy(
                             syncStatus = PawAvatarSyncStatus.ERROR,
@@ -574,16 +604,19 @@ class PhoneRepository private constructor(private val context: Context) {
     fun addWater(amount: Int = 250) = updateState {
         it.copy(stats = it.stats.copy(waterMl = HabitInputRules.addWater(it.stats.waterMl, amount)))
     }
-    fun addSteps(amount: Int = 1000) = updateState { it.copy(stats = it.stats.copy(steps = it.stats.steps + amount)) }
-    fun addSleep(hours: Float = 0.5f) = updateState { it.copy(stats = it.stats.copy(sleepHours = (it.stats.sleepHours + hours).coerceAtMost(12f))) }
+    fun addSteps(amount: Int = 1000) = updateState { it.copy(stats = it.stats.copy(steps = boundedAdd(it.stats.steps, amount, 1_000_000))) }
+    fun addSleep(hours: Float = 0.5f) = updateState {
+        val added = hours.takeIf { value -> value.isFinite() }?.coerceIn(0f, 12f) ?: 0f
+        it.copy(stats = it.stats.copy(sleepHours = (it.stats.sleepHours.takeIf { value -> value.isFinite() }?.coerceIn(0f, 12f)?.plus(added) ?: added).coerceAtMost(12f)))
+    }
 
     fun setSleepHours(hours: Float) = updateState { state ->
-        state.copy(stats = state.stats.copy(sleepHours = hours.coerceIn(0f, 12f)))
+        state.copy(stats = state.stats.copy(sleepHours = hours.takeIf { it.isFinite() }?.coerceIn(0f, 12f) ?: state.stats.sleepHours))
     }
 
     fun completeDailyEnergyTask(taskId: String, reward: Int) = updateState { state ->
         val normalizedId = taskId.trim()
-        if (normalizedId.isBlank() || normalizedId in state.stats.completedTaskIds) {
+        if (normalizedId.isBlank() || normalizedId.length > 100 || normalizedId in state.stats.completedTaskIds || state.stats.completedTaskIds.size >= 100) {
             state
         } else {
             val remaining = (50 - state.stats.taskEnergy).coerceAtLeast(0)
@@ -598,15 +631,15 @@ class PhoneRepository private constructor(private val context: Context) {
     }
 
     fun addActiveMinute(amount: Int = 1) = updateState {
-        it.copy(stats = it.stats.copy(activeMinutes = (it.stats.activeMinutes + amount).coerceIn(0, 1_440)))
+        it.copy(stats = it.stats.copy(activeMinutes = boundedAdd(it.stats.activeMinutes, amount, 1_440)))
     }
 
     fun addWarmupMinute(amount: Int = 1) = updateState { state ->
         val safeAmount = amount.coerceAtLeast(0)
         state.copy(
             stats = state.stats.copy(
-                activeMinutes = (state.stats.activeMinutes + safeAmount).coerceIn(0, 1_440),
-                warmupMinutes = (state.stats.warmupMinutes + safeAmount).coerceIn(0, 60),
+                activeMinutes = boundedAdd(state.stats.activeMinutes, safeAmount, 1_440),
+                warmupMinutes = boundedAdd(state.stats.warmupMinutes, safeAmount, 60),
             )
         )
     }
@@ -994,7 +1027,7 @@ class PhoneRepository private constructor(private val context: Context) {
     }
 
     fun recordMovementFromWatch(lat: Double, lng: Double) = updateState { state ->
-        if (lat == 0.0 && lng == 0.0) return@updateState state
+        if (!lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0 || (lat == 0.0 && lng == 0.0)) return@updateState state
 
         val gridSize = 0.0005 
         val q = (lat / gridSize).toInt()
@@ -1003,7 +1036,7 @@ class PhoneRepository private constructor(private val context: Context) {
         val isNew = state.territories.none { it.q == q && it.r == r }
         
         state.copy(
-            territories = if (isNew) state.territories + newCell else state.territories,
+            territories = if (isNew) (state.territories + newCell).takeLast(10000) else state.territories,
             lastLat = lat,
             lastLng = lng,
             progress = state.progress
@@ -1133,16 +1166,19 @@ class PhoneRepository private constructor(private val context: Context) {
         ratLordDefeated: Boolean = false,
         moonfangHunterDefeated: Boolean = false,
         consumedPotionIds: List<String> = emptyList(),
-    ) = updateState { state ->
+        rewardId: String? = null,
+        fallenHero: FallenHeroSnapshot? = null,
+        defeatedEchoId: String? = null,
+    ): ProgressWriteResult = updateDurably(rewardId) { state ->
         val current = clampMaterialResources(state.rpgMeta)
         val capacity = materialCapacity(current)
         fun safeDelta(value: Int): Int = value.coerceIn(0, capacity)
         val updatedMeta = current.copy(
-            bestTimeSeconds = maxOf(current.bestTimeSeconds, bestTimeSeconds),
-            totalRuns = current.totalRuns + 1,
-            totalKills = current.totalKills + kills.coerceAtLeast(0),
-            crystals = current.crystals + crystals.coerceAtLeast(0),
-            highestWave = maxOf(current.highestWave, highestWave),
+            bestTimeSeconds = maxOf(current.bestTimeSeconds, bestTimeSeconds.coerceIn(0, 100_000_000)),
+            totalRuns = boundedAdd(current.totalRuns, 1, 1_000_000_000),
+            totalKills = boundedAdd(current.totalKills, kills, 1_000_000_000),
+            crystals = boundedAdd(current.crystals, crystals, 1_000_000_000),
+            highestWave = maxOf(current.highestWave, highestWave.coerceIn(0, 100_000_000)),
             wood = (current.wood + safeDelta(wood)).coerceAtMost(capacity),
             slime = (current.slime + safeDelta(slime)).coerceAtMost(capacity),
             stone = (current.stone + safeDelta(stone)).coerceAtMost(capacity),
@@ -1159,10 +1195,25 @@ class PhoneRepository private constructor(private val context: Context) {
             brewedPotionIds = removeConsumedPotions(current.brewedPotionIds, consumedPotionIds),
             hunterScoutBuffActive = false,
         )
-        state.copy(rpgMeta = updatedMeta)
+        state.copy(
+            rpgMeta = updatedMeta,
+            fallenHero = fallenHero?.let(EchoRules::normalize) ?: state.fallenHero,
+            defeatedEchoId = defeatedEchoId?.take(128) ?: state.defeatedEchoId,
+        )
     }
 
-    fun grantRogStageMaterials(mapLabel: String, rare: Boolean) = updateState { state ->
+    fun saveFallenHero(snapshot: FallenHeroSnapshot): ProgressWriteResult {
+        val normalized = EchoRules.normalize(snapshot)
+        if (normalized.id.isBlank()) return ProgressWriteResult.FAILED
+        return updateDurably("fallen:${normalized.id}") { it.copy(fallenHero = normalized, defeatedEchoId = "") }
+    }
+
+    fun retireFallenHero(id: String): ProgressWriteResult {
+        if (id.isBlank() || id.length > 128) return ProgressWriteResult.FAILED
+        return updateDurably("echo:$id:defeated") { it.copy(defeatedEchoId = id) }
+    }
+
+    fun grantRogStageMaterials(mapLabel: String, rare: Boolean, rewardId: String? = null): ProgressWriteResult = updateDurably(rewardId) { state ->
         val meta = clampMaterialResources(state.rpgMeta)
         val capacity = materialCapacity(meta)
         val normalizedMap = mapLabel.lowercase(Locale.getDefault())
@@ -1170,13 +1221,13 @@ class PhoneRepository private constructor(private val context: Context) {
         val rareBonus = if (rare) 2 else 0
         val updated = when {
             "dead" in normalizedMap || "lake" in normalizedMap -> meta.copy(
-                totalKills = meta.totalKills + 1,
+                totalKills = boundedAdd(meta.totalKills, 1, 1_000_000_000),
                 stone = (meta.stone + 2 + rareBonus + hunterBonus / 2).coerceAtMost(capacity),
                 ironScrap = (meta.ironScrap + 1 + rareBonus + hunterBonus / 3).coerceAtMost(capacity),
                 spiritShard = (meta.spiritShard + if (rare) 1 else 0).coerceAtMost(capacity),
             )
             else -> meta.copy(
-                totalKills = meta.totalKills + 1,
+                totalKills = boundedAdd(meta.totalKills, 1, 1_000_000_000),
                 wood = (meta.wood + 2 + rareBonus + hunterBonus / 2).coerceAtMost(capacity),
                 toxicSpores = (meta.toxicSpores + 1 + hunterBonus / 3).coerceAtMost(capacity),
                 ironScrap = (meta.ironScrap + if (rare) 1 else 0).coerceAtMost(capacity),
@@ -1185,7 +1236,7 @@ class PhoneRepository private constructor(private val context: Context) {
         state.copy(rpgMeta = clampMaterialResources(updated))
     }
 
-    fun grantRogSeedDrop(mapLabel: String, rare: Boolean) = updateState { state ->
+    fun grantRogSeedDrop(mapLabel: String, rare: Boolean, rewardId: String? = null): ProgressWriteResult = updateDurably(rewardId) { state ->
         val meta = clampMaterialResources(state.rpgMeta)
         val normalizedMap = mapLabel.lowercase(Locale.getDefault())
         val amount = if (rare) 2 else 1
@@ -1202,10 +1253,10 @@ class PhoneRepository private constructor(private val context: Context) {
         state.copy(rpgMeta = clampMaterialResources(updated))
     }
 
-    fun completeRogBoardRun(mapLabel: String, heroLevel: Int) = updateState { state ->
+    fun completeRogBoardRun(mapLabel: String, heroLevel: Int, rewardId: String? = null): ProgressWriteResult = updateDurably(rewardId) { state ->
         val meta = clampMaterialResources(state.rpgMeta)
         val capacity = materialCapacity(meta)
-        val nextRun = meta.totalRuns + 1
+        val nextRun = boundedAdd(meta.totalRuns, 1, 1_000_000_000)
         val levelBonus = heroLevel.coerceIn(1, 12)
         val harvestBonus = if (meta.druidBlessingId == "harvest") 1 else 0
         val normalizedMap = mapLabel.lowercase(Locale.getDefault())
@@ -1709,15 +1760,27 @@ class PhoneRepository private constructor(private val context: Context) {
     fun checkDayChanged() {
         val normalized = normalizeStateForToday(_state.value)
         if (normalized != _state.value) {
-            _state.value = normalized
-            saveState(normalized)
+            if (saveState(normalized)) _state.value = normalized
         }
     }
 
-    @Synchronized
     private fun updateState(transform: (PhoneAppState) -> PhoneAppState) {
+        updateDurably(null, transform)
+    }
+
+    private fun boundedAdd(current: Int, delta: Int, maximum: Int): Int =
+        (current.toLong().coerceAtLeast(0) + delta.toLong().coerceAtLeast(0)).coerceAtMost(maximum.toLong()).toInt()
+
+    @Synchronized
+    fun withProgressGeneration(expected: Long, action: () -> Boolean): Boolean =
+        expected == progressGeneration && action()
+
+    @Synchronized
+    private fun updateDurably(rewardId: String?, transform: (PhoneAppState) -> PhoneAppState): ProgressWriteResult {
         checkDayChanged()
         val currentState = _state.value
+        if (currentState.stats.date != getTodayDate()) return ProgressWriteResult.FAILED
+        if (rewardId != null && rewardId in receiptIds) return ProgressWriteResult.ALREADY_APPLIED
         val today = getTodayDate()
         var newState = transform(currentState)
         val statsForToday = if (newState.stats.date.isBlank()) newState.stats.copy(date = today) else newState.stats
@@ -1764,16 +1827,25 @@ class PhoneRepository private constructor(private val context: Context) {
             pawHealthHistory = PawHealthEngine.upsertHistory(newState.pawHealthHistory, healthSnapshot),
             rpgMeta = clampMaterialResources(newState.rpgMeta)
         )
-        _state.value = newState
-        saveState(newState)
-        
+        val commit = ProgressTransactions.apply(
+            StoredProgress(state = currentState, receipts = receiptIds, generation = progressGeneration),
+            rewardId, { newState }, progressStore::write,
+        )
+        if (commit.result != ProgressWriteResult.APPLIED) return commit.result
+        receiptIds = commit.snapshot.receipts
+        _state.value = commit.snapshot.state
+
+        val committedGeneration = progressGeneration
+        val payload = buildPayload(newState)
         scope.launch {
             try {
-                syncRepository.pushState(buildPayload(newState))
+                if (committedGeneration != progressGeneration) return@launch
+                syncRepository.pushState(payload)
             } catch (e: Exception) {
                 Log.e("Sync", "Wearable API not ready (updateState)", e)
             }
         }
+        return ProgressWriteResult.APPLIED
     }
 
     private fun buildPayload(state: PhoneAppState): WatchPetStatePayload {
@@ -1821,20 +1893,67 @@ class PhoneRepository private constructor(private val context: Context) {
     }
 
     private fun loadState(): PhoneAppState {
-        val rawJson = prefs.getString("full_state", null)
-        return if (rawJson != null) {
-            try { 
-                json.decodeFromString<PhoneAppState>(rawJson) 
-            } catch (e: Exception) { 
-                Log.e("PhoneRepository", "Failed to parse state: ${e.message}")
-                PhoneAppState() 
-            }
-        } else PhoneAppState()
+        progressStore.load()?.let {
+            receiptIds = it.receipts
+            progressGeneration = it.generation
+            return it.state
+        }
+        // Never resurrect pre-reset state or an old boss after this installation was migrated.
+        if (prefs.getBoolean("atomic_migrated", false)) return PhoneAppState()
+        val legacyState = runCatching {
+            prefs.getString("full_state", null)?.let { json.decodeFromString<PhoneAppState>(it) }
+        }.getOrNull() ?: PhoneAppState()
+        val (fallen, defeated) = SurvivorLegacyStore.readLegacy(context)
+        return legacyState.copy(
+            fallenHero = legacyState.fallenHero ?: fallen,
+            defeatedEchoId = legacyState.defeatedEchoId.ifBlank { defeated.orEmpty() },
+        )
     }
 
-    private fun saveState(state: PhoneAppState) {
-        prefs.edit().putString("full_state", json.encodeToString(state)).apply()
+    private fun saveState(state: PhoneAppState): Boolean = progressStore.write(
+        StoredProgress(state = state, receipts = receiptIds, generation = progressGeneration)
+    )
+
+    @Synchronized
+    fun exportProgressBackup(): ByteArray = ProgressBackupCodec.encode(_state.value)
+
+    fun previewProgressBackup(bytes: ByteArray): ProgressBackupPreview = ProgressBackupCodec.preview(bytes)
+
+    @Synchronized
+    fun importProgressBackup(bytes: ByteArray): ProgressWriteResult {
+        val imported = runCatching { ProgressBackupCodec.decode(bytes).state }.getOrNull()
+            ?: return ProgressWriteResult.FAILED
+        val normalized = runCatching {
+            ensurePawAvatarCloudIdentity(normalizeStateForToday(imported))
+                .let { it.copy(rpgMeta = clampMaterialResources(it.rpgMeta)) }
+        }.getOrNull() ?: return ProgressWriteResult.FAILED
+        return replaceProgress(normalized)
     }
+
+    @Synchronized
+    fun resetLocalProgress(): ProgressWriteResult = replaceProgress(
+        ensurePawAvatarCloudIdentity(normalizeStateForToday(PhoneAppState(language = _state.value.language)))
+    )
+
+    private fun replaceProgress(next: PhoneAppState): ProgressWriteResult {
+        if (progressGeneration == Long.MAX_VALUE) return ProgressWriteResult.FAILED
+        val nextGeneration = progressGeneration + 1
+        if (!prefs.edit().remove("full_state").putBoolean("atomic_migrated", true).commit()) return ProgressWriteResult.FAILED
+        if (!progressStore.replace(StoredProgress(state = next, generation = nextGeneration))) return ProgressWriteResult.FAILED
+        receiptIds = emptyList()
+        progressGeneration = nextGeneration
+        _state.value = next
+        // Only a durable replacement can invalidate the previous local run and images.
+        RogCheckpointStore.get(context).clear()
+        SurvivorResultStore.clearAll(context)
+        context.getSharedPreferences("pawhero_survivor_legacy_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        File(context.filesDir, "meal_photos").deleteRecursively()
+        AiGatewaySession.clear()
+        WaterReminderScheduler.setEnabled(context, false)
+        scope.launch { runCatching { syncRepository.pushState(buildPayload(next)) } }
+        return ProgressWriteResult.APPLIED
+    }
+
 }
 
 class PhoneViewModel(app: android.app.Application) : AndroidViewModel(app) {
