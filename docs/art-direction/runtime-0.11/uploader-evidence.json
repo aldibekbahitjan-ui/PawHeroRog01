@@ -1,0 +1,30 @@
+[
+  {
+    "name": "PawHero-0.11.0-haven.apk",
+    "size": 384343688,
+    "sha256": "7d1f123b8bbd7662dad21a56d9aabc063f038a876ec73f52ad3efa2b1d94eb3e",
+    "asset_id": 725861931,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-Wear-0.11.0.apk",
+    "size": 32522226,
+    "sha256": "e2ba9d8df642d8f5b5072d0c498268a0befa57c24332f76367cf643d6ba265f5",
+    "asset_id": 725862735,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-AndroidStudio-0.11.0-haven.zip",
+    "size": 293113211,
+    "sha256": "fb84efd39d96edb086bcdf07224a448e3274439e6a84e1f090da4189b36b5126",
+    "asset_id": 725862867,
+    "status": "uploaded"
+  },
+  {
+    "name": "SHA256SUMS.txt",
+    "size": 286,
+    "sha256": "ca151ac6099406b7c628dcb6ea7c0e708896ec2db68ae0a03132eaaa464bb4fa",
+    "asset_id": 725863389,
+    "status": "uploaded"
+  }
+]
