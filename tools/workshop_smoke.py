@@ -138,48 +138,171 @@ class WorkshopSmoke(Smoke):
         raise RuntimeError(f"Catalogue {name} missing actual cards: {sorted(wanted - seen)}")
 
     def real_survivor_loot(self):
-        """Continue the fresh baseline fight without editing any saved game state."""
+        """Play ordinary controls, collect actual drops, then let combat finish."""
         self.activity(PORTAL)
         before = meta()
-        resume = self.find(("продолжить забег",))
+        root = self.tree()
+        resume = self.find(("продолжить забег",), root)
         if resume is None:
             raise RuntimeError("Baseline did not leave the actual Survivor fight paused")
-        self.click(resume, settle=.5)
+
+        def bounds(node):
+            return tuple(map(int, re.findall(r"-?\d+", node.get("bounds", ""))))
+
+        # Cache real HUD geometry while Back has paused combat. A hierarchy dump
+        # after resume can take longer than the stationary hero's remaining life.
+        joystick = self.find(("джойстик движения",), root)
+        if joystick is None:
+            raise RuntimeError("Paused Survivor movement joystick is missing")
+        jx1, jy1, jx2, jy2 = bounds(joystick)
+        stick = ((jx1 + jx2) // 2, (jy1 + jy2) // 2)
+        density = (jx2 - jx1) / 108  # Actual 108dp joystick, same density as its HUD.
+        abilities = {}
+        for key, title in (("dash", "рывок"), ("fireball", "искра"), ("push", "волна")):
+            label = self.exact_label((title,), root)
+            if label is None:
+                raise RuntimeError("Paused Survivor ordinary ability label is missing: " + title)
+            x1, y1, x2, _ = bounds(label)
+            # Each actual 56dp button sits 5dp above its label. The pause sheet
+            # occludes its clickable semantics, but leaves these labels visible.
+            abilities[key] = ((x1 + x2) // 2, round(y1 - 33 * density))
+        arena_y = (jy2 + bounds(resume)[1]) // 2
+
+        def tap(point):
+            adb("shell", "input", "tap", str(point[0]), str(point[1]))
+
+        directions = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+        def move(direction, duration):
+            dx, dy = direction
+            # Drag beyond the stick radius to reach full movement early. These
+            # remain normal touchscreen gestures owned by the actual joystick.
+            end_x = max(2, min(self.width - 3, stick[0] + dx * self.width * .55))
+            end_y = max(2, min(jy2 + 24 * density, stick[1] + dy * self.height * .45))
+            adb("shell", "input", "swipe", str(stick[0]), str(stick[1]),
+                str(round(end_x)), str(round(end_y)), str(duration))
+
+        def play_burst(index):
+            direction = directions[index % len(directions)]
+            if index == 0:
+                # The inherited fight has ranged kills and uncollected drops.
+                # Its initial facing is right; dash there before any slow dump.
+                tap(abilities["dash"])
+                move(direction, 2200)
+            else:
+                # Set real lastMoveDir before an ordinary dash, then use the
+                # real aim-and-cast and repulsion controls to survive collecting.
+                move(direction, 180)
+                tap(abilities["dash"])
+                tap(abilities["fireball"])
+                dx, dy = direction
+                tap((round(self.width * (.5 + dx * .22)), round(arena_y + dy * self.height * .13)))
+                tap(abilities["push"])
+                move(direction, 1700)
+            # A durable completion means GameOver is already stable. Otherwise
+            # Back's idempotent pause also keeps any newly opened power choice
+            # paused; a blind HUD toggle could accidentally resume that overlay.
+            if meta().get("totalRuns", 0) <= attempt_before.get("totalRuns", 0):
+                adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(.1)
+
+        def pick_power(tree):
+            nodes = list(tree.iter("node"))
+            marker = next((i for i, node in enumerate(nodes)
+                           if "выбери дар для этого путешествия" in node.get("text", "").casefold()), None)
+            if marker is None:
+                return False
+            # Only cards following the actual level-up subtitle qualify. The
+            # underlying pause sheet also has wide Continue/Return buttons.
+            for node in nodes[marker + 1:]:
+                if node.get("clickable") != "true" or not self.visible(node):
+                    continue
+                x1, y1, x2, y2 = bounds(node)
+                if x2 - x1 > self.width * .65 and y2 - y1 > self.height * .045:
+                    self.click(node, settle=.15)
+                    return True
+            raise RuntimeError("Real Survivor level-up has no reachable power card")
+
+        def return_button(tree):
+            # GameOver is drawn after the still-present pause sheet. Its own
+            # return control must win over the obscured pause/abandon action.
+            matches = [node for node in tree.iter("node") if self.visible(node)
+                       and node.get("enabled", "true") == "true"
+                       and node.get("text", "").strip().casefold() == "вернуться к порталу"]
+            if not matches:
+                raise RuntimeError("Saved Survivor GameOver return control is missing")
+            return matches[-1]
+
         deadline = time.monotonic() + 240
-        while time.monotonic() < deadline:
-            time.sleep(7)
-            root = self.tree()
-            if self.find(("память путешествия", "свет остаётся с тобой"), root) is not None:
-                eventually(lambda: meta().get("totalRuns", 0) > before.get("totalRuns", 0),
-                           "Finished real Survivor result did not reach the durable inventory", timeout=25)
-                after = meta()
-                kills = after.get("totalKills", 0) - before.get("totalKills", 0)
-                delta = {key: after.get(key, 0) - before.get(key, 0) for key in MATERIALS
-                         if after.get(key, 0) > before.get(key, 0)}
-                if kills <= 0 or not delta:
-                    raise RuntimeError("The real completed Survivor fight did not earn killed-monster loot")
-                self.capture("earned-01-real-survivor-loot")
-                self.step("earned-monster-materials", json.dumps({"fixture": False, "actual_kills": kills,
-                          "collected_material_delta": delta, "saved_completed_run": True}))
-                button = self.find(("вернуться к порталу",), root)
-                if button is None:
-                    button, _ = self.scroll_find(("вернуться к порталу",), attempts=4)
-                self.click(button, settle=.8)
-                self.home_tab()
-                return
-            if self.find(("выбери дар для этого путешествия", "новая искра силы"), root) is not None:
-                # Select a real visible power card. No kill/heal/test-lab controls.
-                cards = []
-                for node in root.iter("node"):
-                    if node.get("clickable") != "true" or not self.visible(node):
-                        continue
-                    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds", "")))
-                    if x2 - x1 > self.width * .65 and y2 - y1 > self.height * .045 and self.height * .20 < y1 < self.height * .83:
-                        cards.append(node)
-                if not cards:
-                    raise RuntimeError("Real Survivor level-up has no reachable power card")
-                self.click(cards[0], settle=.4)
-        raise RuntimeError("Normal Survivor fight did not finish within the bounded four-minute loot observation")
+        completed = []
+        last_hud = []
+        for attempt in range(1, 4):
+            attempt_before = meta()
+            self.step("earned-normal-run-start", json.dumps({"attempt": attempt, "fixture": False,
+                      "inherited_paused_run": attempt == 1, "runs_before": attempt_before.get("totalRuns", 0),
+                      "kills_before": attempt_before.get("totalKills", 0),
+                      "materials_before": {key: attempt_before.get(key, 0) for key in MATERIALS},
+                      "actual_joystick_center": stick, "actual_ability_centers": abilities}))
+            if attempt == 1:
+                self.click(resume, settle=.15)
+            else:
+                # A failed collection attempt is a real completed run, never a
+                # reason to grant loot. Start another through the actual lobby.
+                start, _ = self.scroll_find(("открыть портал",), attempts=5)
+                self.click(start, settle=.4)
+            burst = 0
+            while time.monotonic() < deadline:
+                play_burst(burst)
+                burst += 1
+                root = self.tree()
+                if self.find(("память путешествия", "свет остаётся с тобой"), root) is not None:
+                    def saved_result():
+                        tree = self.tree()
+                        if self.find(("твоя история и собранные награды сохранены",), tree) is None:
+                            return None
+                        stored = meta()
+                        return (tree, stored) if stored.get("totalRuns", 0) > attempt_before.get("totalRuns", 0) else None
+
+                    root, after = eventually(saved_result,
+                        "Finished real Survivor GameOver did not confirm a durable saved result", timeout=25)
+                    kills = after.get("totalKills", 0) - attempt_before.get("totalKills", 0)
+                    delta = {key: after.get(key, 0) - attempt_before.get(key, 0) for key in MATERIALS
+                             if after.get(key, 0) > attempt_before.get(key, 0)}
+                    completed.append({"attempt": attempt, "actual_kills": kills, "collected_material_delta": delta,
+                                      "runs_before": attempt_before.get("totalRuns", 0),
+                                      "runs_after": after.get("totalRuns", 0), "movement_bursts": burst})
+                    if kills > 0 and delta:
+                        cumulative_kills = after.get("totalKills", 0) - before.get("totalKills", 0)
+                        cumulative_delta = {key: after.get(key, 0) - before.get(key, 0) for key in MATERIALS
+                                            if after.get(key, 0) > before.get(key, 0)}
+                        if cumulative_kills <= 0 or not cumulative_delta:
+                            raise RuntimeError("Completed Survivor loot did not increase actual cumulative inventory")
+                        self.capture("earned-01-real-survivor-loot")
+                        self.step("earned-monster-materials", json.dumps({"fixture": False,
+                                  "actual_kills": cumulative_kills, "collected_material_delta": cumulative_delta,
+                                  "saved_completed_run": True, "normal_combat_attempts": completed}))
+                        self.click(return_button(root), settle=.8)
+                        self.home_tab()
+                        return
+                    self.capture(f"earned-empty-survivor-attempt-{attempt}")
+                    self.step("earned-empty-normal-run", json.dumps(completed[-1]))
+                    self.click(return_button(root), settle=.5)
+                    break
+                last_hud = [node.get("text", "") for node in root.iter("node")
+                            if self.visible(node) and node.get("text")][:12]
+                if not pick_power(root):
+                    resume = self.find(("продолжить забег",), root)
+                    if resume is None:
+                        raise RuntimeError("Normal Survivor control burst did not reach pause, power choice or GameOver: "
+                                           + json.dumps({"attempt": attempt, "movement_bursts": burst,
+                                                         "completed_runs": completed, "hud": last_hud}))
+                    self.click(resume, settle=.15)
+            else:
+                raise RuntimeError("Normal Survivor combat exceeded four minutes: "
+                                   + json.dumps({"completed_runs": completed, "attempt": attempt,
+                                                 "movement_bursts": burst, "last_hud": last_hud}))
+        raise RuntimeError("Three normally completed Survivor fights did not earn collected killed-monster loot: "
+                           + json.dumps({"completed_runs": completed, "last_hud": last_hud}))
 
     def install_economy_fixture(self):
         stored = private_json(PROGRESS)
@@ -335,7 +458,7 @@ def main() -> int:
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"success": False, "package": PACKAGE, "steps": [],
-              "scope": "Additional native 0.12 tests. FIRST: real Survivor continuation, natural combat/death and collected monster materials saved to actual inventory without modifying state. THEN: labelled isolated economy fixture (built workshops/materials/one ripe plot) exercises catalogue counts, exact craft/upgrade costs, equip/unequip, restart, harvest/brew, one selected potion and same Rog preparation after process death. Non-economy/profile/health records are preserved. Fixture materials are not claimed as earned loot. No physical integrations, balance or FPS coverage."}
+              "scope": "Additional native 0.12 tests. FIRST: real Survivor continuation and up to two ordinary lobby retries, actual joystick/dash/aimed-skill controls, natural combat/death, GameOver saved confirmation and collected monster materials saved to actual inventory without modifying state. Empty completed runs are reported and never count as earned-loot proof. THEN: labelled isolated economy fixture (built workshops/materials/one ripe plot) exercises catalogue counts, exact craft/upgrade costs, equip/unequip, restart, harvest/brew, one selected potion and same Rog preparation after process death. Non-economy/profile/health records are preserved. Fixture materials are not claimed as earned loot. No physical integrations, balance or FPS coverage."}
     smoke = None
     try:
         smoke = WorkshopSmoke(args.output)

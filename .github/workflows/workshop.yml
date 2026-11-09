@@ -175,6 +175,23 @@ jobs:
           [[ ${#PHONE_APKS[@]} -eq 1 ]] || { echo 'Expected exactly one phone APK'; exit 1; }
           mkdir -p native-apk
           cp "${PHONE_APKS[0]}" native-apk/mobile-debug.apk
+      - name: Test native evidence reuse guards
+        run: python3 -m unittest discover -s tools -p 'test_reuse_workshop_baseline.py' -v
+      - name: Retain complete passed baseline for the identical source APK
+        if: ${{ env.RUN_NATIVE == 'true' && inputs.artifact_run_id != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'BASELINE_REUSED=false' >> "$GITHUB_ENV"
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}/artifacts?per_page=100" > "$RUNNER_TEMP/workshop-source-artifacts.json"
+          jq -c --arg name "PawHero-workshop-native-${SOURCE_RUN_ID}" '[.artifacts[] | select(.name == $name and .expired == false)] | if length == 1 then .[0] else empty end' "$RUNNER_TEMP/workshop-source-artifacts.json" > "$RUNNER_TEMP/workshop-prior-native.json"
+          if [[ -s "$RUNNER_TEMP/workshop-prior-native.json" ]]; then
+            jq -c '[.artifacts[] | select(.name == "PawHero-workshop-debug" and .expired == false)] | select(length == 1) | .[0]' "$RUNNER_TEMP/workshop-source-artifacts.json" > "$RUNNER_TEMP/workshop-prior-apk.json"
+            PRIOR_NATIVE_ID=$(jq -r '.id' "$RUNNER_TEMP/workshop-prior-native.json")
+            [[ "$PRIOR_NATIVE_ID" =~ ^[0-9]+$ ]] || exit 1
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${PRIOR_NATIVE_ID}/zip" > "$RUNNER_TEMP/workshop-prior-native.zip"
+            python3 tools/reuse_workshop_baseline.py --archive "$RUNNER_TEMP/workshop-prior-native.zip" --run-metadata "$RUNNER_TEMP/workshop-source-run.json" --native-metadata "$RUNNER_TEMP/workshop-prior-native.json" --apk-metadata "$RUNNER_TEMP/workshop-prior-apk.json" --phone-apk native-apk/mobile-debug.apk --output build/device-smoke-workshop/reused-baseline
+          fi
       - name: Set up Java for native check
         if: ${{ env.RUN_NATIVE == 'true' }}
         uses: actions/setup-java@v4
@@ -212,7 +229,7 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048 -partition-size 2048
-          script: python3 tools/android_smoke.py --apk native-apk/mobile-debug.apk --output build/device-smoke-workshop/baseline --village --animation --product --haven --expected-version-code 120 --expected-version-name 0.12.0-workshop && python3 tools/workshop_smoke.py --output build/device-smoke-workshop/workshop
+          script: python3 tools/run_workshop_native.py --apk native-apk/mobile-debug.apk --output build/device-smoke-workshop
       - name: Save native evidence
         if: ${{ always() && env.RUN_NATIVE == 'true' }}
         uses: actions/upload-artifact@v4
@@ -233,6 +250,22 @@ jobs:
           cp "${PHONE_APKS[0]}" release-assets/PawHero-0.12.0-workshop.apk
           cp "${WEAR_APKS[0]}" release-assets/PawHero-Wear-0.12.0.apk
           git archive --format=zip --prefix=PawHero/ --output=release-assets/PawHero-AndroidStudio-0.12.0-workshop.zip HEAD
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, os, subprocess, zipfile
+          evidence = Path('build/device-smoke-workshop/combined-report.json')
+          native = json.loads(evidence.read_text()) if evidence.is_file() else None
+          if os.environ.get('RUN_NATIVE') == 'true':
+              assert native is not None and native.get('success') is True
+          phone = Path('release-assets/PawHero-0.12.0-workshop.apk')
+          with phone.open('rb') as stream:
+              phone_sha = hashlib.file_digest(stream, 'sha256').hexdigest()
+          if native is not None:
+              assert native['phone_apk_sha256'] == phone_sha
+          verification = {'success': True, 'project_source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'apk_build_run': os.environ['SOURCE_RUN_ID'], 'verification_run': os.environ['GITHUB_RUN_ID'], 'phone_apk_sha256': phone_sha, 'native_report': native, 'prior_native_verified_by_job_guard': native is None, 'scope': 'Generated build evidence; application sources in this archive match project_source_commit.'}
+          with zipfile.ZipFile('release-assets/PawHero-AndroidStudio-0.12.0-workshop.zip', 'a', compression=zipfile.ZIP_DEFLATED) as archive:
+              archive.writestr('PawHero/BUILD-VERIFICATION.json', json.dumps(verification, indent=2) + '\n')
+          PY
           (
             cd release-assets
             sha256sum PawHero-0.12.0-workshop.apk PawHero-Wear-0.12.0.apk PawHero-AndroidStudio-0.12.0-workshop.zip > SHA256SUMS.txt
