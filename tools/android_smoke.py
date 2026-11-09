@@ -86,6 +86,37 @@ def water_progress(tree: ET.Element) -> tuple[int, int]:
     raise RuntimeError("Home water amount/goal is missing from the actual hydration value")
 
 
+def haven_actor_positions(tree: ET.Element) -> dict[str, dict]:
+    """Actor world positions are snapshot semantics of the actual Canvas simulation."""
+    result = {}
+    pattern = re.compile(r"haven_npc:(rabbit|badger|owl|raccoon);x=(-?\d+(?:\.\d+)?);y=(-?\d+(?:\.\d+)?);state=(walk|idle)")
+    for node in tree.iter("node"):
+        match = pattern.fullmatch(node.get("resource-id", ""))
+        if match:
+            x, y = float(match[2]), float(match[3])
+            if not (90 <= x <= 910 and 150 <= y <= 1270):
+                raise RuntimeError("Haven resident position is outside the playable world")
+            result[match[1]] = {"x": x, "y": y, "state": match[4]}
+    return result
+
+
+def haven_view(tree: ET.Element) -> tuple[float, float, float]:
+    pattern = re.compile(r"haven_view:scale=(\d+(?:\.\d+)?);cx=(-?\d+(?:\.\d+)?);cy=(-?\d+(?:\.\d+)?)")
+    for node in tree.iter("node"):
+        match = pattern.fullmatch(node.get("resource-id", ""))
+        if match:
+            scale, cx, cy = map(float, match.groups())
+            if not (.01 <= scale <= 10 and 0 <= cx <= 1000 and 0 <= cy <= 1400):
+                raise RuntimeError("Invalid Haven viewport transform")
+            return scale, cx, cy
+    raise RuntimeError("Haven actual camera transform is missing")
+
+
+def in_haven_water(point: dict) -> bool:
+    return (815 <= point["y"] <= 935 and
+            (90 <= point["x"] <= 435 or 565 <= point["x"] <= 910))
+
+
 def immersive_confirmation(tree: ET.Element) -> ET.Element | None:
     """Android's one-time fullscreen education overlay, never an app permission."""
     system = [node for node in tree.iter("node")
@@ -267,12 +298,165 @@ class Smoke:
     def moved(first: dict, second: dict) -> bool:
         return (first["x"] - second["x"]) ** 2 + (first["y"] - second["y"]) ** 2 > 25 ** 2
 
-    def village(self):
+    def haven_overview(self, root: ET.Element) -> ET.Element:
+        overview = self.find(("показать всю деревню", "show village"), root)
+        if overview is None:
+            raise RuntimeError("Haven overview action is not reachable")
+        before = self.hero_status(root)
+        self.click(overview, settle=.5)
+        root = self.wait_village()
+        if self.moved(before, self.hero_status(root)):
+            raise RuntimeError("Haven overview moved the hero instead of only the camera")
+        return root
+
+    def tap_haven_world(self, root: ET.Element, world_x: float, world_y: float):
+        """Convert the actual camera model to a normal on-screen ground tap."""
+        for attempt in range(2):
+            scene = self.find(("pawhero_village_scene",), root)
+            if scene is None:
+                raise RuntimeError("Haven viewport is missing before a ground tap")
+            left, top, right, bottom = map(int, re.findall(r"-?\d+", scene.get("bounds", "")))
+            scale, cx, cy = haven_view(root)
+            x = left + (right - left) / 2 + (world_x - cx) * scale
+            y = top + (bottom - top) / 2 + (world_y - cy) * scale
+            if left + 5 < x < right - 5 and top + 5 < y < bottom - 5:
+                adb("shell", "input", "tap", str(round(x)), str(round(y)))
+                return
+            if attempt == 0:
+                root = self.haven_overview(root)
+        raise RuntimeError("The requested Haven ground point is outside the visible overview")
+
+    def optional_haven_clip(self):
+        """Original Android recording of the living world, never a generated animation."""
+        remote = f"/sdcard/pawhero-haven-{time.monotonic_ns()}.mp4"
+        destination = self.output / "haven-living-world.mp4"
+        process = None
+        try:
+            process = subprocess.Popen(
+                ["adb", "shell", "screenrecord", "--size", "720x1280", "--bit-rate", "1200000",
+                 "--time-limit", "8", remote], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            process.wait(timeout=15)
+            if process.returncode == 0:
+                adb("pull", remote, str(destination), timeout=35)
+                with destination.open("rb") as stream:
+                    header = stream.read(8)
+                if destination.stat().st_size > 1024 and header[4:8] == b"ftyp":
+                    self.step("haven-native-clip", "8-second native living-world recording saved; no FPS claim")
+                else:
+                    self.step("haven-native-clip", "Optional encoder output unusable; resident/navigation checks remain required")
+            else:
+                self.step("haven-native-clip", "Optional Android encoder unavailable; resident/navigation checks remain required")
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.step("haven-native-clip", f"Optional recording unavailable: {type(exc).__name__}; core checks remain required")
+        finally:
+            if process is not None and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
+            adb("shell", "rm", "-f", remote, check=False)
+        self.activity("com.example.activitypet.phone.MainActivity")
+        self.assert_no_crash()
+
+    def haven(self, root: ET.Element):
+        root = self.haven_overview(root)
+        first = haven_actor_positions(root)
+        wanted = {"rabbit", "badger", "owl", "raccoon"}
+        if set(first) != wanted:
+            raise RuntimeError("The four actual Haven residents are not exposed in the scene")
+        moved = {}
+        # Snapshot semantics update slowly for accessibility; Canvas actors move continuously.
+        for _ in range(6):
+            time.sleep(3.2)
+            root = self.tree()
+            current = haven_actor_positions(root)
+            if set(current) != wanted:
+                raise RuntimeError("A Haven resident disappeared while the scene was active")
+            moved.update({key: {"from": first[key], "to": current[key]} for key in wanted
+                          if self.moved(first[key], current[key])})
+            if set(moved) == wanted:
+                break
+        if set(moved) != wanted:
+            raise RuntimeError("Not all four actual Haven residents moved during the bounded observation window")
+        self.step("haven-resident-movement", json.dumps(moved))
+        self.capture("haven-01-living-overview")
+
+        all_places = self.find(("все места деревни", "village destinations"), root)
+        if all_places is None:
+            raise RuntimeError("Haven destinations action is missing")
+        self.click(all_places, settle=.4)
+        frozen_tree = self.tree()
+        def frozen_tag(tree: ET.Element) -> str:
+            tags = [node.get("resource-id", "") for node in tree.iter("node")
+                    if node.get("resource-id", "").startswith("haven_paused_state:t=")]
+            if len(tags) != 1 or any(key + "=" not in tags[0] for key in wanted):
+                raise RuntimeError("Haven destinations do not expose the actual paused world snapshot")
+            return tags[0]
+        frozen = frozen_tag(frozen_tree)
+        time.sleep(2)
+        if frozen_tag(self.tree()) != frozen:
+            raise RuntimeError("Haven world clock/residents advanced behind the destinations sheet")
+        self.capture("haven-02-world-paused")
+        self.step("haven-world-pause", "Actual world clock and all resident positions stayed unchanged behind destinations")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(.5)
+        root = self.wait_village()
+
+        rabbit = self.find(("haven_npc:rabbit;",), root)
+        if rabbit is None:
+            root = self.haven_overview(root)
+            rabbit = self.find(("haven_npc:rabbit;",), root)
+        if rabbit is None:
+            raise RuntimeError("The rabbit resident interaction is not reachable in overview")
+        before_talk = self.hero_status(root)
+        self.click(rabbit, settle=.5)
+        deadline = time.monotonic() + 18
+        while True:
+            root = self.tree()
+            if self.find(("haven_npc_dialogue",), root) is not None:
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Walking to a resident did not open a real dialogue bubble")
+            time.sleep(.7)
+        if not self.moved(before_talk, self.hero_status(root)):
+            raise RuntimeError("Resident dialogue opened without the hero approaching from the courtyard")
+        self.capture("haven-03-resident-dialogue")
+        close = self.find(("haven_npc_dialogue_close",), root)
+        if close is None:
+            raise RuntimeError("Resident dialogue close action is missing")
+        self.click(close, settle=.5)
+        root = self.wait_village()
+        self.step("haven-resident-dialogue", "Normal resident tap, hero approach and dialogue close succeeded without a reward action")
+
+        # Blocked water input must snap to a real reachable bank, never place the hero in water.
+        root = self.haven_overview(root)
+        before_water = self.hero_status(root)
+        self.tap_haven_world(root, 120, 875)
+        root = self.wait_village()
+        bank = self.hero_status(root)
+        if in_haven_water(bank) or not self.moved(before_water, bank):
+            raise RuntimeError("A normal blocked-water tap did not move the Haven hero to a safe bank")
+        self.capture("haven-04-water-bank")
+        self.step("haven-water-snap", json.dumps(bank))
+        self.tap_haven_world(root, 500, 1080)
+        root = self.wait_village()
+        spawn = self.hero_status(root)
+        if abs(spawn["x"] - 500) > 20 or abs(spawn["y"] - 1080) > 20:
+            raise RuntimeError("Haven ground navigation did not return to the lower-bank courtyard")
+        self.capture("haven-05-lower-courtyard")
+        self.optional_haven_clip()
+
+    def village(self, *, haven: bool = False):
         world = self.exact_label(("мир", "world"))
         if world is None:
             raise RuntimeError("World bottom-navigation action is not reachable")
         self.click(world)
         root = self.wait_village()
+        if haven:
+            self.haven(root)
+            root = self.wait_village()
         initial = self.hero_status(root)
         all_places = self.find(("все места деревни", "village destinations"), root)
         if all_places is None:
@@ -333,9 +517,12 @@ class Smoke:
         if scene is None:
             raise RuntimeError("Live village viewport is missing after closing the building")
         x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", scene.get("bounds", "")))
-        # Tap the open central avenue using the scene viewport, never fixed device pixels.
-        adb("shell", "input", "tap", str(round(x1 + (x2 - x1) * .50)),
-            str(round(y1 + (y2 - y1) * .74)))
+        # Haven has real banks/water; select an actual safe world point across the bridge.
+        if haven:
+            self.tap_haven_world(root, 500, 1080)
+        else:
+            adb("shell", "input", "tap", str(round(x1 + (x2 - x1) * .50)),
+                str(round(y1 + (y2 - y1) * .74)))
         time.sleep(.6)
         self.capture("village-05-ground-walk", hierarchy=False)
         time.sleep(5)
@@ -343,6 +530,8 @@ class Smoke:
         ground = self.hero_status(root)
         if not self.moved(arrived, ground):
             raise RuntimeError("Ground tap did not move the live village hero")
+        if haven and (arrived["y"] >= 815 or ground["y"] <= 935 or in_haven_water(ground)):
+            raise RuntimeError("Haven Forge/ground walk did not cross between the actual stream banks")
         if self.forge_sheet(root):
             raise RuntimeError("A ground tap unexpectedly opened the Forge sheet")
         self.step("village-ground-arrival", json.dumps({"from": arrived, "to": ground}))
@@ -538,12 +727,13 @@ class Smoke:
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             time.sleep(.4)
 
-    def product(self):
+    def product(self, *, haven: bool = False):
         """Exercise real manual hydration and a saved goal on the isolated fresh profile."""
         package = adb("shell", "dumpsys", "package", PACKAGE)
-        if (re.search(r"\bversionCode=100\b", package) is None
-                or re.search(r"(?m)^\s*versionName=0\.10\.0-product\s*$", package) is None):
-            raise RuntimeError("Product check requires the actual 100 / 0.10.0-product APK")
+        code, version = (110, "0.11.0-haven") if haven else (100, "0.10.0-product")
+        if (re.search(r"\bversionCode=" + str(code) + r"\b", package) is None
+                or re.search(r"(?m)^\s*versionName=" + re.escape(version) + r"\s*$", package) is None):
+            raise RuntimeError(f"Product check requires the actual {code} / {version} APK")
         _, root = self.scroll_find(("product_water_value",))
         before, old_goal = water_progress(root)
         add = self.find(("product_water_add_250",), root)
@@ -594,7 +784,7 @@ class Smoke:
         # Restore the Home entry point before the existing village and game checks.
         self.scroll_find(("product_settings_open",), toward_top=True)
 
-    def run(self, apk: Path, *, village: bool = False, animation: bool = False, product: bool = False):
+    def run(self, apk: Path, *, village: bool = False, animation: bool = False, product: bool = False, haven: bool = False):
         adb("wait-for-device", timeout=90)
         adb("install", "-r", "-t", str(apk), timeout=180)
         adb("shell", "am", "force-stop", PACKAGE)
@@ -611,11 +801,11 @@ class Smoke:
             raise RuntimeError("Home brand is not visible after onboarding")
         self.capture("02-home")
 
-        if product:
-            self.product()
+        if product or haven:
+            self.product(haven=haven)
 
-        if village:
-            self.village()
+        if village or haven:
+            self.village(haven=haven)
 
         if not self.click_label(("начать путь", "begin your journey", "в поход"), scrolls=2):
             raise RuntimeError("Home journey action is not reachable")
@@ -623,7 +813,7 @@ class Smoke:
         self.activity(ROG)
         self.capture("03-rog-entry", hierarchy=False)
         if animation:
-            self.rog_animation(checkpoint=product)
+            self.rog_animation(checkpoint=product or haven)
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1)
         self.home()
@@ -671,6 +861,7 @@ def main() -> int:
     parser.add_argument("--village", action="store_true", help="Also exercise live village walking, Forge arrival and a ground tap")
     parser.add_argument("--animation", action="store_true", help="Also enter actual Rog combat, verify facing and pause an attack presentation")
     parser.add_argument("--product", action="store_true", help="Also verify real hydration entry, settings goals and persistence across a process restart")
+    parser.add_argument("--haven", action="store_true", help="Also verify the actual 0.11 Haven residents, pause, dialogue and stream/bridge navigation")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"success": False, "package": PACKAGE, "steps": [],
@@ -679,14 +870,16 @@ def main() -> int:
         report["scope"] += " Live village: walking screenshots, hero displacement, cancellation by destinations sheet, Forge sheet on a later arrival, return and ground-tap movement; no purchase or upgrade is performed."
     if args.animation:
         report["scope"] += " Animation: normal Rog skill/dice navigation into combat, opposing sprite facing, paused event freeze, attack/cast presentation and optional native recording. No frame-rate or AAA-quality certification."
-    if args.product:
-        report["scope"] += " Product: actual version 100, manual +250 ml water entry, editable daily hydration goal, Home update and persistence after force-stop/restart; no health provider data is fabricated. With --animation, the same paused Rog combat event and actors must also restore after normal Home re-entry following process death."
+    if args.product or args.haven:
+        report["scope"] += " Product: actual version " + ("110 / 0.11.0-haven" if args.haven else "100 / 0.10.0-product") + ", manual +250 ml water entry, editable daily hydration goal, Home update and persistence after force-stop/restart; no health provider data is fabricated. With --animation, the same paused Rog combat event and actors must also restore after normal Home re-entry following process death."
+    if args.haven:
+        report["scope"] += " Haven: actual NPC displacement, world freeze in destinations, resident conversation, blocked water tap and safe bank-to-bank bridge walking; optional original Android village clip, no FPS claim."
     smoke = None
     try:
         if not args.apk.is_file():
             raise FileNotFoundError(args.apk)
         smoke = Smoke(args.output)
-        smoke.run(args.apk, village=args.village, animation=args.animation, product=args.product)
+        smoke.run(args.apk, village=args.village, animation=args.animation, product=args.product, haven=args.haven)
         report["success"] = True
     except Exception as exc:
         report["error"] = str(exc)

@@ -1,0 +1,22 @@
+{
+  "version": "0.11.0-haven",
+  "style": "PawHero moonlit dark fairytale, anthropomorphic chibi, hand-painted violet/teal/amber; no pixel art",
+  "assets": [
+    {
+      "resource": "moon_haven_ground.png",
+      "sha256": "937a2187a52489a94f3aad32aed2784fbaa2b6bcd9084a504f141483bea61622",
+      "size": 3157145,
+      "source_generated_file": "exec-7e371d92-c1c6-42cb-b4ab-b9ee94cbf3f1.png",
+      "contract": "opaque ground,1060x1484, world0..1000x0..1400"
+    },
+    {
+      "resource": "moon_village_residents.png",
+      "sha256": "f93db63dcf5b25744adf7a47067c5af427e2aeeec3d0b4f8af5f2155c95d171d",
+      "size": 1813893,
+      "source_generated_file": "exec-85d76271-c671-4420-bf36-b00177485e21.png",
+      "contract": "trueRGBA1774x887,8columns4rows, rabbit/badger/owl/raccoon walkingRIGHT"
+    }
+  ],
+  "retained": "0.8buildings and0.9hero motion; no previousartmodified",
+  "map": "MoonHavenLayout single source, river815..935, bridge435..565, medallion500,475"
+}
