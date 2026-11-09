@@ -46,6 +46,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10470,6 +10471,9 @@ private fun TribeSettlementScreen(
     val hunterNextCost = hunterTrainingCost((displayMeta.hunterTrainingLevel + 1).coerceIn(1, HunterMaxTrainingLevel))
     val canTrainHunter = hunterUnlocked && displayMeta.hunterTrainingLevel < HunterMaxTrainingLevel && displayMeta.canPayCraft(hunterNextCost)
     var activePanel by remember { mutableStateOf(TribeSettlementPanel.MAIN) }
+    // Full workshop pages leave the courtyard composition. Preserve its hero and
+    // camera until Back returns to the same village, instead of respawning them.
+    val villageStateHolder = rememberSaveableStateHolder()
     var activeBuildingSheet by remember { mutableStateOf<RpgVillageBuildingSheetType?>(null) }
     var showHunterTraining by remember { mutableStateOf(false) }
     var showGarden by remember { mutableStateOf(false) }
@@ -10825,6 +10829,7 @@ private fun TribeSettlementScreen(
     }
 
 
+    villageStateHolder.SaveableStateProvider("moon_haven_courtyard") {
     RpgVillageLobby(
         displayMeta = displayMeta,
         capacity = capacity,
@@ -10846,6 +10851,7 @@ private fun TribeSettlementScreen(
         onEnterRiftGate = onStartRun,
         snackbarHostState = snackbarHostState
     )
+    }
 }
  
 
