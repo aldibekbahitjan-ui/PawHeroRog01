@@ -1,0 +1,19 @@
+{
+  "unit": {
+    "shared": 103,
+    "mobile": 17,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "gateway": 17,
+  "progress_transfer": 19,
+  "tooling": {
+    "baseline_reuse_guards": 8,
+    "workshop_scroll_geometry": 8
+  },
+  "compilation": "phone/Wear passed",
+  "lint": "phone/Wear passed",
+  "app_source_commit": "053930e5a2e8fcfbf96502f5bdba32064d485bea",
+  "archive_source_commit": "186338188b7bcd82c61b09b660738ffd644d7432"
+}

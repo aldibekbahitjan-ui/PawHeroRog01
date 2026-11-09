@@ -1,0 +1,13 @@
+{
+  "source_zip_sha256": "56f16bd7514644a0663cb10e6d865e4ad52d066c64b4e694757602d23dfc73d4",
+  "size": 310657074,
+  "entries": 1122,
+  "CRC": "all passed",
+  "paths_modules_versions": "passed; versionCode 120 / 0.12.0-workshop",
+  "source_commit": "186338188b7bcd82c61b09b660738ffd644d7432",
+  "core_source_files_matched": 20,
+  "inventory_atlas": "24 ordered cells; RGBA 1536x1024; alpha 0..254; provenance/commit hashes matched",
+  "four_asset_digests": "GitHub metadata, uploader stream hashes and manifest matched",
+  "packaged_native_proof": "successful complete suites; source commit and delivered phone SHA256 matched",
+  "apk_downloads_required": false
+}
