@@ -420,14 +420,19 @@ class Smoke:
             if time.monotonic() >= deadline:
                 raise RuntimeError("Walking to a resident did not open a real dialogue bubble")
             time.sleep(.7)
-        if not self.moved(before_talk, self.hero_status(root)):
-            raise RuntimeError("Resident dialogue opened without the hero approaching from the courtyard")
         self.capture("haven-03-resident-dialogue")
         close = self.find(("haven_npc_dialogue_close",), root)
         if close is None:
             raise RuntimeError("Resident dialogue close action is missing")
         self.click(close, settle=.5)
         root = self.wait_village()
+        # The real dialogue card can cover the hero's tiny accessibility marker.
+        # Read position after closing it, when the scene is exposed again; require
+        # the same actual approach rather than inspecting an occluded Canvas actor.
+        after_talk = self.hero_status(root)
+        if not self.moved(before_talk, after_talk):
+            raise RuntimeError("Resident dialogue opened without the hero approaching from the courtyard")
+        self.capture("haven-03b-resident-approach")
         self.step("haven-resident-dialogue", "Normal resident tap, hero approach and dialogue close succeeded without a reward action")
 
         # Blocked water input must snap to a real reachable bank, never place the hero in water.
