@@ -283,6 +283,8 @@ def portable_backup(state: dict, *, now_millis: int) -> bytes:
         raise ExportError("Saved progress is missing its profile, diary or game state.")
     portable = {key: value for key, value in state.items() if key in STATE_KEYS}
     portable.update(lastLat=0.0, lastLng=0.0, territories=[], avatarCloud={})
+    if "workshopRunPreparations" in portable["rpgMeta"]:
+        portable["rpgMeta"] = {**portable["rpgMeta"], "workshopRunPreparations": []}
     for key, erased in (("chatHistory", "imageDataBase64"), ("mealDiary", "photoFileName")):
         entries = portable.get(key, [])
         if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):

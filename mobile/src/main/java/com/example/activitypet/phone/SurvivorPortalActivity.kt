@@ -28,6 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.activitypet.engine.PetGameEngine
+import com.example.activitypet.engine.EngineResult
+import com.example.activitypet.engine.RpgMetaState
+import com.example.activitypet.engine.WorkshopRules
+import com.example.activitypet.engine.WorkshopRunPreparation
 import com.example.activitypet.engine.FallenHeroSnapshot
 import com.example.activitypet.engine.ProgressWriteResult
 import com.example.activitypet.engine.SurvivorPendingResult
@@ -91,6 +95,10 @@ class SurvivorPortalActivity : ComponentActivity() {
                             PetGameEngine.evaluateDay(state.profile, state.stats, state.progress)
                         }
                         var running by remember { mutableStateOf(false) }
+                        var runPreparation by remember { mutableStateOf<WorkshopRunPreparation?>(null) }
+                        var runMetaSnapshot by remember { mutableStateOf<RpgMetaState?>(null) }
+                        var runEngineSnapshot by remember { mutableStateOf<EngineResult?>(null) }
+                        var preparationRetryId by remember { mutableStateOf<String?>(null) }
                         var selectedMapName by rememberSaveable { mutableStateOf(RpgMapSelection.BALANCED.name) }
                         var runId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
                         var stored by remember { mutableStateOf(runCatching { resultStore.load() }) }
@@ -106,10 +114,11 @@ class SurvivorPortalActivity : ComponentActivity() {
                             saveMessage = if (success) "Результат предыдущего путешествия сохранён." else "Не удалось сохранить результат. Освободи место и повтори попытку."
                             stored = runCatching { resultStore.load() }
                         }
-                        if (running) {
+                        if (running && runPreparation != null) {
                             SpiritSurvivorScreen(
-                                engineResult = engine,
-                                meta = state.rpgMeta,
+                                engineResult = runEngineSnapshot ?: engine,
+                                meta = runMetaSnapshot ?: state.rpgMeta,
+                                workshopPreparation = runPreparation,
                                 onSelectSpirit = repository::selectSpirit,
                                 onSaveRun = { time, kills, crystals, wave, resources, ratLord, moonfang, potions, defeatedEchoId, fallenHero ->
                                     val result = SurvivorPendingResult(
@@ -152,22 +161,31 @@ class SurvivorPortalActivity : ComponentActivity() {
                                     totalRuns = state.rpgMeta.totalRuns,
                                     previousHero = previousHero,
                                     selectedMap = selectedMap,
+                                    workshopPreview = survivorWorkshopPreview(state.rpgMeta),
                                     onMapSelected = { selectedMapName = it.name },
                                     onStart = {
                                         if (!saving && stored.getOrNull()?.activeRunId == null && stored.isSuccess) {
                                             saving = true
                                             val nextId = UUID.randomUUID().toString()
+                                            runMetaSnapshot = WorkshopRules.normalize(state.rpgMeta)
+                                            runEngineSnapshot = engine
                                             scope.launch {
-                                                val success = withContext(Dispatchers.IO) {
-                                                    repository.withProgressGeneration(generation) { resultStore.start(nextId, generation) }
+                                                val prepared = withContext(Dispatchers.IO) {
+                                                    prepareSurvivorWorkshopRun(repository, resultStore, nextId, generation, createMarker = true)
                                                 }
                                                 saving = false
-                                                if (success) {
+                                                if (prepared != null) {
                                                     runId = nextId
+                                                    runPreparation = prepared
+                                                    preparationRetryId = null
+                                                    saveMessage = null
                                                     running = true
                                                 } else {
-                                                    saveMessage = "Не удалось начать путешествие: проверь свободное место."
+                                                    // Keep the durable active ID: retrying preparation must never
+                                                    // create another run or charge the selected potion twice.
                                                     stored = runCatching { resultStore.load() }
+                                                    preparationRetryId = nextId.takeIf { stored.getOrNull()?.activeRunId == it }
+                                                    saveMessage = "Не удалось сохранить подготовку. Проверь свободное место и повтори попытку."
                                                 }
                                             }
                                         }
@@ -175,19 +193,22 @@ class SurvivorPortalActivity : ComponentActivity() {
                                     onBack = { finish() },
                                 )
                                 val unfinished = stored.getOrNull()?.takeIf { it.pending == null }?.activeRunId
+                                val retryPreparation = unfinished != null && unfinished == preparationRetryId
                                 if (stored.isFailure || pending != null || unfinished != null || saveMessage != null) {
                                     AlertDialog(
                                         onDismissRequest = { if (pending == null && unfinished == null && stored.isSuccess) saveMessage = null },
                                         title = { Text(when {
                                             stored.isFailure -> "Не удалось прочитать результат"
                                             pending != null -> "Сохранение путешествия"
+                                            retryPreparation -> "Подготовка путешествия"
                                             unfinished != null -> "Путешествие прервано"
                                             else -> "Путешествие сохранено"
                                         }) },
                                         text = { Text(when {
                                             stored.isFailure -> "Файл результата повреждён или недоступен. Игровой прогресс в святилище сохранён. Проверь место на устройстве или восстанови резервную копию в настройках."
                                             pending != null -> if (saving) "Восстанавливаем завершённый результат…" else saveMessage ?: "Результат сохранён отдельно и ожидает начисления наград. Повтор не начислит их дважды."
-                                            unfinished != null -> "Незавершённый забег был закрыт. Точный ход боя не восстановлен; находки этого забега не начислены. Прогресс в святилище сохранён."
+                                            retryPreparation -> saveMessage ?: "Не удалось сохранить подготовку. Повтори попытку: выбранное зелье не будет списано повторно."
+                                            unfinished != null -> "Незавершённый забег был закрыт. Находки этого забега не начислены. Выбранное при старте зелье уже использовано. Снаряжение и остальной прогресс сохранены."
                                             else -> saveMessage.orEmpty()
                                         }) },
                                         confirmButton = {
@@ -203,6 +224,25 @@ class SurvivorPortalActivity : ComponentActivity() {
                                                             stored = runCatching { resultStore.load() }
                                                         }
                                                     }
+                                                    retryPreparation -> {
+                                                        val retryId = unfinished ?: return@TextButton
+                                                        saving = true
+                                                        scope.launch {
+                                                            val prepared = withContext(Dispatchers.IO) {
+                                                                prepareSurvivorWorkshopRun(repository, resultStore, retryId, generation, createMarker = false)
+                                                            }
+                                                            saving = false
+                                                            if (prepared != null) {
+                                                                runId = retryId
+                                                                runPreparation = prepared
+                                                                preparationRetryId = null
+                                                                saveMessage = null
+                                                                running = true
+                                                            } else {
+                                                                saveMessage = "Подготовку не удалось сохранить. Освободи место и повтори попытку."
+                                                            }
+                                                        }
+                                                    }
                                                     unfinished != null -> {
                                                         val success = repository.withProgressGeneration(generation) { resultStore.clear(unfinished) }
                                                         stored = runCatching { resultStore.load() }
@@ -210,7 +250,7 @@ class SurvivorPortalActivity : ComponentActivity() {
                                                     }
                                                     else -> saveMessage = null
                                                 }
-                                            }) { Text(when { stored.isFailure -> "К святилищу"; pending != null -> "Повторить"; else -> "Понятно" }) }
+                                            }) { Text(when { stored.isFailure -> "К святилищу"; pending != null || retryPreparation -> "Повторить"; else -> "Понятно" }) }
                                         },
                                         dismissButton = if (pending != null) {
                                             { TextButton(onClick = { finish() }) { Text("К святилищу") } }
@@ -227,6 +267,25 @@ class SurvivorPortalActivity : ComponentActivity() {
 }
 
 
+/** The active marker precedes potion reservation; retries retain both run ID and snapshot. */
+private fun prepareSurvivorWorkshopRun(
+    repository: PhoneRepository,
+    resultStore: SurvivorResultStore,
+    runId: String,
+    generation: Long,
+    createMarker: Boolean,
+): WorkshopRunPreparation? = runCatching {
+    var preparation: WorkshopRunPreparation? = null
+    val accepted = repository.withProgressGeneration(generation) {
+        if (createMarker && !resultStore.start(runId, generation)) return@withProgressGeneration false
+        val stored = resultStore.load()
+        if (stored.activeRunId != runId || stored.generation != generation || stored.pending != null) return@withProgressGeneration false
+        preparation = repository.beginWorkshopRun(runId)
+        preparation != null
+    }
+    preparation.takeIf { accepted }
+}.getOrNull()
+
 private data class MoonPortalMap(val selection: RpgMapSelection, val title: String, val subtitle: String, val tint: Color)
 
 @Composable
@@ -236,6 +295,7 @@ private fun MoonPortalLobby(
     totalRuns: Int,
     previousHero: FallenHeroSnapshot?,
     selectedMap: RpgMapSelection,
+    workshopPreview: String,
     onMapSelected: (RpgMapSelection) -> Unit,
     onStart: () -> Unit,
     onBack: () -> Unit,
@@ -288,6 +348,13 @@ private fun MoonPortalLobby(
                     Text("Сила твоего духа", color = ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Text("Вода, движение, питание и сон\nделают лиса сильнее в бою.", color = ink.copy(alpha = 0.58f), fontSize = 12.sp, lineHeight = 17.sp)
                 }
+            }
+        }
+        Surface(shape = RoundedCornerShape(22.dp), color = panel, border = BorderStroke(1.dp, amber.copy(alpha = .18f))) {
+            Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("СНАРЯЖЕНИЕ И ЗЕЛЬЕ", color = amber, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                Text(workshopPreview, color = ink, fontSize = 13.sp, lineHeight = 19.sp)
+                Text("Одно выбранное зелье расходуется при старте. Добыча из монстров переносится в хранилище после завершения забега.", color = ink.copy(alpha = .58f), fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
         previousHero?.let { hero ->

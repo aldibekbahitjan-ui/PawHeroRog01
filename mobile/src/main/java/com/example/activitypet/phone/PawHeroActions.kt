@@ -24,8 +24,6 @@ fun launchPawHeroRog(context: Context, state: PhoneAppState, result: EngineResul
         putExtra(PawHeroRogActivity.EXTRA_ENERGY_SCORE, result.petState.energy)
         putExtra(PawHeroRogActivity.EXTRA_MAP_LABEL, "Древний замок")
         putExtra(PawHeroRogActivity.EXTRA_DRUID_BLESSING, state.rpgMeta.druidBlessingId)
-        putExtra(PawHeroRogActivity.EXTRA_VILLAGE_ATTACK_BONUS, if ("iron_sword" in state.rpgMeta.craftedForgeItemIds) 2 else 0)
-        putExtra(PawHeroRogActivity.EXTRA_VILLAGE_HP_BONUS, if ("scout_armor" in state.rpgMeta.craftedForgeItemIds) 10 else 0)
     })
 }
 

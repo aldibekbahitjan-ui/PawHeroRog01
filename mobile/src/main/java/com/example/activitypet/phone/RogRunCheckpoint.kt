@@ -2,6 +2,8 @@ package com.example.activitypet.phone
 
 import android.content.Context
 import android.util.AtomicFile
+import com.example.activitypet.engine.WorkshopRules
+import com.example.activitypet.engine.WorkshopRunPreparation
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -78,6 +80,10 @@ internal data class RogRunCheckpoint(
     val activeSeconds: Int = 0,
     val encounterIndex: Int = 0,
     val victorySeedDropped: Boolean? = null,
+    // Missing fields are an already-running pre-workshop expedition, never a new
+    // invitation to consume the inventory's currently selected potion.
+    val workshopPrepared: Boolean = true,
+    val workshopPreparation: WorkshopRunPreparation? = null,
 ) {
     /** Completed/abandoned runs never prevent choosing a new map from the hub. */
     fun canResumeAtGeneration(expected: Long): Boolean = progressGeneration == expected && !abandoned &&
@@ -99,6 +105,9 @@ internal data class RogRunCheckpoint(
         if (listOf(boosts.dodgeBonus, boosts.chainBonus, boosts.startingShieldPercent, boosts.counterBonus, boosts.damageMultiplier).any { !it.isFinite() || it !in 0f..2f } ||
             listOf(boosts.activityScore, boosts.hydrationScore, boosts.nutritionScore, boosts.energyScore).any { it !in 0..100 } ||
             boosts.maxHpBonus !in 0..1000 || boosts.attackBonus !in 0..1000 || boosts.ultimateGainBonus !in 0..100) return false
+        if (boosts.damageReductionPercent !in 0..60 || boosts.critBonusPercent !in 0..40 || boosts.moveSpeedBonusPercent !in 0..100) return false
+        if (workshopPreparation != null && (!workshopPrepared || workshopPreparation.runId != runId || !WorkshopRules.validPreparation(workshopPreparation))) return false
+        if (!workshopPrepared && (phase != "START_SKILL" || rollCount != 0 || combatState != null)) return false
         if (!combatValid(combatState) || !combatValid(pendingResolvedTurn) || !eventValid(activeCombatEvent)) return false
         val pendingEvents = pendingResolvedTurn?.let { compactCombatTimeline(it.visualEvents) }.orEmpty()
         if (pendingEventIndex > pendingEvents.size || (pendingEventStarted && (pendingEventIndex >= pendingEvents.size || activeCombatEvent != pendingEvents[pendingEventIndex]))) return false

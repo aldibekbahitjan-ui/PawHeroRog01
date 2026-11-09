@@ -49,6 +49,9 @@ import com.example.activitypet.engine.SpiritType
 import com.example.activitypet.engine.RpgMetaState
 import com.example.activitypet.engine.GardenPlotState
 import com.example.activitypet.engine.CombatKit
+import com.example.activitypet.engine.WorkshopRules
+import com.example.activitypet.engine.WorkshopRunPreparation
+import com.example.activitypet.engine.WorkshopMonsterLoot
 import com.example.activitypet.sync.WatchPetStatePayload
 import com.example.activitypet.phone.sync.PhoneWearSyncRepository
 import kotlinx.coroutines.CancellationException
@@ -1087,7 +1090,8 @@ class PhoneRepository private constructor(private val context: Context) {
         it.copy(rpgMeta = it.rpgMeta.copy(selectedSpirit = spiritType))
     }
 
-    private val maxBuildingLevel = 7
+    // A getter is safe during _state initialization, before later property initializers run.
+    private val maxBuildingLevel get() = 7
 
     private fun tribeCostMultiplier(level: Int): Int = when (level.coerceIn(1, maxBuildingLevel)) {
         1 -> 1
@@ -1137,8 +1141,44 @@ class PhoneRepository private constructor(private val context: Context) {
             gardenPlots = meta.gardenPlots.take(6).let { plots ->
                 if (plots.size >= 6) plots else plots + List(6 - plots.size) { GardenPlotState() }
             },
-        ).let { normalizeRewardedActionCounter(it) }
+        ).let { normalizeRewardedActionCounter(it) }.let(WorkshopRules::normalize)
     }
+
+    /** A run owns one immutable loadout and at most one potion, committed together. */
+    @Synchronized
+    fun beginWorkshopRun(runId: String): WorkshopRunPreparation? {
+        checkDayChanged()
+        val current = clampMaterialResources(_state.value.rpgMeta)
+        WorkshopRules.runPreparation(current, runId)?.let { return it }
+        val next = WorkshopRules.startRun(current, runId) ?: return null
+        val preparation = WorkshopRules.runPreparation(next, runId) ?: return null
+        val result = updateDurably("workshop:$runId:prepare") { it.copy(rpgMeta = next) }
+        if (result == ProgressWriteResult.FAILED) return null
+        // A receipt without a retained snapshot must never reconstruct a free potion.
+        return WorkshopRules.runPreparation(_state.value.rpgMeta, runId)
+            ?.takeIf { it == preparation }
+    }
+
+    @Synchronized
+    private fun updateWorkshop(transform: (RpgMetaState) -> RpgMetaState): ProgressWriteResult {
+        checkDayChanged()
+        val current = clampMaterialResources(_state.value.rpgMeta)
+        val next = clampMaterialResources(transform(current))
+        if (next == current) return ProgressWriteResult.FAILED
+        return updateDurably(null) { it.copy(rpgMeta = next) }
+    }
+
+    fun upgradeForgeItem(itemId: String): ProgressWriteResult = updateWorkshop { WorkshopRules.upgrade(it, itemId) }
+    fun equipForgeItem(itemId: String): ProgressWriteResult = updateWorkshop { WorkshopRules.equip(it, itemId) }
+    fun preparePotion(potionId: String): ProgressWriteResult = updateWorkshop { WorkshopRules.preparePotion(it, potionId) }
+    fun selectWorkshopClass(combatKit: CombatKit): ProgressWriteResult = updateWorkshop { it.copy(activeCombatKit = combatKit) }
+
+    private val workshopGearIds = setOf(
+        "iron_sword", "warden_breaker", "scout_armor", "guardian_plate",
+        "ember_staff", "lunar_wand", "astral_robe", "frostweave_mantle",
+    )
+
+    private fun canonicalPotionId(id: String): String = WorkshopRules.canonicalPotionId(id)
 
     private fun removeConsumedPotions(source: List<String>, consumedPotionIds: List<String>): List<String> {
         if (consumedPotionIds.isEmpty()) return source
@@ -1173,6 +1213,13 @@ class PhoneRepository private constructor(private val context: Context) {
         val current = clampMaterialResources(state.rpgMeta)
         val capacity = materialCapacity(current)
         fun safeDelta(value: Int): Int = value.coerceIn(0, capacity)
+        val runId = rewardId?.removeSuffix(":complete")
+        val hasWorkshopPreparation = runId != null && WorkshopRules.runPreparation(current, runId) != null
+        // Old completed 0.11 results can still await delivery during an update. Only
+        // those results consume their old actually-used stock at delivery time.
+        val oldConsumedPotions = if (hasWorkshopPreparation) emptyList()
+            else consumedPotionIds.map(::canonicalPotionId)
+        val seedDrops = WorkshopMonsterLoot.seedCounts(kills, current.totalKills)
         val updatedMeta = current.copy(
             bestTimeSeconds = maxOf(current.bestTimeSeconds, bestTimeSeconds.coerceIn(0, 100_000_000)),
             totalRuns = boundedAdd(current.totalRuns, 1, 1_000_000_000),
@@ -1192,7 +1239,10 @@ class PhoneRepository private constructor(private val context: Context) {
             lichSigil = (current.lichSigil + safeDelta(lichSigil)).coerceAtMost(capacity),
             ratLordDefeated = current.ratLordDefeated || ratLordDefeated,
             moonfangHunterDefeated = current.moonfangHunterDefeated || moonfangHunterDefeated,
-            brewedPotionIds = removeConsumedPotions(current.brewedPotionIds, consumedPotionIds),
+            brewedPotionIds = removeConsumedPotions(current.brewedPotionIds, oldConsumedPotions),
+            moonSeeds = boundedAdd(current.moonSeeds, seedDrops["moonSeeds"] ?: 0, 99),
+            bloodSeeds = boundedAdd(current.bloodSeeds, seedDrops["bloodSeeds"] ?: 0, 99),
+            frostSeeds = boundedAdd(current.frostSeeds, seedDrops["frostSeeds"] ?: 0, 99),
             hunterScoutBuffActive = false,
         )
         state.copy(
@@ -1213,26 +1263,25 @@ class PhoneRepository private constructor(private val context: Context) {
         return updateDurably("echo:$id:defeated") { it.copy(defeatedEchoId = id) }
     }
 
-    fun grantRogStageMaterials(mapLabel: String, rare: Boolean, rewardId: String? = null): ProgressWriteResult = updateDurably(rewardId) { state ->
+    fun grantRogStageMaterials(
+        mapLabel: String,
+        rare: Boolean,
+        rewardId: String? = null,
+        enemyIds: List<String> = emptyList(),
+    ): ProgressWriteResult = updateDurably(rewardId) { state ->
         val meta = clampMaterialResources(state.rpgMeta)
         val capacity = materialCapacity(meta)
-        val normalizedMap = mapLabel.lowercase(Locale.getDefault())
-        val hunterBonus = meta.hunterTrainingLevel.coerceIn(0, 5)
-        val rareBonus = if (rare) 2 else 0
-        val updated = when {
-            "dead" in normalizedMap || "lake" in normalizedMap -> meta.copy(
-                totalKills = boundedAdd(meta.totalKills, 1, 1_000_000_000),
-                stone = (meta.stone + 2 + rareBonus + hunterBonus / 2).coerceAtMost(capacity),
-                ironScrap = (meta.ironScrap + 1 + rareBonus + hunterBonus / 3).coerceAtMost(capacity),
-                spiritShard = (meta.spiritShard + if (rare) 1 else 0).coerceAtMost(capacity),
-            )
-            else -> meta.copy(
-                totalKills = boundedAdd(meta.totalKills, 1, 1_000_000_000),
-                wood = (meta.wood + 2 + rareBonus + hunterBonus / 2).coerceAtMost(capacity),
-                toxicSpores = (meta.toxicSpores + 1 + hunterBonus / 3).coerceAtMost(capacity),
-                ironScrap = (meta.ironScrap + if (rare) 1 else 0).coerceAtMost(capacity),
-            )
-        }
+        val loot = WorkshopMonsterLoot.forEnemies(enemyIds, rare)
+        fun gain(current: Int, id: String) = boundedAdd(current, loot[id] ?: 0, capacity)
+        val updated = meta.copy(
+            totalKills = boundedAdd(meta.totalKills, enemyIds.take(32).count(WorkshopMonsterLoot::isKnownEnemy), 1_000_000_000),
+            wood = gain(meta.wood, "wood"), slime = gain(meta.slime, "slime"),
+            stone = gain(meta.stone, "stone"), ironScrap = gain(meta.ironScrap, "ironScrap"),
+            runeDust = gain(meta.runeDust, "runeDust"), spiritShard = gain(meta.spiritShard, "spiritShard"),
+            toxicSpores = gain(meta.toxicSpores, "toxicSpores"), graveBone = gain(meta.graveBone, "graveBone"),
+            wardenSeal = gain(meta.wardenSeal, "wardenSeal"), swampHeart = gain(meta.swampHeart, "swampHeart"),
+            lichSigil = gain(meta.lichSigil, "lichSigil"),
+        )
         state.copy(rpgMeta = clampMaterialResources(updated))
     }
 
@@ -1274,10 +1323,6 @@ class PhoneRepository private constructor(private val context: Context) {
             druidBlessingId = "",
             hunterScoutBuffActive = false,
         )
-        val consumedGardenPotion = meta.brewedPotionIds.firstOrNull { it in setOf("moonstep_potion", "bloodroot_tonic", "frostguard_elixir") }
-        if (consumedGardenPotion != null) {
-            updated = updated.copy(brewedPotionIds = removeConsumedPotions(updated.brewedPotionIds, listOf(consumedGardenPotion)))
-        }
         val seedAmount = 1 + harvestBonus
         updated = when (seedType) {
             "blood" -> updated.copy(bloodSeeds = (updated.bloodSeeds + seedAmount).coerceAtMost(99))
@@ -1318,6 +1363,13 @@ class PhoneRepository private constructor(private val context: Context) {
         if (plotIndex !in 0..5) return@updateState state
         val plot = meta.gardenPlots.getOrNull(plotIndex) ?: return@updateState state
         if (plot.seedId.isBlank() || meta.totalRuns < plot.readyAtRun) return@updateState state
+        val cropCount = when (plot.seedId) {
+            "moon" -> meta.moonHerb
+            "blood" -> meta.bloodHerb
+            "frost" -> meta.frostHerb
+            else -> return@updateState state
+        }
+        if (cropCount >= materialCapacity(meta)) return@updateState state
         val plots = meta.gardenPlots.toMutableList().also { it[plotIndex] = GardenPlotState() }
         val yield = 2
         val updated = when (plot.seedId) {
@@ -1329,17 +1381,8 @@ class PhoneRepository private constructor(private val context: Context) {
         state.copy(rpgMeta = clampMaterialResources(updated))
     }
 
-    fun brewGardenPotion(potionId: String) = updateState { state ->
-        val meta = clampMaterialResources(state.rpgMeta)
-        if (!meta.alchemyBuilt) return@updateState state
-        val updated = when (potionId) {
-            "moonstep_potion" -> if (meta.moonHerb >= 2) meta.copy(moonHerb = meta.moonHerb - 2, brewedPotionIds = meta.brewedPotionIds + potionId) else meta
-            "bloodroot_tonic" -> if (meta.bloodHerb >= 2) meta.copy(bloodHerb = meta.bloodHerb - 2, brewedPotionIds = meta.brewedPotionIds + potionId) else meta
-            "frostguard_elixir" -> if (meta.frostHerb >= 2) meta.copy(frostHerb = meta.frostHerb - 2, brewedPotionIds = meta.brewedPotionIds + potionId) else meta
-            else -> meta
-        }
-        state.copy(rpgMeta = clampMaterialResources(updated))
-    }
+    fun brewGardenPotion(potionId: String): ProgressWriteResult =
+        updateWorkshop { WorkshopRules.brew(it, canonicalPotionId(potionId)) }
 
     fun startHunterMission(missionId: String) = updateState { state ->
         val meta = clampMaterialResources(state.rpgMeta)
@@ -1408,7 +1451,7 @@ class PhoneRepository private constructor(private val context: Context) {
 
     fun buildForge() = updateState { state ->
         val meta = clampMaterialResources(state.rpgMeta)
-        val blacksmithRescued = meta.wardenSeal > 0 || meta.graveBone > 0
+        val blacksmithRescued = com.example.activitypet.engine.WorkshopRules.forgeUnlocked(meta)
         val nextLevel = if (meta.forgeBuilt) meta.forgeLevel + 1 else 1
         if (!blacksmithRescued || nextLevel > maxBuildingLevel) return@updateState state.copy(rpgMeta = meta)
         val mul = tribeCostMultiplier(nextLevel)
@@ -1433,7 +1476,7 @@ class PhoneRepository private constructor(private val context: Context) {
 
     fun buildAlchemy() = updateState { state ->
         val meta = clampMaterialResources(state.rpgMeta)
-        val alchemistRescued = meta.swampHeart > 0 || meta.toxicSpores > 0
+        val alchemistRescued = com.example.activitypet.engine.WorkshopRules.alchemyUnlocked(meta)
         val nextLevel = if (meta.alchemyBuilt) meta.alchemyLevel + 1 else 1
         if (!alchemistRescued || nextLevel > maxBuildingLevel) return@updateState state.copy(rpgMeta = meta)
         val mul = tribeCostMultiplier(nextLevel)
@@ -1529,60 +1572,30 @@ class PhoneRepository private constructor(private val context: Context) {
         lichSigil = meta.lichSigil - lichSigil,
     )
 
-    fun craftForgeItem(itemId: String) = updateState { state ->
-        val meta = clampMaterialResources(state.rpgMeta)
-        if (!meta.forgeBuilt) return@updateState state.copy(rpgMeta = meta)
-        if (itemId in meta.craftedForgeItemIds) return@updateState state.copy(rpgMeta = meta)
-
-        val canCraft = when (itemId) {
-            "iron_sword" -> meta.forgeLevel >= 1 && hasMaterials(meta, wood = 6, ironScrap = 8)
-            "scout_armor" -> meta.forgeLevel >= 1 && hasMaterials(meta, stone = 10, ironScrap = 6)
-            "boss_hunter_charm" -> meta.forgeLevel >= 1 && hasMaterials(meta, ironScrap = 10, spiritShard = 2, wardenSeal = 1)
-            "iron_fang_ring" -> meta.forgeLevel >= 2 && hasMaterials(meta, stone = 25, ironScrap = 16, spiritShard = 3)
-            "guardian_plate" -> meta.forgeLevel >= 3 && hasMaterials(meta, stone = 45, ironScrap = 30, spiritShard = 5)
-            "champion_mark" -> meta.forgeLevel >= 4 && hasMaterials(meta, ironScrap = 48, runeDust = 14, spiritShard = 8)
-            "warden_breaker" -> meta.forgeLevel >= 5 && hasMaterials(meta, ironScrap = 65, spiritShard = 12, wardenSeal = 2)
-            else -> false
+    fun craftForgeItem(itemId: String): ProgressWriteResult {
+        if (itemId in workshopGearIds) return updateWorkshop { WorkshopRules.craft(it, itemId) }
+        return updateWorkshop { meta ->
+            // Existing passive charms remain owned and craftable; class gear uses slots.
+            if (!meta.forgeBuilt || itemId in meta.craftedForgeItemIds) return@updateWorkshop meta
+            val canCraft = when (itemId) {
+                "boss_hunter_charm" -> meta.forgeLevel >= 1 && hasMaterials(meta, ironScrap = 10, spiritShard = 2, wardenSeal = 1)
+                "iron_fang_ring" -> meta.forgeLevel >= 2 && hasMaterials(meta, stone = 25, ironScrap = 16, spiritShard = 3)
+                "champion_mark" -> meta.forgeLevel >= 4 && hasMaterials(meta, ironScrap = 48, runeDust = 14, spiritShard = 8)
+                else -> false
+            }
+            if (!canCraft) return@updateWorkshop meta
+            val paid = when (itemId) {
+                "boss_hunter_charm" -> spendMaterials(meta, ironScrap = 10, spiritShard = 2, wardenSeal = 1)
+                "iron_fang_ring" -> spendMaterials(meta, stone = 25, ironScrap = 16, spiritShard = 3)
+                "champion_mark" -> spendMaterials(meta, ironScrap = 48, runeDust = 14, spiritShard = 8)
+                else -> meta
+            }
+            paid.copy(craftedForgeItemIds = (paid.craftedForgeItemIds + itemId).distinct())
         }
-        if (!canCraft) return@updateState state.copy(rpgMeta = meta)
-
-        val paid = when (itemId) {
-            "iron_sword" -> spendMaterials(meta, wood = 6, ironScrap = 8)
-            "scout_armor" -> spendMaterials(meta, stone = 10, ironScrap = 6)
-            "boss_hunter_charm" -> spendMaterials(meta, ironScrap = 10, spiritShard = 2, wardenSeal = 1)
-            "iron_fang_ring" -> spendMaterials(meta, stone = 25, ironScrap = 16, spiritShard = 3)
-            "guardian_plate" -> spendMaterials(meta, stone = 45, ironScrap = 30, spiritShard = 5)
-            "champion_mark" -> spendMaterials(meta, ironScrap = 48, runeDust = 14, spiritShard = 8)
-            "warden_breaker" -> spendMaterials(meta, ironScrap = 65, spiritShard = 12, wardenSeal = 2)
-            else -> meta
-        }
-        state.copy(rpgMeta = clampMaterialResources(paid.copy(craftedForgeItemIds = (paid.craftedForgeItemIds + itemId).distinct())))
     }
 
-    fun brewAlchemyItem(itemId: String) = updateState { state ->
-        val meta = clampMaterialResources(state.rpgMeta)
-        if (!meta.alchemyBuilt) return@updateState state.copy(rpgMeta = meta)
-
-        val canBrew = when (itemId) {
-            "minor_healing_flask" -> meta.alchemyLevel >= 1 && hasMaterials(meta, slime = 8, toxicSpores = 2)
-            "swamp_walker_elixir" -> meta.alchemyLevel >= 2 && hasMaterials(meta, slime = 16, toxicSpores = 8, swampHeart = 1)
-            "thorn_guard_draught" -> meta.alchemyLevel >= 3 && hasMaterials(meta, slime = 22, toxicSpores = 12, spiritShard = 2)
-            "hunters_brew" -> meta.alchemyLevel >= 4 && hasMaterials(meta, slime = 30, toxicSpores = 14, runeDust = 6)
-            "focus_potion" -> meta.alchemyLevel >= 5 && hasMaterials(meta, slime = 40, toxicSpores = 20, runeDust = 12, spiritShard = 4)
-            else -> false
-        }
-        if (!canBrew) return@updateState state.copy(rpgMeta = meta)
-
-        val paid = when (itemId) {
-            "minor_healing_flask" -> spendMaterials(meta, slime = 8, toxicSpores = 2)
-            "swamp_walker_elixir" -> spendMaterials(meta, slime = 16, toxicSpores = 8, swampHeart = 1)
-            "thorn_guard_draught" -> spendMaterials(meta, slime = 22, toxicSpores = 12, spiritShard = 2)
-            "hunters_brew" -> spendMaterials(meta, slime = 30, toxicSpores = 14, runeDust = 6)
-            "focus_potion" -> spendMaterials(meta, slime = 40, toxicSpores = 20, runeDust = 12, spiritShard = 4)
-            else -> meta
-        }
-        state.copy(rpgMeta = clampMaterialResources(paid.copy(brewedPotionIds = paid.brewedPotionIds + itemId)))
-    }
+    fun brewAlchemyItem(itemId: String): ProgressWriteResult =
+        updateWorkshop { WorkshopRules.brew(it, canonicalPotionId(itemId)) }
 
     fun enchantSkillUpgrade(upgradeId: String) = updateState { state ->
         val meta = clampMaterialResources(state.rpgMeta)
@@ -2117,7 +2130,7 @@ class PhoneViewModel(app: android.app.Application) : AndroidViewModel(app) {
 
     fun selectSpirit(spiritType: SpiritType) = repository.selectSpirit(spiritType)
 
-    private val maxBuildingLevel = 7
+    private val maxBuildingLevel get() = 7
 
     private fun tribeCostMultiplier(level: Int): Int = when (level.coerceIn(1, maxBuildingLevel)) {
         1 -> 1
@@ -2188,6 +2201,10 @@ class PhoneViewModel(app: android.app.Application) : AndroidViewModel(app) {
     fun buildEnchanter() = repository.buildEnchanter()
     fun craftAndEquipMageSet() = repository.craftAndEquipMageSet()
     fun craftForgeItem(itemId: String) = repository.craftForgeItem(itemId)
+    fun upgradeForgeItem(itemId: String) = repository.upgradeForgeItem(itemId)
+    fun equipForgeItem(itemId: String) = repository.equipForgeItem(itemId)
+    fun preparePotion(potionId: String) = repository.preparePotion(potionId)
+    fun selectWorkshopClass(combatKit: CombatKit) = repository.selectWorkshopClass(combatKit)
     fun brewAlchemyItem(itemId: String) = repository.brewAlchemyItem(itemId)
     fun enchantSkillUpgrade(upgradeId: String) = repository.enchantSkillUpgrade(upgradeId)
     fun trainHunter() = repository.trainHunter()

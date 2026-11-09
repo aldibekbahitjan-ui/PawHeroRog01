@@ -16,6 +16,11 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.activitypet.engine.FallenHeroSnapshot
+import com.example.activitypet.engine.CombatKit
+import com.example.activitypet.engine.RpgMetaState
+import com.example.activitypet.engine.WorkshopBonuses
+import com.example.activitypet.engine.WorkshopRules
+import com.example.activitypet.engine.WorkshopRunPreparation
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -180,7 +185,6 @@ class PawHeroRogActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         val druidBlessingId = intent.getStringExtra(EXTRA_DRUID_BLESSING).orEmpty()
-        val villagePotionId = intent.getStringExtra(EXTRA_VILLAGE_POTION).orEmpty()
         val boosts = DailyBoosts.fromScores(
             activity = intent.getIntExtra(EXTRA_ACTIVITY_SCORE, 50),
             hydration = intent.getIntExtra(EXTRA_HYDRATION_SCORE, 50),
@@ -188,11 +192,6 @@ class PawHeroRogActivity : ComponentActivity() {
             energy = intent.getIntExtra(EXTRA_ENERGY_SCORE, 50),
         )
             .withDruidBlessing(druidBlessingId)
-            .withVillageForgeBonuses(
-                attack = intent.getIntExtra(EXTRA_VILLAGE_ATTACK_BONUS, 0),
-                maxHp = intent.getIntExtra(EXTRA_VILLAGE_HP_BONUS, 0),
-            )
-            .withVillagePotion(villagePotionId)
             .withDamageMultiplier(intent.getFloatExtra(EXTRA_DAMAGE_MULTIPLIER, 1.0f))
         val mapLabel = intent.getStringExtra(EXTRA_MAP_LABEL).orEmpty().ifBlank { "Древний замок" }
         val repository = PhoneRepository.get(this)
@@ -231,6 +230,36 @@ class PawHeroRogActivity : ComponentActivity() {
             }
             return result
         }
+        fun prepareWorkshop() {
+            if (actualRun.workshopPrepared.value || actualRun.preparingWorkshop.value) return
+            actualRun.preparingWorkshop.value = true
+            lifecycleScope.launch {
+                // The stable run ID must exist on disk before an inventory item is
+                // consumed. A retry after process death asks for the same snapshot.
+                val before = actualRun.checkpoint().copy(progressGeneration = progressGeneration)
+                val initialSaved = withContext(Dispatchers.IO) {
+                    repository.withProgressGeneration(progressGeneration) { checkpointStore.writeNow(before) }
+                }
+                val preparation = if (initialSaved) withContext(Dispatchers.IO) {
+                    var value: WorkshopRunPreparation? = null
+                    repository.withProgressGeneration(progressGeneration) {
+                        value = repository.beginWorkshopRun(actualRun.runId)
+                        value != null
+                    }
+                    value
+                } else null
+                if (preparation != null) {
+                    actualRun.applyWorkshop(preparation)
+                    if (!persistCurrentRun()) {
+                        actualRun.restore(before, fromProcess = false)
+                        actualRun.persistenceNotice.value = "Не удалось сохранить подготовку похода. Освободи место и повтори попытку."
+                    }
+                } else {
+                    actualRun.persistenceNotice.value = "Не удалось подготовить поход. Проверь свободное место и повтори попытку."
+                }
+                actualRun.preparingWorkshop.value = false
+            }
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -242,6 +271,24 @@ class PawHeroRogActivity : ComponentActivity() {
                     surface = Color(0xFF1B2033),
                 )
             ) {
+                LaunchedEffect(actualRun.workshopPrepared.value) {
+                    if (!actualRun.workshopPrepared.value) prepareWorkshop()
+                }
+                if (!actualRun.workshopPrepared.value) {
+                    BackHandler { finish() }
+                    Surface(Modifier.fillMaxSize(), color = RogNavyDeep) {
+                        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("ГОТОВИМСЯ В ПУТЬ", color = RogGold, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text(if (actualRun.preparingWorkshop.value) "Проверяем снаряжение и дорожное зелье…"
+                                else actualRun.persistenceNotice.value, color = RogInk, textAlign = TextAlign.Center)
+                            Spacer(Modifier.height(14.dp))
+                            Button(onClick = ::prepareWorkshop, enabled = !actualRun.preparingWorkshop.value) { Text("Повторить") }
+                            TextButton(onClick = { finish() }) { Text("В убежище") }
+                        }
+                    }
+                } else {
                 PawHeroRogGame(
                     run = retainedRun.run,
                     boosts = actualRun.boosts,
@@ -259,10 +306,17 @@ class PawHeroRogActivity : ComponentActivity() {
                             finish()
                         } else actualRun.persistenceNotice.value = "Не удалось сохранить завершение похода. Повторите попытку."
                     },
-                    onStageLoot = { rare, rewardId -> guardedReward { repository.grantRogStageMaterials(actualRun.mapLabel, rare, rewardId = rewardId) } },
+                    onStageLoot = { rare, enemies, rewardId ->
+                        val before = repository.state.value.rpgMeta
+                        val result = guardedReward { repository.grantRogStageMaterials(actualRun.mapLabel, rare, rewardId = rewardId, enemyIds = enemies) }
+                        RogLootDelivery(result, if (result == ProgressWriteResult.APPLIED)
+                            rogMaterialDeltaSummary(before, repository.state.value.rpgMeta)
+                        else "Добыча с ${enemies.size} монстр. сохранена в хранилище.")
+                    },
                     onSeedDrop = { rare, rewardId -> guardedReward { repository.grantRogSeedDrop(actualRun.mapLabel, rare, rewardId = rewardId) } },
                     onRunCompleted = { heroLevel, rewardId -> guardedReward { repository.completeRogBoardRun(actualRun.mapLabel, heroLevel, rewardId = rewardId) } },
                 )
+                }
             }
         }
     }
@@ -362,6 +416,10 @@ internal data class DailyBoosts(
     val ultimateGainBonus: Int,
     val counterBonus: Float,
     val damageMultiplier: Float = 1.0f,
+    val damageReductionPercent: Int = 0,
+    val critBonusPercent: Int = 0,
+    val moveSpeedBonusPercent: Int = 0,
+    val mageKit: Boolean = false,
 ) {
     companion object {
         fun fromScores(activity: Int, hydration: Int, nutrition: Int, energy: Int): DailyBoosts {
@@ -394,20 +452,43 @@ private fun DailyBoosts.withDruidBlessing(blessingId: String): DailyBoosts = whe
     else -> this
 }
 
-private fun DailyBoosts.withVillageForgeBonuses(attack: Int, maxHp: Int): DailyBoosts = copy(
-    attackBonus = attackBonus + attack.coerceIn(0, 20),
-    maxHpBonus = maxHpBonus + maxHp.coerceIn(0, 100),
+internal fun DailyBoosts.withWorkshop(bonuses: WorkshopBonuses, kit: CombatKit): DailyBoosts = copy(
+    attackBonus = attackBonus + bonuses.attackBonus,
+    maxHpBonus = maxHpBonus + bonuses.maxHpBonus,
+    damageReductionPercent = bonuses.damageReductionPercent.coerceIn(0, 60),
+    dodgeBonus = (dodgeBonus + bonuses.dodgePercent / 100f).coerceAtMost(.45f),
+    critBonusPercent = bonuses.critPercent.coerceIn(0, 40),
+    ultimateGainBonus = (ultimateGainBonus + bonuses.ultimateGainBonus).coerceAtMost(100),
+    moveSpeedBonusPercent = bonuses.moveSpeedPercent.coerceIn(0, 100),
+    mageKit = kit == CombatKit.MAGE_CASTER,
 )
-
-private fun DailyBoosts.withVillagePotion(potionId: String): DailyBoosts = when (potionId) {
-    "moonstep_potion" -> copy(dodgeBonus = (dodgeBonus + 0.05f).coerceAtMost(0.45f))
-    "bloodroot_tonic" -> copy(attackBonus = attackBonus + 2)
-    "frostguard_elixir" -> copy(maxHpBonus = maxHpBonus + 10)
-    else -> this
-}
 
 private fun DailyBoosts.withDamageMultiplier(multiplier: Float): DailyBoosts =
     copy(damageMultiplier = multiplier.coerceIn(0.10f, 1.0f))
+
+internal fun applyRogWorkshopDefense(rawDamage: Int, reductionPercent: Int): Int =
+    (rawDamage.coerceAtLeast(0) * (1f - reductionPercent.coerceIn(0, 60) / 100f))
+        .roundToInt().coerceAtLeast(if (rawDamage > 0) 1 else 0)
+
+private data class RogLootDelivery(val result: ProgressWriteResult, val summary: String)
+
+internal fun rogMaterialDeltaSummary(before: RpgMetaState, after: RpgMetaState): String {
+    val gained = WorkshopRules.materials.mapNotNull { material ->
+        val delta = WorkshopRules.count(after, material.id) - WorkshopRules.count(before, material.id)
+        if (delta > 0) "${material.titleRu} +$delta" else null
+    }
+    return if (gained.isEmpty()) "Материалы уже на пределе хранилища."
+    else "В хранилище: ${gained.joinToString(", ")}."
+}
+
+private fun rogWorkshopSummary(preparation: WorkshopRunPreparation?): String {
+    if (preparation == null) return ""
+    val heroClass = if (preparation.combatKit == CombatKit.MAGE_CASTER) "Маг" else "Воин"
+    val gear = preparation.gearIds.mapNotNull { WorkshopRules.item(it)?.titleRu }
+        .joinToString(" · ").ifBlank { "без снаряжения" }
+    val potion = WorkshopRules.potion(preparation.potionId)?.titleRu ?: "без зелья"
+    return "$heroClass · $gear\nЗелье: $potion"
+}
 
 @Serializable
 internal data class EnemyState(
@@ -817,11 +898,19 @@ private val skillCatalog = listOf(
  */
 private class RogRunViewModel(boosts: DailyBoosts, mapLabel: String, checkpoint: RogRunCheckpoint?) : ViewModel() {
     val run = checkpoint?.takeIf(::validRogCatalogCheckpoint)?.let { saved ->
-        RogRunState(saved.boosts, saved.mapLabel).also { it.restore(saved, fromProcess = true) }
+        RogRunState(saved.boosts, saved.mapLabel).also {
+            it.nextRunBoosts = boosts
+            it.restore(saved, fromProcess = true)
+        }
     } ?: RogRunState(boosts, mapLabel)
 }
 
-private class RogRunState(val boosts: DailyBoosts, val mapLabel: String) {
+private class RogRunState(initialBoosts: DailyBoosts, val mapLabel: String) {
+    var boosts by mutableStateOf(initialBoosts)
+    var nextRunBoosts: DailyBoosts = initialBoosts
+    val workshopPrepared = mutableStateOf(false)
+    val preparingWorkshop = mutableStateOf(false)
+    var workshopPreparation by mutableStateOf<WorkshopRunPreparation?>(null)
     val phase = mutableStateOf(RogPhase.START_SKILL)
     val currentCell = mutableIntStateOf(0)
     val isBoardMoving = mutableStateOf(false)
@@ -939,10 +1028,25 @@ private class RogRunState(val boosts: DailyBoosts, val mapLabel: String) {
         activeSeconds = if (includeElapsed) activeSeconds.intValue else 0,
         encounterIndex = encounterIndex,
         victorySeedDropped = victorySeedDropped,
+        workshopPrepared = workshopPrepared.value,
+        workshopPreparation = workshopPreparation,
     )
+
+    fun applyWorkshop(preparation: WorkshopRunPreparation) {
+        require(preparation.runId == runId && WorkshopRules.validPreparation(preparation))
+        check(!workshopPrepared.value)
+        boosts = boosts.withWorkshop(preparation.bonuses, preparation.combatKit)
+        maxHp.intValue = 100 + boosts.maxHpBonus
+        hp.intValue = maxHp.intValue
+        workshopPreparation = preparation
+        workshopPrepared.value = true
+    }
 
     fun restore(saved: RogRunCheckpoint, fromProcess: Boolean) {
         require(validRogCatalogCheckpoint(saved))
+        boosts = saved.boosts
+        workshopPrepared.value = saved.workshopPrepared
+        workshopPreparation = saved.workshopPreparation
         phase.value = RogPhase.valueOf(saved.phase)
         currentCell.value = saved.currentCell
         isBoardMoving.value = saved.isBoardMoving
@@ -1033,7 +1137,7 @@ private fun PawHeroRogGame(
     onBack: () -> Unit,
     onCheckpoint: () -> Boolean,
     onAbandon: () -> Unit,
-    onStageLoot: (Boolean, String) -> ProgressWriteResult,
+    onStageLoot: (Boolean, List<String>, String) -> RogLootDelivery,
     onSeedDrop: (Boolean, String) -> ProgressWriteResult,
     onRunCompleted: (Int, String) -> ProgressWriteResult,
 ) {
@@ -1329,7 +1433,9 @@ private fun PawHeroRogGame(
         }
         val rare = currentEncounterRank != EncounterRank.NORMAL
         val rewardPrefix = "${run.runId}:encounter:${run.encounterIndex}"
-        if (onStageLoot(rare, "$rewardPrefix:materials") == ProgressWriteResult.FAILED ||
+        val killedEnemies = combatState?.enemies.orEmpty().filter { it.hp <= 0 }.map { it.visualKind.name }
+        val materialLoot = onStageLoot(rare, killedEnemies, "$rewardPrefix:materials")
+        if (materialLoot.result == ProgressWriteResult.FAILED ||
             (run.victorySeedDropped == true && onSeedDrop(rare, "$rewardPrefix:seed") == ProgressWriteResult.FAILED)) {
             run.persistenceNotice.value = "Награда пока не сохранена. Повторная попытка не выдаст её дважды."
             return
@@ -1359,6 +1465,7 @@ private fun PawHeroRogGame(
                 phase = RogPhase.BOARD
             }
         }
+        message = "$message ${materialLoot.summary}"
         if (run.victorySeedDropped == true) message = "$message 🌱 Семя отправлено в сад деревни."
         if (!onCheckpoint()) {
             // Economy is already durable, but replaying this local transition is safe:
@@ -1391,6 +1498,8 @@ private fun PawHeroRogGame(
         run.encounterIndex = 0
         run.victorySeedDropped = null
         run.runId = UUID.randomUUID().toString()
+        run.boosts = run.nextRunBoosts
+        run.workshopPreparation = null
         run.fallenRecorded = false
         run.activeSeconds.intValue = 0
         villageRewardGranted = false
@@ -1402,7 +1511,7 @@ private fun PawHeroRogGame(
         rollCount = 0
         level = 1
         xp = 0
-        maxHp = 100 + boosts.maxHpBonus
+        maxHp = 100 + run.boosts.maxHpBonus
         hp = maxHp
         lastRoll = 0
         lastDieOne = 0
@@ -1442,6 +1551,7 @@ private fun PawHeroRogGame(
         currentEncounterRank = EncounterRank.NORMAL
         lastExerciseName = null
         message = "Выберите основной обычный навык."
+        run.workshopPrepared.value = false
     }
 
     LaunchedEffect(rollCount, isForeground) {
@@ -1683,6 +1793,7 @@ private fun PawHeroRogGame(
                         lastDieOne = lastDieOne,
                         lastDieTwo = lastDieTwo,
                         message = message,
+                        loadoutSummary = rogWorkshopSummary(run.workshopPreparation),
                         skillCount = ownedSkills.size,
                         gold = gold,
                         boardLayout = boardLayout,
@@ -1706,7 +1817,7 @@ private fun PawHeroRogGame(
                         RogPhase.START_SKILL -> BoardModalOverlay(visible = true, widthFraction = 0.94f, heightFraction = 0.52f, maxCardWidth = 420.dp) {
                             SkillChoiceScreen(
                                 title = "ОСНОВНОЙ НАВЫК",
-                                subtitle = "Выберите один обычный навык, который можно развивать и использовать в связках.",
+                                subtitle = rogWorkshopSummary(run.workshopPreparation) + "\nВыберите основной навык и развивайте его в связках.",
                                 choices = startChoices,
                                 ownedSkills = ownedSkills,
                                 onPick = {
@@ -1965,7 +2076,7 @@ private fun PawHeroRogGame(
 
 }
 
-private fun resolveHeroTurn(
+internal fun resolveHeroTurn(
     state: CombatState,
     owned: List<OwnedSkill>,
     level: Int,
@@ -2162,7 +2273,7 @@ private fun resolveHeroTurn(
     if (thermal) {
         enemies[primary] = target.copy(burn = target.burn - 1, frost = target.frost - 1)
     }
-    val critChance = ((if (has("keen_eye")) 0.08f else 0f) + 0.05f).coerceAtMost(0.45f)
+    val critChance = ((if (has("keen_eye")) 0.08f else 0f) + 0.05f + boosts.critBonusPercent / 100f).coerceAtMost(0.45f)
     val crit = Random.nextFloat() < critChance
     val critMultiplier = if (crit) 1.5f + if (has("crushing_crit")) 0.30f else 0f else 1f
     var attackDamage = (baseAttack * weaknessMultiplier * berserkMultiplier() * critMultiplier * if (thermal) 1.30f else 1f).roundToInt()
@@ -2171,8 +2282,8 @@ private fun resolveHeroTurn(
     visualEvents += CombatVisualEvent(
         actor = CombatVisualActor.HERO,
         actorId = target.id,
-        action = if (usingUltimate) RogSpriteAction.CAST else RogSpriteAction.ATTACK,
-        label = if (usingUltimate) "Ультимативная способность" else if (crit) "Критическая атака" else "Атака героя",
+        action = if (usingUltimate || boosts.mageKit) RogSpriteAction.CAST else RogSpriteAction.ATTACK,
+        label = if (usingUltimate) "Ультимативная способность" else if (crit) "Критическая атака" else if (boosts.mageKit) "Лунное заклинание" else "Атака героя",
         durationMs = if (usingUltimate) 620L else 500L,
     )
     if (usingUltimate) {
@@ -2295,7 +2406,7 @@ private fun resolveHeroTurn(
     )
 }
 
-private fun resolveEnemyPhase(
+internal fun resolveEnemyPhase(
     state: CombatState,
     owned: List<OwnedSkill>,
     level: Int,
@@ -2552,6 +2663,7 @@ private fun resolveEnemyPhase(
                     log += "💫 Ошеломление ослабляет атаку ${enemy.name}."
                 }
                 if (has("tempered_fur")) rawDamage = (rawDamage * 0.92f).roundToInt()
+                rawDamage = applyRogWorkshopDefense(rawDamage, boosts.damageReductionPercent)
                 val oldShield = shield
                 val shieldDamage = if (shield > 0 && has("fragile_maneuver")) (rawDamage * 1.15f).roundToInt() else rawDamage
                 val absorbed = minOf(shield, shieldDamage)
@@ -2886,6 +2998,7 @@ private fun BoardScreen(
     lastDieOne: Int,
     lastDieTwo: Int,
     message: String,
+    loadoutSummary: String,
     skillCount: Int,
     gold: Int,
     boardLayout: List<StageKind>,
@@ -2956,6 +3069,11 @@ private fun BoardScreen(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (loadoutSummary.isNotBlank()) Text(
+                loadoutSummary, color = RogGold.copy(alpha = .92f), fontSize = 10.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().testTag("rog_workshop_loadout"),
+            )
             DiceActionRow(
                 dieOne = lastDieOne,
                 dieTwo = lastDieTwo,

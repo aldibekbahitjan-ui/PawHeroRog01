@@ -1,0 +1,140 @@
+{
+  "version": "0.12.0-workshop",
+  "resource": "moon_workshop_items.png",
+  "source_generated_file": "exec-04f60a3f-9923-42a8-b525-e92baa323d0b.png",
+  "sha256": "b16851ff70759e0ca63542bfdc2ff9069c582c76e20b1fb55feaa7f816a3cc6c",
+  "dimensions": [
+    1536,
+    1024
+  ],
+  "mode": "RGBA",
+  "alpha_range": [
+    0,
+    254
+  ],
+  "columns": 6,
+  "rows": 4,
+  "cells": [
+    {
+      "id": "iron_sword",
+      "column": 0,
+      "row": 0
+    },
+    {
+      "id": "warden_breaker",
+      "column": 1,
+      "row": 0
+    },
+    {
+      "id": "scout_armor",
+      "column": 2,
+      "row": 0
+    },
+    {
+      "id": "guardian_plate",
+      "column": 3,
+      "row": 0
+    },
+    {
+      "id": "ember_staff",
+      "column": 4,
+      "row": 0
+    },
+    {
+      "id": "lunar_wand",
+      "column": 5,
+      "row": 0
+    },
+    {
+      "id": "astral_robe",
+      "column": 0,
+      "row": 1
+    },
+    {
+      "id": "frostweave_mantle",
+      "column": 1,
+      "row": 1
+    },
+    {
+      "id": "moonstep_potion",
+      "column": 2,
+      "row": 1
+    },
+    {
+      "id": "bloodroot_tonic",
+      "column": 3,
+      "row": 1
+    },
+    {
+      "id": "frostguard_elixir",
+      "column": 4,
+      "row": 1
+    },
+    {
+      "id": "hunters_brew",
+      "column": 5,
+      "row": 1
+    },
+    {
+      "id": "focus_potion",
+      "column": 0,
+      "row": 2
+    },
+    {
+      "id": "wood",
+      "column": 1,
+      "row": 2
+    },
+    {
+      "id": "slime",
+      "column": 2,
+      "row": 2
+    },
+    {
+      "id": "stone",
+      "column": 3,
+      "row": 2
+    },
+    {
+      "id": "ironScrap",
+      "column": 4,
+      "row": 2
+    },
+    {
+      "id": "runeDust",
+      "column": 5,
+      "row": 2
+    },
+    {
+      "id": "spiritShard",
+      "column": 0,
+      "row": 3
+    },
+    {
+      "id": "toxicSpores",
+      "column": 1,
+      "row": 3
+    },
+    {
+      "id": "graveBone",
+      "column": 2,
+      "row": 3
+    },
+    {
+      "id": "wardenSeal",
+      "column": 3,
+      "row": 3
+    },
+    {
+      "id": "swampHeart",
+      "column": 4,
+      "row": 3
+    },
+    {
+      "id": "lichSigil",
+      "column": 5,
+      "row": 3
+    }
+  ],
+  "use": "Original generated PawHero inventory icons, separate UI atlas. Original generated file preserved."
+}

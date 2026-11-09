@@ -24,6 +24,7 @@ object ProgressBackupCodec {
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false; coerceInputValues = false }
 
     fun portableState(state: PhoneAppState): PhoneAppState = state.copy(
+        rpgMeta = state.rpgMeta.copy(workshopRunPreparations = emptyList()),
         lastLat = 0.0, lastLng = 0.0, territories = emptyList(), avatarCloud = PawAvatarCloudState(),
         chatHistory = state.chatHistory.map { it.copy(imageDataBase64 = null) },
         mealDiary = state.mealDiary.map { it.copy(photoFileName = null) },
@@ -88,6 +89,14 @@ object ProgressBackupCodec {
         require(listOf(state.progress.experience,state.progress.levelProgress,state.progress.streak,state.progress.bestStreak,state.progress.restDaysRemaining,state.progress.restDaysUsed,state.progress.weeklyRestDaysRemaining).all { it in 0..100_000_000 })
         listOf(state.progress.lastCompletedDate,state.progress.lastFinalizedDate,state.progress.lastRestDayDate,state.progress.lastLevelDropDate).forEach(::date)
         val m = state.rpgMeta
+        require(m.workshopSchemaVersion in 0..1)
+        require(m.forgeItemLevels.size <= WorkshopRules.gear.size && m.forgeItemLevels.all { (id, level) -> WorkshopRules.item(id) != null && level in 1..WorkshopRules.MAX_GEAR_LEVEL && id in m.craftedForgeItemIds })
+        require(m.equippedForgeItemIds.size <= 4 && m.equippedForgeItemIds.distinct().size == m.equippedForgeItemIds.size)
+        require(m.equippedForgeItemIds.all { WorkshopRules.item(it) != null && it in m.craftedForgeItemIds })
+        require(m.equippedForgeItemIds.map { WorkshopRules.item(it)!!.let { gear -> gear.heroClass to gear.slot } }.distinct().size == m.equippedForgeItemIds.size)
+        require(m.selectedPotionId.isEmpty() || (WorkshopRules.potion(m.selectedPotionId) != null && m.selectedPotionId in m.brewedPotionIds))
+        require(m.workshopRunPreparations.size <= WorkshopRules.MAX_RUN_PREPARATIONS && m.workshopRunPreparations.all(WorkshopRules::validPreparation))
+        require(m.workshopRunPreparations.distinctBy { it.runId }.size == m.workshopRunPreparations.size)
         require(listOf(m.bestTimeSeconds,m.totalRuns,m.totalKills,m.crystals,m.highestWave,m.wood,m.slime,m.stone,m.ironScrap,m.runeDust,m.spiritShard,m.toxicSpores,m.graveBone,m.wardenSeal,m.swampHeart,m.lichSigil,m.moonSeeds,m.bloodSeeds,m.frostSeeds,m.moonHerb,m.bloodHerb,m.frostHerb).all { it in 0..1_000_000_000 })
         require(listOf(m.storageLevel,m.forgeLevel,m.alchemyLevel,m.enchanterLevel,m.hunterTrainingLevel).all { it in 0..100 })
         listOf(m.craftedEquipmentIds,m.equippedEquipmentIds,m.craftedForgeItemIds,m.brewedPotionIds,m.enchantedSkillIds).forEach { ids -> require(ids.size <= 1000 && ids.all { it.length <= 100 }) }

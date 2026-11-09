@@ -91,7 +91,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -717,6 +720,10 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                     onBuildEnchanter = { viewModel.buildEnchanter() },
                     onCraftMageSet = { viewModel.craftAndEquipMageSet() },
                     onCraftForgeItem = { viewModel.craftForgeItem(it) },
+                    onUpgradeForgeItem = { viewModel.upgradeForgeItem(it) },
+                    onEquipForgeItem = { viewModel.equipForgeItem(it) },
+                    onPreparePotion = { viewModel.preparePotion(it) },
+                    onSelectWorkshopClass = { viewModel.selectWorkshopClass(it) },
                     onBrewAlchemyItem = { viewModel.brewAlchemyItem(it) },
                     onEnchantSkillUpgrade = { viewModel.enchantSkillUpgrade(it) },
                     onTrainHunter = { viewModel.trainHunter() },
@@ -10409,6 +10416,10 @@ private fun TribeSettlementScreen(
     onBuildEnchanter: () -> Unit,
     onCraftMageSet: () -> Unit,
     onCraftForgeItem: (String) -> Unit,
+    onUpgradeForgeItem: (String) -> Unit,
+    onEquipForgeItem: (String) -> Unit,
+    onPreparePotion: (String) -> Unit,
+    onSelectWorkshopClass: (CombatKit) -> Unit,
     onBrewAlchemyItem: (String) -> Unit,
     onEnchantSkillUpgrade: (String) -> Unit,
     onTrainHunter: () -> Unit,
@@ -10449,8 +10460,8 @@ private fun TribeSettlementScreen(
     val alchemyCost = alchemyBuildCost(nextAlchemyLevel.coerceIn(1, TribeMaxBuildingLevel))
     val enchanterCost = enchanterBuildCost(nextEnchanterLevel.coerceIn(1, TribeMaxBuildingLevel))
     val canBuildStorage = nextStorageLevel <= TribeMaxBuildingLevel && displayMeta.canPay(storageCost)
-    val blacksmithRescued = displayMeta.wardenSeal > 0 || displayMeta.graveBone > 0
-    val alchemistRescued = displayMeta.swampHeart > 0 || displayMeta.toxicSpores > 0
+    val blacksmithRescued = com.example.activitypet.engine.WorkshopRules.forgeUnlocked(displayMeta)
+    val alchemistRescued = com.example.activitypet.engine.WorkshopRules.alchemyUnlocked(displayMeta)
     val enchanterRescued = displayMeta.lichSigil > 0
     val canBuildForge = blacksmithRescued && nextForgeLevel <= TribeMaxBuildingLevel && displayMeta.canPay(forgeCost)
     val canBuildAlchemy = alchemistRescued && nextAlchemyLevel <= TribeMaxBuildingLevel && displayMeta.canPay(alchemyCost)
@@ -10501,6 +10512,72 @@ private fun TribeSettlementScreen(
         }
     }
 
+    if (showGarden) {
+        GardenMvpDialog(
+            meta = displayMeta,
+            onPlant = onPlantGardenSeed,
+            onHarvest = onHarvestGardenPlot,
+            onBrewPotion = onBrewGardenPotion,
+            onOpenAlchemy = { showGarden = false; activePanel = TribeSettlementPanel.ALCHEMY },
+            onDismiss = { showGarden = false },
+        )
+    }
+
+    if (activePanel == TribeSettlementPanel.FORGE || activePanel == TribeSettlementPanel.ALCHEMY || activePanel == TribeSettlementPanel.STORAGE) {
+        val built = when (activePanel) {
+            TribeSettlementPanel.FORGE -> displayMeta.forgeBuilt
+            TribeSettlementPanel.ALCHEMY -> displayMeta.alchemyBuilt
+            else -> displayMeta.storageBuilt
+        }
+        val level = when (activePanel) {
+            TribeSettlementPanel.FORGE -> displayMeta.forgeLevel
+            TribeSettlementPanel.ALCHEMY -> displayMeta.alchemyLevel
+            else -> displayMeta.storageLevel
+        }
+        val nextLevel = when (activePanel) {
+            TribeSettlementPanel.FORGE -> nextForgeLevel
+            TribeSettlementPanel.ALCHEMY -> nextAlchemyLevel
+            else -> nextStorageLevel
+        }
+        val cost = when (activePanel) {
+            TribeSettlementPanel.FORGE -> forgeCost
+            TribeSettlementPanel.ALCHEMY -> alchemyCost
+            else -> storageCost
+        }
+        val canBuild = when (activePanel) {
+            TribeSettlementPanel.FORGE -> canBuildForge
+            TribeSettlementPanel.ALCHEMY -> canBuildAlchemy
+            else -> canBuildStorage
+        }
+        val ru = language == AppLanguage.RU
+        val reason = when {
+            activePanel == TribeSettlementPanel.FORGE && !blacksmithRescued -> if (ru) "Найди древнюю кость или печать хранителя в добыче монстров." else "Find an Ancient Bone or Warden Seal in monster loot."
+            activePanel == TribeSettlementPanel.ALCHEMY && !alchemistRescued -> if (ru) "Найди сумеречные споры или сердце трясины в добыче монстров." else "Find Twilight Spores or a Swamp Heart in monster loot."
+            !canBuild -> if (ru) "Собери материалы по стоимости постройки." else "Collect the materials shown in the building cost."
+            else -> ""
+        }
+        val onBuild = when (activePanel) {
+            TribeSettlementPanel.FORGE -> attemptForgeUpgrade
+            TribeSettlementPanel.ALCHEMY -> attemptAlchemyUpgrade
+            else -> attemptStorageUpgrade
+        }
+        val building = WorkshopBuildingUi(built, level, nextLevel, tribeCostText(cost), canBuild, reason, onBuild)
+        Box(Modifier.fillMaxSize()) {
+            when (activePanel) {
+                TribeSettlementPanel.FORGE -> WorkshopForgeScreen(displayMeta, building,
+                    onBack = { activePanel = TribeSettlementPanel.MAIN }, onCraft = onCraftForgeItem,
+                    onUpgrade = onUpgradeForgeItem, onEquip = onEquipForgeItem, onSelectClass = onSelectWorkshopClass)
+                TribeSettlementPanel.ALCHEMY -> WorkshopAlchemyScreen(displayMeta, building,
+                    onBack = { activePanel = TribeSettlementPanel.MAIN }, onBrew = onBrewGardenPotion,
+                    onPrepare = onPreparePotion, onGarden = { showGarden = true })
+                else -> WorkshopStorageScreen(displayMeta, building, capacity, onBack = { activePanel = TribeSettlementPanel.MAIN })
+            }
+            SnackbarHost(hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 18.dp, vertical = 98.dp))
+        }
+        return
+    }
+
     if (activePanel != TribeSettlementPanel.MAIN) {
         Box(Modifier.fillMaxSize()) {
             TribeBuildingSubPanel(
@@ -10543,18 +10620,9 @@ private fun TribeSettlementScreen(
         return
     }
 
-    val storageClick = {
-        if (displayMeta.storageBuilt) activePanel = TribeSettlementPanel.STORAGE
-        else activeBuildingSheet = RpgVillageBuildingSheetType.STORAGE
-    }
-    val forgeClick = {
-        if (displayMeta.forgeBuilt) activePanel = TribeSettlementPanel.FORGE
-        else activeBuildingSheet = RpgVillageBuildingSheetType.FORGE
-    }
-    val alchemyClick = {
-        if (displayMeta.alchemyBuilt) activePanel = TribeSettlementPanel.ALCHEMY
-        else activeBuildingSheet = RpgVillageBuildingSheetType.ALCHEMY
-    }
+    val storageClick = { activePanel = TribeSettlementPanel.STORAGE }
+    val forgeClick = { activePanel = TribeSettlementPanel.FORGE }
+    val alchemyClick = { activePanel = TribeSettlementPanel.ALCHEMY }
     val enchanterClick = {
         if (displayMeta.enchanterBuilt) activePanel = TribeSettlementPanel.ENCHANTER
         else activeBuildingSheet = RpgVillageBuildingSheetType.ENCHANTER
@@ -10756,15 +10824,6 @@ private fun TribeSettlementScreen(
         )
     }
 
-    if (showGarden) {
-        GardenMvpDialog(
-            meta = displayMeta,
-            onPlant = { plot, seed -> onPlantGardenSeed(plot, seed) },
-            onHarvest = { plot -> onHarvestGardenPlot(plot) },
-            onBrewPotion = { potion -> onBrewGardenPotion(potion) },
-            onDismiss = { showGarden = false }
-        )
-    }
 
     RpgVillageLobby(
         displayMeta = displayMeta,
@@ -11237,11 +11296,13 @@ private fun gardenPlotAssetStage(plot: GardenPlotState, currentRun: Int): Int {
 }
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun GardenMvpDialog(
     meta: RpgMetaState,
     onPlant: (Int, String) -> Unit,
     onHarvest: (Int) -> Unit,
     onBrewPotion: (String) -> Unit,
+    onOpenAlchemy: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val readyCount = meta.gardenPlots.take(6).count { it.seedId.isNotBlank() && meta.totalRuns >= it.readyAtRun }
@@ -11252,7 +11313,8 @@ private fun GardenMvpDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.90f),
+                .fillMaxHeight(0.90f)
+                .semantics { testTagsAsResourceId = true },
             shape = RoundedCornerShape(28.dp),
             color = Color(0xFF1B2033),
             shadowElevation = 14.dp
@@ -11278,13 +11340,14 @@ private fun GardenMvpDialog(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             "Магическая ферма",
+                            modifier = Modifier.testTag("workshop_garden"),
                             color = Color(0xFFE8E3D4),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1
                         )
                         Text(
-                            "6 грядок • растения растут между забегами",
+                            "6 грядок · 1–2 завершённых забега",
                             color = Color(0xFFBDB7CA),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -11292,7 +11355,7 @@ private fun GardenMvpDialog(
                         )
                     }
                     Surface(
-                        modifier = Modifier.clickable(onClick = onDismiss),
+                        modifier = Modifier.testTag("workshop_garden_close").clickable(onClick = onDismiss),
                         shape = CircleShape,
                         color = Color(0xFFE8E3D4).copy(alpha = 0.08f)
                     ) {
@@ -11349,7 +11412,8 @@ private fun GardenMvpDialog(
                                         GardenSoilBedCard(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .fillMaxHeight(),
+                                                .fillMaxHeight()
+                                                .testTag("workshop_garden_plot:$plotIndex"),
                                             plotIndex = plotIndex,
                                             plot = plot,
                                             currentRun = meta.totalRuns,
@@ -11380,7 +11444,7 @@ private fun GardenMvpDialog(
                         maxLines = 1
                     )
                     Surface(
-                        modifier = Modifier.clickable(onClick = onDismiss),
+                        modifier = Modifier.testTag("workshop_garden_alchemy").clickable(onClick = onOpenAlchemy),
                         shape = RoundedCornerShape(14.dp),
                         color = Color(0xFF557D73)
                     ) {
@@ -11388,7 +11452,7 @@ private fun GardenMvpDialog(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Готово", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Text("Алхимия →", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -11512,9 +11576,9 @@ private fun GardenSoilBedCard(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                        GardenSeedChoiceMiniButton("🌙", moonSeeds > 0, Color(0xFF8E72D8), Modifier.weight(1f)) { onPlant(plotIndex, "moon") }
-                        GardenSeedChoiceMiniButton("🩸", bloodSeeds > 0, Color(0xFFD85A63), Modifier.weight(1f)) { onPlant(plotIndex, "blood") }
-                        GardenSeedChoiceMiniButton("💎", frostSeeds > 0, Color(0xFF63AFC7), Modifier.weight(1f)) { onPlant(plotIndex, "frost") }
+                        GardenSeedChoiceMiniButton("🌙", moonSeeds > 0, Color(0xFF8E72D8), Modifier.weight(1f).testTag("garden_plant:$plotIndex:moon")) { onPlant(plotIndex, "moon") }
+                        GardenSeedChoiceMiniButton("🩸", bloodSeeds > 0, Color(0xFFD85A63), Modifier.weight(1f).testTag("garden_plant:$plotIndex:blood")) { onPlant(plotIndex, "blood") }
+                        GardenSeedChoiceMiniButton("💎", frostSeeds > 0, Color(0xFF63AFC7), Modifier.weight(1f).testTag("garden_plant:$plotIndex:frost")) { onPlant(plotIndex, "frost") }
                     }
                 }
             } else {
@@ -11555,6 +11619,7 @@ private fun GardenSoilBedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(30.dp)
+                                .testTag("garden_harvest:$plotIndex")
                                 .clickable { onHarvest(plotIndex) },
                             shape = RoundedCornerShape(11.dp),
                             color = Color(0xFF5D9253)
@@ -14824,6 +14889,10 @@ private fun ConquestHubScreen(
     onBuildEnchanter: () -> Unit = {},
     onCraftMageSet: () -> Unit = {},
     onCraftForgeItem: (String) -> Unit = { _ -> },
+    onUpgradeForgeItem: (String) -> Unit = {},
+    onEquipForgeItem: (String) -> Unit = {},
+    onPreparePotion: (String) -> Unit = {},
+    onSelectWorkshopClass: (CombatKit) -> Unit = {},
     onBrewAlchemyItem: (String) -> Unit = { _ -> },
     onEnchantSkillUpgrade: (String) -> Unit = { _ -> },
     onTrainHunter: () -> Unit = {},
@@ -14862,6 +14931,10 @@ private fun ConquestHubScreen(
                 onBuildEnchanter = onBuildEnchanter,
                 onCraftMageSet = onCraftMageSet,
                 onCraftForgeItem = onCraftForgeItem,
+                onUpgradeForgeItem = onUpgradeForgeItem,
+                onEquipForgeItem = onEquipForgeItem,
+                onPreparePotion = onPreparePotion,
+                onSelectWorkshopClass = onSelectWorkshopClass,
                 onBrewAlchemyItem = onBrewAlchemyItem,
                 onEnchantSkillUpgrade = onEnchantSkillUpgrade,
                 onTrainHunter = onTrainHunter,
@@ -14916,12 +14989,6 @@ private fun ConquestHubScreen(
                         putExtra(PawHeroRogActivity.EXTRA_DAMAGE_MULTIPLIER, if (curseActive) 0.90f else 1.0f)
                         putExtra(PawHeroRogActivity.EXTRA_MAP_LABEL, map.name)
                         putExtra(PawHeroRogActivity.EXTRA_DRUID_BLESSING, rpgMeta.druidBlessingId)
-                        putExtra(PawHeroRogActivity.EXTRA_VILLAGE_ATTACK_BONUS, if ("iron_sword" in rpgMeta.craftedForgeItemIds) 2 else 0)
-                        putExtra(PawHeroRogActivity.EXTRA_VILLAGE_HP_BONUS, if ("scout_armor" in rpgMeta.craftedForgeItemIds) 10 else 0)
-                        putExtra(
-                            PawHeroRogActivity.EXTRA_VILLAGE_POTION,
-                            rpgMeta.brewedPotionIds.firstOrNull { it in setOf("moonstep_potion", "bloodroot_tonic", "frostguard_elixir") }.orEmpty()
-                        )
                     }
                     context.startActivity(rogIntent)
                     onRunActiveChange(false)
