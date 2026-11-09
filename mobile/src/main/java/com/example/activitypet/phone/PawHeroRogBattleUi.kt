@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -68,13 +69,13 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val BattleInk = Color(0xFFEAE4D8)
-private val BattleGold = Color(0xFFE8AB68)
+private val BattleInk = Color(0xFFF1E6D1)
+private val BattleGold = Color(0xFFEAC37C)
 private val BattleBlue = Color(0xFFA6BED4)
 private val BattleGreen = Color(0xFF91B9A6)
 private val BattleRed = Color(0xFFE48D87)
-private val BattlePanel = Color(0xF01B2033)
-private val BattleNavy = Color(0xFF171B2D)
+private val BattlePanel = Color(0xF02B1F38)
+private val BattleNavy = Color(0xFF1C1628)
 
 internal fun compactCombatTimeline(events: List<CombatVisualEvent>): List<CombatVisualEvent> {
     if (events.isEmpty()) return emptyList()
@@ -138,8 +139,7 @@ internal fun AutomaticCombatScreen(
     defeatedActorIds: Set<Int> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.semantics { testTagsAsResourceId = true }, shape = RoundedCornerShape(20.dp),
-        color = BattleNavy, shadowElevation = 8.dp, border = BorderStroke(1.dp, BattleGold.copy(alpha = .28f))) {
+    StoryGameSurface(modifier = modifier.semantics { testTagsAsResourceId = true }, shape = RoundedCornerShape(20.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compact = maxHeight < 570.dp
             Column(Modifier.fillMaxSize().padding(if (compact) 7.dp else 10.dp),
@@ -156,18 +156,16 @@ internal fun AutomaticCombatScreen(
                 BattleFooter(state, skillCount, compact)
             }
             if (paused) {
-                Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp),
-                    shape = RoundedCornerShape(16.dp), color = BattlePanel,
-                    border = BorderStroke(1.dp, BattleGold.copy(alpha = .5f))) {
+                StoryGameSurface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp),
+                    shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f)) {
-                                Text("ЛУННАЯ ПЕРЕДЫШКА", color = BattleGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("ЛУННАЯ ПЕРЕДЫШКА", color = BattleGold, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
                                 Text("Бой приостановлен", color = BattleInk, fontSize = 11.sp)
                             }
-                            androidx.compose.material3.Button(onClick = onTogglePause, modifier = Modifier.testTag("rog_combat_resume")) {
-                                Text("Продолжить бой", fontSize = 11.sp)
-                            }
+                            StoryActionButton(text = "Продолжить бой", onClick = onTogglePause,
+                                modifier = Modifier.testTag("rog_combat_resume"))
                         }
                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             androidx.compose.material3.TextButton(onClick = onExit, modifier = Modifier.testTag("rog_combat_save_exit")) {
@@ -191,10 +189,9 @@ private fun BattleHeader(
     activeEvent: CombatVisualEvent?,
     compact: Boolean,
 ) {
-    Surface(
+    StoryGameSurface(
         modifier = Modifier.fillMaxWidth().height(if (compact) 46.dp else 52.dp),
         shape = RoundedCornerShape(15.dp),
-        color = BattleNavy,
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
@@ -207,8 +204,9 @@ private fun BattleHeader(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 Text(
                     rank.title.uppercase(),
-                    color = Color.White,
+                    color = BattleInk,
                     fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Serif,
                     fontSize = if (compact) 11.sp else 13.sp,
                     maxLines = 1,
                 )
@@ -884,10 +882,9 @@ private fun BattlePill(text: String, compact: Boolean) {
 
 @Composable
 private fun BattleFooter(state: CombatState, skillCount: Int, compact: Boolean) {
-    Surface(
+    StoryGameSurface(
         modifier = Modifier.fillMaxWidth().height(if (compact) 70.dp else 82.dp),
         shape = RoundedCornerShape(15.dp),
-        color = BattlePanel,
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(if (compact) 6.dp else 8.dp),
@@ -897,7 +894,7 @@ private fun BattleFooter(state: CombatState, skillCount: Int, compact: Boolean) 
                 modifier = Modifier.weight(0.42f).fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceEvenly,
             ) {
-                Text("БОЕВОЙ РИТМ", color = BattleInk, fontWeight = FontWeight.Black, fontSize = if (compact) 10.sp else 11.sp)
+                Text("БОЕВОЙ РИТМ", color = BattleGold, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, fontSize = if (compact) 10.sp else 11.sp)
                 Text(
                     "↶ ${state.counterCount}   ◇ ${state.dodgeCount}   ⛨ ${state.parryCount}",
                     color = Color(0xFFA8A9BA),
@@ -910,7 +907,8 @@ private fun BattleFooter(state: CombatState, skillCount: Int, compact: Boolean) 
             Surface(
                 modifier = Modifier.weight(0.58f).fillMaxHeight(),
                 shape = RoundedCornerShape(10.dp),
-                color = Color(0xFF25283D),
+                color = Color(0xFF181321),
+                border = BorderStroke(1.dp, BattleGold.copy(alpha = .18f)),
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp),

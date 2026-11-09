@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,8 +154,9 @@ fun PawHeroLaunchLoadingScreen(
                 text = "☾  PAWHERO",
                 style = MaterialTheme.typography.headlineLarge,
                 letterSpacing = 4.sp,
-                color = Color(0xFFE8E3D4),
-                fontWeight = FontWeight.SemiBold,
+                color = StoryPalette.Gold,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(12.dp))
             Text(
@@ -166,20 +168,24 @@ fun PawHeroLaunchLoadingScreen(
             Spacer(Modifier.height(28.dp))
             MoonFoxArt(modifier = Modifier.size(264.dp))
             Spacer(Modifier.height(32.dp))
-            Text(
-                text = copy.stages[safeStage],
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFE8E3D4),
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(18.dp))
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                color = Color(0xFFE7A05A),
-                trackColor = Color(0xFF474158),
-            )
+            StoryGameSurface(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = copy.stages[safeStage],
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFFE8E3D4),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                        color = StoryPalette.Gold,
+                        trackColor = Color(0xFF493249),
+                    )
+                }
+            }
         }
     }
 }

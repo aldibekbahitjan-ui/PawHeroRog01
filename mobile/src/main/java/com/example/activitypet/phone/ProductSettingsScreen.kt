@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +23,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -31,8 +35,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.lifecycle.Lifecycle
@@ -168,34 +174,57 @@ fun ProductSettingsScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.testTag("product_settings_screen")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            IconButton(onClick = { navigate(onBack) }, enabled = !busy, modifier = Modifier.testTag("product_settings_back")) {
-                Icon(Icons.Outlined.ArrowBack, copy("Назад", "Back"))
+    MaterialTheme(colorScheme = storySettingsColors()) {
+    Column(Modifier.fillMaxSize()
+        .background(Brush.verticalGradient(listOf(StoryPalette.Ink, StoryPalette.Plum, StoryPalette.Ink)))
+        .semantics { testTagsAsResourceId = true }.testTag("product_settings_screen")) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(shape = RoundedCornerShape(14.dp), color = StoryPalette.Plum, border = BorderStroke(1.dp, StoryPalette.Gold.copy(alpha = .6f))) {
+                IconButton(onClick = { navigate(onBack) }, enabled = !busy, modifier = Modifier.size(48.dp).testTag("product_settings_back")) {
+                    Icon(Icons.Outlined.ArrowBack, copy("Назад", "Back"), tint = if (busy) StoryPalette.Muted else StoryPalette.Gold)
+                }
             }
-            Text(copy("Настройки", "Settings"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Box(Modifier.weight(1f)) {
+                StoryTitle(title = copy("Настройки", "Settings"), subtitle = copy("Твой путь · твои правила", "Your journey · your choices"))
+            }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 18.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            feedback?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) }
-            SettingsPanel(copy("Твои цели на день", "Your daily goals")) {
+            feedback?.let {
+                StoryPanel(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+                    Text(it, color = StoryPalette.Gold, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
+                }
+            }
+            StoryPanel(modifier = Modifier.fillMaxWidth(), parchment = true, contentPadding = PaddingValues(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    StoryIcon(StoryIconKind.SCROLL, Modifier.size(58.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(copy("Путеводитель героя", "Your hero's guide"), color = StoryPalette.Ink, fontFamily = FontFamily.Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(copy("Цели, напоминания и память твоего пути.", "Goals, reminders and the memory of your journey."), color = StoryPalette.Ink.copy(alpha = .78f), fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                }
+            }
+            SettingsPanel(copy("Твои цели на день", "Your daily goals"), StoryIconKind.STEPS) {
                 Text(copy("Оставь поле пустым, чтобы использовать расчёт по профилю. Цели помогают вести дневник и не являются назначением нагрузки.", "Leave a field empty to use your profile estimate. Goals help your diary; they are not exercise prescriptions."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(value = water, onValueChange = { if (it.length <= 6) water = it }, enabled = !busy,
+                    shape = RoundedCornerShape(14.dp), leadingIcon = { StoryIcon(StoryIconKind.WATER, Modifier.size(32.dp)) },
                     label = { Text(copy("Вода, мл", "Water, ml")) }, placeholder = { Text("${automatic.waterMl}") },
                     supportingText = { Text(copy("500–6000 мл · автоматически: ${automatic.waterMl}", "500–6000 ml · automatic: ${automatic.waterMl}")) },
                     isError = !waterValid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("product_goal_water"))
                 OutlinedTextField(value = steps, onValueChange = { if (it.length <= 6) steps = it }, enabled = !busy,
+                    shape = RoundedCornerShape(14.dp), leadingIcon = { StoryIcon(StoryIconKind.STEPS, Modifier.size(32.dp)) },
                     label = { Text(copy("Шаги", "Steps")) }, placeholder = { Text("${automatic.stepGoal}") },
                     supportingText = { Text(copy("500–50000 · автоматически: ${automatic.stepGoal}", "500–50000 · automatic: ${automatic.stepGoal}")) },
                     isError = !stepsValid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("product_goal_steps"))
                 OutlinedTextField(value = sleep, onValueChange = { if (it.length <= 5) sleep = it }, enabled = !busy,
+                    shape = RoundedCornerShape(14.dp), leadingIcon = { StoryIcon(StoryIconKind.SLEEP, Modifier.size(32.dp)) },
                     label = { Text(copy("Сон, часы", "Sleep, hours")) }, placeholder = { Text("${automatic.sleepGoalHours}") },
                     supportingText = { Text(copy("4–12 ч · автоматически: ${automatic.sleepGoalHours}", "4–12 h · automatic: ${automatic.sleepGoalHours}")) },
                     isError = !sleepValid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("product_goal_sleep"))
-                Button(onClick = {
+                StoryActionButton(text = copy("Сохранить цели", "Save goals"), onClick = {
                     scope.launch {
                         busy = true
                         try {
@@ -207,27 +236,25 @@ fun ProductSettingsScreen(
                         } catch (_: Exception) { feedback = copy("Не удалось сохранить цели. Повтори попытку.", "Could not save goals. Please try again.")
                         } finally { busy = false }
                     }
-                }, enabled = !busy && waterValid && stepsValid && sleepValid, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("product_goals_save")) {
-                    Text(copy("Сохранить цели", "Save goals"))
-                }
+                }, enabled = !busy && waterValid && stepsValid && sleepValid, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("product_goals_save"))
                 TextButton(onClick = { water = ""; steps = ""; sleep = "" }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(copy("Выбрать расчётные цели", "Use profile estimates"))
                 }
             }
-            SettingsPanel(copy("Профиль и язык", "Profile and language")) {
+            SettingsPanel(copy("Профиль и язык", "Profile and language"), StoryIconKind.JOURNAL) {
                 Text("${state.profile.name} · ${languageDisplayName(state.language)}", style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = { navigate(onEditProfile) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                SettingsSecondaryAction(icon = StoryIconKind.JOURNAL, onClick = { navigate(onEditProfile) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(copy("Профиль, язык и внешний вид", "Profile, language and appearance"))
                 }
             }
-            SettingsPanel(copy("Подключения", "Connections")) {
+            SettingsPanel(copy("Подключения", "Connections"), StoryIconKind.WORLD) {
                 Text("Health Connect", fontWeight = FontWeight.SemiBold)
                 Text(when {
                     healthSdk != HealthConnectClient.SDK_AVAILABLE -> copy("Недоступен или требует обновления. Дневник и игра работают без него.", "Unavailable or needs updating. Your diary and game still work.")
                     hasHealthPermission -> copy("Есть доступ к части данных. Синхронизируются только разрешённые и доступные показатели.", "Some data access is granted. Only permitted, available readings are synced.")
                     else -> copy("Доступ не разрешён. Подключи нужные показатели по своему выбору.", "Access is not granted. Choose which readings to connect.")
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = onConnectHealth, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(copy("Подключить или обновить доступ", "Connect or update access")) }
+                SettingsSecondaryAction(icon = StoryIconKind.WORLD, onClick = onConnectHealth, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(copy("Подключить или обновить доступ", "Connect or update access")) }
                 Text(copy("AI-анализ питания и помощник", "Food AI and assistant"), fontWeight = FontWeight.SemiBold)
                 Text(when (AiGatewayConfiguration.state()) {
                     AiGatewayState.NOT_CONFIGURED -> copy("Сервис не подключён. Записывай питание вручную; камера тренировок работает на устройстве.", "The service is not configured. Use the manual diary; workout detection runs on your device.")
@@ -235,7 +262,7 @@ fun ProductSettingsScreen(
                     AiGatewayState.READY_UNVERIFIED -> copy("Подключение настроено. Доступность сервиса проверится при запросе анализа.", "Connection is configured. Service availability is checked when you request analysis.")
                 }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            SettingsPanel(copy("Напоминания о воде", "Water reminders")) {
+            SettingsPanel(copy("Напоминания о воде", "Water reminders"), StoryIconKind.WATER) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(copy("Напоминать с 10:00 до 20:00", "Remind between 10:00 and 20:00"), modifier = Modifier.weight(1f))
                     Switch(checked = reminders, onCheckedChange = { setReminders(it) }, enabled = !busy,
@@ -251,28 +278,36 @@ fun ProductSettingsScreen(
                     }
                 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(copy("Настройки Android", "Android settings")) }
             }
-            SettingsPanel(copy("Твой прогресс", "Your progress")) {
+            SettingsPanel(copy("Твой прогресс", "Your progress"), StoryIconKind.SCROLL) {
                 Text(copy("Копия содержит профиль, личные записи и награды. Фотографии и незаконченные забеги в неё не входят. Файл не зашифрован — выбери личное место хранения.", "A backup contains your profile, personal records and rewards. Photos and unfinished runs are excluded. The file is not encrypted; choose private storage."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { export.launch("PawHero-${state.stats.date}.json") }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("product_backup_export")) { Text(copy("Сохранить копию", "Save a backup")) }
-                OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("product_backup_import")) { Text(copy("Восстановить из файла", "Restore from file")) }
+                SettingsSecondaryAction(icon = StoryIconKind.SCROLL, onClick = { export.launch("PawHero-${state.stats.date}.json") }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("product_backup_export")) { Text(copy("Сохранить копию", "Save a backup")) }
+                SettingsSecondaryAction(icon = StoryIconKind.JOURNAL, onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("product_backup_import")) { Text(copy("Восстановить из файла", "Restore from file")) }
                 TextButton(onClick = { context.startActivity(Intent(context, HealthConnectRationaleActivity::class.java)) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(copy("Какие данные использует PawHero", "How PawHero uses your data")) }
                 TextButton(onClick = { confirmReset = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(copy("Сбросить локальный прогресс…", "Reset local progress…")) }
             }
-            Text("PawHero ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                StoryIcon(StoryIconKind.FLAME, Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("PawHero ${BuildConfig.VERSION_NAME}", color = StoryPalette.Muted, style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
     BackHandler(enabled = goalsChanged && !busy) { navigate(onBack) }
     BackHandler(enabled = busy) { /* Keep an atomic import/reset or document write attached to its UI. */ }
     if (pendingNavigation != null) AlertDialog(
         onDismissRequest = { pendingNavigation = null },
-        title = { Text(copy("Цели не сохранены", "Goals are not saved")) },
+        shape = RoundedCornerShape(18.dp),
+        containerColor = StoryPalette.Plum,
+        title = { SettingsDialogHeading(copy("Цели не сохранены", "Goals are not saved"), StoryIconKind.STEPS) },
         text = { Text(copy("Остаться и сохранить изменения или выйти без них?", "Stay and save your changes, or leave without them?")) },
         confirmButton = { TextButton(onClick = { val action = pendingNavigation; pendingNavigation = null; action?.invoke() }) { Text(copy("Выйти без сохранения", "Leave without saving")) } },
         dismissButton = { TextButton(onClick = { pendingNavigation = null }) { Text(copy("Остаться", "Stay")) } },
     )
     val checked = preview
     if (checked != null) AlertDialog(onDismissRequest = { if (!busy) { preview = null; pendingImport = null } },
-        title = { Text(copy("Восстановить прогресс?", "Restore progress?")) },
+        shape = RoundedCornerShape(18.dp),
+        containerColor = StoryPalette.Plum,
+        title = { SettingsDialogHeading(copy("Восстановить прогресс?", "Restore progress?"), StoryIconKind.JOURNAL) },
         text = { Text(copy("Профиль: ${checked.profileName}\nДней в истории: ${checked.dayCount}\nСоздана: ", "Profile: ${checked.profileName}\nHistory days: ${checked.dayCount}\nCreated: ") + DateFormat.getDateTimeInstance().format(Date(checked.exportedAtEpochMillis)) + copy("\n\nТекущий прогресс будет заменён. Сначала сохрани его копию, если она нужна.", "\n\nThis replaces current progress. Save a backup first if you need it.")) },
         confirmButton = { TextButton(enabled = !busy, onClick = {
             val bytes = pendingImport ?: return@TextButton
@@ -297,7 +332,9 @@ fun ProductSettingsScreen(
         }) { Text(copy("Восстановить", "Restore")) } },
         dismissButton = { TextButton(enabled = !busy, onClick = { preview = null; pendingImport = null }) { Text(copy("Отмена", "Cancel")) } })
     if (confirmReset) AlertDialog(onDismissRequest = { if (!busy) confirmReset = false },
-        title = { Text(copy("Сбросить прогресс?", "Reset progress?")) },
+        shape = RoundedCornerShape(18.dp),
+        containerColor = StoryPalette.Plum,
+        title = { SettingsDialogHeading(copy("Сбросить прогресс?", "Reset progress?"), StoryIconKind.SCROLL) },
         text = { Text(copy("Удалятся локальные записи, фотографии и игровой прогресс. Это действие нельзя отменить без сохранённой копии. Исходные данные Health Connect останутся в Health Connect.", "This removes local records, photos and game progress. You need a saved backup to recover them. Source Health Connect readings remain in Health Connect.")) },
         confirmButton = { TextButton(enabled = !busy, onClick = {
             scope.launch {
@@ -321,14 +358,80 @@ fun ProductSettingsScreen(
             }
         }) { Text(copy("Сбросить", "Reset"), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(enabled = !busy, onClick = { confirmReset = false }) { Text(copy("Отмена", "Cancel")) } })
+    }
 }
 
 @Composable
-private fun SettingsPanel(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = .5f))) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+private fun SettingsPanel(title: String, icon: StoryIconKind, content: @Composable ColumnScope.() -> Unit) {
+    StoryPanel(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StoryIcon(icon, Modifier.size(34.dp))
+                Text(title, color = StoryPalette.Cream, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+            }
+            HorizontalDivider(color = StoryPalette.Gold.copy(alpha = .24f))
             content()
         }
+    }
+}
+
+@Composable
+private fun storySettingsColors() = MaterialTheme.colorScheme.copy(
+    primary = StoryPalette.Gold,
+    onPrimary = StoryPalette.Ink,
+    primaryContainer = StoryPalette.Plum,
+    onPrimaryContainer = StoryPalette.Cream,
+    secondary = StoryPalette.Gold,
+    onSecondary = StoryPalette.Ink,
+    secondaryContainer = StoryPalette.Plum,
+    onSecondaryContainer = StoryPalette.Cream,
+    background = StoryPalette.Ink,
+    onBackground = StoryPalette.Cream,
+    surface = StoryPalette.Ink,
+    onSurface = StoryPalette.Cream,
+    surfaceVariant = StoryPalette.Plum,
+    onSurfaceVariant = StoryPalette.Muted,
+    outline = StoryPalette.Gold.copy(alpha = .45f),
+    outlineVariant = StoryPalette.Gold.copy(alpha = .24f),
+    error = Color(0xFFFFA49D),
+    onError = StoryPalette.Ink,
+    errorContainer = Color(0xFF4A2335),
+    onErrorContainer = Color(0xFFFFDAD6),
+    surfaceTint = StoryPalette.Gold,
+)
+
+@Composable
+private fun SettingsSecondaryAction(
+    icon: StoryIconKind,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 52.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, StoryPalette.Gold.copy(alpha = if (enabled) .55f else .18f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = StoryPalette.Plum.copy(alpha = .65f),
+            contentColor = StoryPalette.Cream,
+            disabledContainerColor = StoryPalette.Plum.copy(alpha = .35f),
+            disabledContentColor = StoryPalette.Muted,
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        StoryIcon(icon, Modifier.size(27.dp))
+        Spacer(Modifier.width(9.dp))
+        content()
+    }
+}
+
+@Composable
+private fun SettingsDialogHeading(title: String, icon: StoryIconKind) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        StoryIcon(icon, Modifier.size(36.dp))
+        Text(title, color = StoryPalette.Cream, fontFamily = FontFamily.Serif, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
     }
 }

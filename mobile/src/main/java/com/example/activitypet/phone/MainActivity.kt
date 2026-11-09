@@ -436,6 +436,7 @@ class MainActivity : ComponentActivity() {
 private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     val isTestLabBuild = BuildConfig.APPLICATION_ID == "com.pawhero.testlab"
     var selectedTab by rememberSaveable { mutableStateOf(if (isTestLabBuild) PhoneTab.CONQUEST else PhoneTab.HOME) }
+    val mainTabStateHolder = rememberSaveableStateHolder()
     var themeMode by rememberSaveable { mutableStateOf(SpiritPawThemeMode.DARK) }
     var isSurvivorRunActive by remember { mutableStateOf(false) }
     var requestedAiTab by rememberSaveable { mutableStateOf(AiAssistantTab.CALORIES) }
@@ -465,7 +466,10 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
         }
     }
 
-    CompositionLocalProvider(LocalAppLanguage provides lang) {
+    CompositionLocalProvider(
+        LocalAppLanguage provides lang,
+        LocalStoryEnabled provides (selectedTab != PhoneTab.CONQUEST || showSettings || showPawHealthDashboard),
+    ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var hasHealthPermission by remember { mutableStateOf(false) }
@@ -641,7 +645,9 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                     onBack = { showProfileEditor = false },
                 )
                 }
-            } else when (selectedTab) {
+            } else {
+              mainTabStateHolder.SaveableStateProvider("main_tab_${selectedTab.name}") {
+               when (selectedTab) {
                 PhoneTab.HOME -> PawHeroHome(
                     state = appState,
                     result = result,
@@ -753,7 +759,10 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                         selectedDetails = details,
                         themeMode = themeMode,
                         onDateClick = { date -> viewModel.selectDate(date) },
-                        onDismissDetails = { viewModel.clearSelectedDate() }
+                        onDismissDetails = { viewModel.clearSelectedDate() },
+                        mealDiary = appState.mealDiary,
+                        onWater = { viewModel.addWater() },
+                        onAddRecord = { showMealEntry = true },
                     )
                 }
                 PhoneTab.PROFILE -> ProfileScreen(
@@ -787,6 +796,8 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
                 )
             }
 
+               }
+              }
             if (!appState.onboardingCompleted && !isTestLabBuild) {
                 FirstLaunchSetupDialog(
                     initialProfile = appState.profile,
@@ -873,6 +884,10 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
 
 @Composable
 private fun ArcanePrimaryButton(text: String, accent: Color, onClick: () -> Unit) {
+    if (LocalStoryEnabled.current) {
+        StoryActionButton(text, onClick)
+        return
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -907,12 +922,10 @@ private fun FirstLaunchSetupDialog(
 
     AlertDialog(
         onDismissRequest = {},
-        containerColor = ArcaneColors.Panel,
+        modifier = Modifier.storyFrame(),
+        containerColor = Color.Transparent,
         title = {
-            Column {
-                Text(t.chooseLanguage, color = ArcaneColors.TextPrimary, fontWeight = FontWeight.Black, fontSize = 22.sp)
-                Text(t.setupProfile, color = ArcaneColors.TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
+            StoryTitle(t.chooseLanguage, t.setupProfile)
         },
         text = {
             LazyColumn(
@@ -5357,6 +5370,7 @@ private data class AbsSideLandmarks(
 )
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun AiAssistantScreen(
     history: List<ChatMessagePayload>,
     themeMode: SpiritPawThemeMode,
@@ -5375,7 +5389,7 @@ private fun AiAssistantScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val ru = language == AppLanguage.RU
-    var inputText by remember { mutableStateOf("") }
+    var inputText by rememberSaveable { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<Bitmap?>(null) }
     var oracleBusy by remember { mutableStateOf(false) }
     var selectedAiTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
@@ -5521,135 +5535,106 @@ private fun AiAssistantScreen(
         else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    LaunchedEffect(chatMessages.size) {
-        if (chatMessages.isNotEmpty()) listState.animateScrollToItem(chatMessages.size - 1)
+    LaunchedEffect(chatMessages.size, selectedAiTab) {
+        if (selectedAiTab == AiAssistantTab.CALORIES && chatMessages.isNotEmpty()) {
+            // Item zero is the introduction; messages follow it.
+            listState.animateScrollToItem(chatMessages.size)
+        }
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FriendlyUi.appBackground())
+    LaunchedEffect(selectedAiTab) {
+        if (selectedAiTab != AiAssistantTab.MOTION) motionSessionActive = false
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().testTag("coach_page")
+            .semantics { testTagsAsResourceId = true }
+            .background(Brush.verticalGradient(listOf(Color(0xFF20172D), Color(0xFF120F1C))))
+            .imePadding().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
-        ) {
-            FriendlyAiHeader(
-                language = language,
-                messageCount = chatMessages.size,
-                onClearChat = onClearChat
-            )
-
-            FriendlyAiTabSwitcher(
-                selected = selectedAiTab,
-                language = language,
-                onSelected = { selectedAiTab = it }
-            )
-
-            if (selectedAiTab == AiAssistantTab.CALORIES) {
-                FriendlyCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    color = FriendlyUi.Surface,
-                    padding = PaddingValues(10.dp)
-                ) {
-                    if (chatMessages.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            FriendlyFoodChatEmptyState(language = language)
-                        }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(vertical = 3.dp)
-                        ) {
-                            items(chatMessages) { msg ->
-                                ChatBubble(
-                                    message = msg,
-                                    onMealAnalyzed = onMealAnalyzed,
-                                    onRecalculate = { analysis -> inputText = buildMealRecalculationPrompt(analysis) }
-                                )
-                            }
+        StoryTitle(title = if (ru) "AI-тренер" else "AI coach",
+            trailing = { StoryIcon(StoryIconKind.TRAINER, Modifier.size(33.dp)) })
+        FriendlyAiTabSwitcher(selectedAiTab, language) {
+            selectedAiTab = it
+            motionSessionActive = false
+        }
+        if (selectedAiTab == AiAssistantTab.CALORIES) {
+            LazyColumn(state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("coach_chat_list"),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+                contentPadding = PaddingValues(bottom = 10.dp)
+            ) {
+                item(key = "coach_introduction") {
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        StoryCoachHeader(language, chatMessages.size, onClearChat)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            StoryCoachTool(if (ru) "Техника" else "Technique", StoryIconKind.CAMERA,
+                                "coach_technique", Modifier.weight(1f)) { selectedAiTab = AiAssistantTab.MOTION }
+                            StoryCoachTool(if (ru) "Фото еды" else "Meal photo", StoryIconKind.FOOD,
+                                "coach_food_photo", Modifier.weight(1f)) { openCameraWithPermissionCheck() }
+                            StoryCoachTool(if (ru) "Тренировка" else "Training", StoryIconKind.TRAINER,
+                                "coach_training_shortcut", Modifier.weight(1f)) { selectedAiTab = AiAssistantTab.MOTION }
                         }
                     }
                 }
-
-                if (oracleBusy) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = FriendlyUi.Green)
-                    Text(if (ru) "AI обрабатывает запрос…" else "AI is processing…", color = FriendlyUi.TextSecondary)
-                }
-                FriendlyOracleInputDock(
-                    inputText = inputText,
-                    onInputChange = { inputText = it },
-                    selectedImage = selectedImage,
-                    onRemoveImage = { selectedImage = null },
-                    onCamera = { openCameraWithPermissionCheck() },
-                    onGallery = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    onSend = {
-                        if (!oracleBusy) {
-                            val text = inputText.trim()
-                            val img = selectedImage
-                            inputText = ""
-                            selectedImage = null
-                            submitOracleRequest(text, img)
-                        }
-                    },
-                    language = language
-                )
-            } else {
-                FriendlyTrainingModeSwitcher(
-                    selected = selectedTrainingMode,
-                    language = language,
-                    onSelected = { mode ->
-                        selectedTrainingMode = mode
-                        motionSessionActive = false
-                        motionReps = 0
-                    },
-                )
-                if (selectedTrainingMode == TrainingActivityMode.EXERCISE) {
-                    MotionTrainingTab(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            language = language,
-                            selectedExercise = selectedMotionExercise,
-                            selectedWarmUpMovement = selectedWarmUpMovement,
-                            reps = motionReps,
-                            sessionActive = motionSessionActive,
-                            voiceCoachEnabled = voiceCoachEnabled,
-                            onVoiceCoachEnabledChange = { voiceCoachEnabled = it },
-                            onExerciseSelected = { exercise ->
-                                selectedMotionExercise = exercise
-                                motionReps = 0
-                                motionSessionActive = false
-                            },
-                            onStartSession = {
-                                motionReps = 0
-                                motionSessionActive = true
-                            },
-                            onEndSession = {
-                                motionSessionActive = false
-                            },
-                            onReset = {
-                                motionReps = 0
-                                motionSessionActive = false
-                            },
-                            onRepDetected = {
-                                motionReps += 1
-                                onExerciseRepDetected(selectedMotionExercise.name)
-                            },
-                        )
+                if (chatMessages.isEmpty()) {
+                    item(key = "coach_welcome") {
+                        StoryCoachWelcome(language,
+                            onWorkout = { selectedAiTab = AiAssistantTab.MOTION },
+                            onSuggestion = { inputText = it })
+                    }
                 } else {
-                    YogaTrainingTab(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            language = language,
-                            voiceCoachEnabled = voiceCoachEnabled,
-                            onVoiceCoachEnabledChange = { voiceCoachEnabled = it },
-                            onSessionCompleted = onYogaSessionCompleted,
-                        )
+                    items(chatMessages) { msg ->
+                        ChatBubble(message = msg, onMealAnalyzed = onMealAnalyzed,
+                            onRecalculate = { analysis -> inputText = buildMealRecalculationPrompt(analysis) })
+                    }
                 }
+            }
+            if (oracleBusy) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = StoryPalette.Gold,
+                    trackColor = StoryPalette.Plum)
+                Text(if (ru) "Луми готовит ответ…" else "Lumi is preparing a reply…",
+                    color = StoryPalette.Muted, fontSize = 12.sp)
+            }
+            StoryCoachInputDock(inputText = inputText, onInputChange = { inputText = it }, selectedImage = selectedImage,
+                onRemoveImage = { selectedImage = null }, onCamera = { openCameraWithPermissionCheck() },
+                onGallery = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onSend = {
+                    if (!oracleBusy && (inputText.isNotBlank() || selectedImage != null)) {
+                        val text = inputText.trim()
+                        val img = selectedImage
+                        inputText = ""
+                        selectedImage = null
+                        submitOracleRequest(text, img)
+                    }
+                }, language = language, busy = oracleBusy)
+        } else {
+            FriendlyTrainingModeSwitcher(selected = selectedTrainingMode, language = language,
+                onSelected = { mode ->
+                    selectedTrainingMode = mode
+                    motionSessionActive = false
+                    motionReps = 0
+                })
+            if (selectedTrainingMode == TrainingActivityMode.EXERCISE) {
+                MotionTrainingTab(modifier = Modifier.weight(1f).fillMaxWidth(), language = language,
+                    selectedExercise = selectedMotionExercise, selectedWarmUpMovement = selectedWarmUpMovement,
+                    reps = motionReps, sessionActive = motionSessionActive,
+                    voiceCoachEnabled = voiceCoachEnabled, onVoiceCoachEnabledChange = { voiceCoachEnabled = it },
+                    onExerciseSelected = { exercise ->
+                        selectedMotionExercise = exercise
+                        motionReps = 0
+                        motionSessionActive = false
+                    },
+                    onStartSession = { motionReps = 0; motionSessionActive = true },
+                    onEndSession = { motionSessionActive = false },
+                    onReset = { motionReps = 0; motionSessionActive = false },
+                    onRepDetected = {
+                        motionReps += 1
+                        onExerciseRepDetected(selectedMotionExercise.name)
+                    })
+            } else {
+                YogaTrainingTab(modifier = Modifier.weight(1f).fillMaxWidth(), language = language,
+                    voiceCoachEnabled = voiceCoachEnabled, onVoiceCoachEnabledChange = { voiceCoachEnabled = it },
+                    onSessionCompleted = onYogaSessionCompleted)
             }
         }
     }
@@ -5703,29 +5688,17 @@ private fun FriendlyAiTabSwitcher(
     language: AppLanguage,
     onSelected: (AiAssistantTab) -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = FriendlyUi.InkPanel,
-        border = BorderStroke(2.dp, FriendlyUi.Outline)
-    ) {
-        Row(modifier = Modifier.padding(5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            FriendlyAiTabButton(
-                title = uiTranslate(language, "Nutrition"),
-                iconRes = R.drawable.ic_ai_nutrition,
-                selected = selected == AiAssistantTab.CALORIES,
-                accent = FriendlyUi.Cyan,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelected(AiAssistantTab.CALORIES) }
-            )
-            FriendlyAiTabButton(
-                title = uiTranslate(language, "Training"),
-                iconRes = R.drawable.ic_ai_training,
-                selected = selected == AiAssistantTab.MOTION,
-                accent = FriendlyUi.Cyan,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelected(AiAssistantTab.MOTION) }
-            )
+    val ru = language == AppLanguage.RU
+    StoryPanel(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StoryCoachModeButton(if (ru) "Чат с Луми" else "Chat with Lumi",
+                selected == AiAssistantTab.CALORIES, "coach_chat", Modifier.weight(1f)) {
+                onSelected(AiAssistantTab.CALORIES)
+            }
+            StoryCoachModeButton(if (ru) "Упражнения и йога" else "Exercise & yoga",
+                selected == AiAssistantTab.MOTION, "coach_training", Modifier.weight(1f)) {
+                onSelected(AiAssistantTab.MOTION)
+            }
         }
     }
 }
@@ -9878,8 +9851,10 @@ private fun ChatBubble(
     onRecalculate: (FoodAiResponse) -> Unit
 ) {
     val alignment = if (message.isUser) Alignment.End else Alignment.Start
-    val accent = if (message.isUser) FriendlyUi.Blue else FriendlyUi.Green
-    val bubbleColor = if (message.isUser) FriendlyUi.BlueSoft else FriendlyUi.SurfaceWarm
+    val ru = LocalAppLanguage.current == AppLanguage.RU
+    val parchment = !message.isUser && message.resolvedFoodAnalysis()?.hasMealData() != true
+    val accent = if (parchment) StoryPalette.Brown else StoryPalette.Gold
+    val textColor = if (parchment) StoryPalette.Ink else StoryPalette.Cream
     val timeString = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.timestamp))
     val shape = RoundedCornerShape(
         topStart = 22.dp,
@@ -9890,9 +9865,9 @@ private fun ChatBubble(
 
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
         Surface(
-            modifier = Modifier.widthIn(max = 318.dp),
+            modifier = Modifier.widthIn(max = 340.dp).storyFrame(parchment = parchment),
             shape = shape,
-            color = bubbleColor,
+            color = Color.Transparent,
             border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
             shadowElevation = 2.dp
         ) {
@@ -9910,22 +9885,22 @@ private fun ChatBubble(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            if (message.isUser) "Я" else "AI",
+                            if (message.isUser) (if (ru) "Я" else "Me") else "L",
                             color = accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black
                         )
                     }
                     Text(
-                        if (message.isUser) "Вы" else "AI-помощник",
-                        color = FriendlyUi.TextSecondary,
+                        if (message.isUser) (if (ru) "Вы" else "You") else (if (ru) "Луми · AI" else "Lumi · AI"),
+                        color = textColor.copy(alpha = .78f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
                         timeString,
-                        color = FriendlyUi.TextSecondary,
+                        color = textColor.copy(alpha = .65f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -9957,9 +9932,9 @@ private fun ChatBubble(
                             color = accent
                         )
                         Text(
-                            "Анализирую блюдо…",
+                            if (ru) "Анализирую блюдо…" else "Analyzing the meal…",
                             fontSize = 13.sp,
-                            color = FriendlyUi.Text,
+                            color = textColor,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -10009,7 +9984,7 @@ private fun ChatBubble(
                             text = message.text,
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
-                            color = FriendlyUi.Text,
+                            color = textColor,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -19431,6 +19406,7 @@ private fun CalendarScreen(
     history: List<DayRecord>,
     statHistory: List<DailyStats>,
     stats: DailyStats,
+    mealDiary: List<MealDiaryEntry>,
     progress: ProgressState,
     appearance: PetAppearance,
     profile: UserProfile,
@@ -19438,7 +19414,9 @@ private fun CalendarScreen(
     selectedDetails: DayDetails?,
     themeMode: SpiritPawThemeMode,
     onDateClick: (String) -> Unit,
-    onDismissDetails: () -> Unit
+    onDismissDetails: () -> Unit,
+    onWater: () -> Unit,
+    onAddRecord: () -> Unit,
 ) {
     val language = LocalAppLanguage.current
     var showAboutMe by rememberSaveable { mutableStateOf(false) }
@@ -19452,120 +19430,32 @@ private fun CalendarScreen(
         )
         return
     }
-    val readiness = engineResult.scores.dailyScore.coerceIn(0, 100)
-    val calendarHistory = remember(history, statHistory, stats, readiness) {
-        val scoreByDate = history.associate { it.date to it.score }.toMutableMap()
-        if (stats.date.isNotBlank()) scoreByDate[stats.date] = readiness
-        val allDates = (history.map { it.date } + statHistory.map { it.date } + listOf(stats.date))
-            .filter { it.isNotBlank() }
-            .distinct()
-            .sorted()
-        allDates.map { date -> DayRecord(date, scoreByDate[date] ?: 0) }
-    }
-    val historyByMonth = remember(calendarHistory, language) { groupHistoryByMonth(calendarHistory, appLocale(language)) }
-    val currentWeekStats = remember(statHistory, stats) { buildCurrentWeekStats(statHistory, stats) }
-    val weeklySteps = currentWeekStats.sumOf { it.steps }
-    val averageSteps = weeklySteps / 7
-    val chartValues = currentWeekStats.map { it.steps }
-    val weeklyTrainingXp = currentWeekStats.sumOf {
-        it.exerciseReps + it.activeMinutes * 2 + it.warmupMinutes + it.yogaSessions * 25
-    }
     val sheetState = rememberModalBottomSheetState()
-
     if (selectedDetails != null) {
         ModalBottomSheet(
             onDismissRequest = onDismissDetails,
             sheetState = sheetState,
-            containerColor = FriendlyUi.CanvasTop,
-            contentColor = FriendlyUi.Text,
+            containerColor = StoryPalette.Ink,
+            contentColor = StoryPalette.Cream,
             shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 4.dp)
-                        .size(width = 52.dp, height = 5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(FriendlyUi.Outline)
-                )
-            }
         ) {
             ChronicleDayDetailsSheet(selectedDetails)
         }
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(FriendlyUi.appBackground())
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 30.dp)
-        ) {
-            item {
-                FriendlyHeader(
-                    title = "Статистика",
-                    subtitle = "Следи за прогрессом",
-                    trailing = {
-                        FriendlyIconButton(
-                            iconRes = R.drawable.ic_stats_profile,
-                            contentDescription = uiTranslate(language, "Profile"),
-                            accent = FriendlyUi.Blue,
-                            onClick = { showAboutMe = true }
-                        )
-                    }
-                )
-            }
-
-            item {
-                PixelStatsSummaryCard(
-                    level = progress.level,
-                    streak = currentStreak,
-                    weeklyXp = weeklyTrainingXp
-                )
-            }
-
-            item {
-                FriendlyActivityChartCard(
-                    values = chartValues,
-                    weeklySteps = weeklySteps,
-                    averageSteps = averageSteps,
-                    stepGoal = engineResult.targets.stepGoal
-                )
-            }
-
-            item {
-                PixelTrainingStatsCard(currentWeekStats = currentWeekStats)
-            }
-
-            item {
-                FriendlySectionTitle("Календарь активности", action = "Все дни")
-            }
-
-            if (historyByMonth.isEmpty()) {
-                item {
-                    FriendlyCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = FriendlyUi.Surface,
-                        padding = PaddingValues(20.dp)
-                    ) {
-                        Text("Пока нет сохранённых дней", color = FriendlyUi.Text, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Завершите дневную цель — первый день появится здесь.", color = FriendlyUi.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            } else {
-                historyByMonth.forEach { month ->
-                    item {
-                        FriendlyChronicleMonthCard(month = month, onDateClick = onDateClick)
-                    }
-                }
-            }
-        }
-    }
+    StoryJournalScreen(
+        currentStreak = currentStreak,
+        history = history,
+        statHistory = statHistory,
+        stats = stats,
+        meals = mealDiary,
+        progress = progress,
+        targets = engineResult.targets,
+        language = language,
+        onWater = onWater,
+        onAddRecord = onAddRecord,
+        onShowProfile = { showAboutMe = true },
+        onDateDetails = onDateClick,
+    )
 }
 
 @Composable
@@ -21622,6 +21512,10 @@ private fun FriendlySettingsChoiceChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    if (LocalStoryEnabled.current) {
+        StoryChoiceChip(label, selected, onClick, modifier)
+        return
+    }
     Surface(
         modifier = modifier
             .height(48.dp)
@@ -22073,6 +21967,10 @@ private fun TargetRow(label: String, value: String, accent: Color = FriendlyUi.P
 
 @Composable
 private fun ProfileChoiceChip(label: String, selected: Boolean, accent: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (LocalStoryEnabled.current) {
+        StoryChoiceChip(label, selected, onClick, modifier)
+        return
+    }
     val shape = RoundedCornerShape(20.dp)
     Surface(
         modifier = modifier
@@ -22101,6 +21999,13 @@ private fun ProfileChoiceChip(label: String, selected: Boolean, accent: Color, m
 
 @Composable
 private fun FriendlySettingsStepperButton(symbol: String, accent: Color, filled: Boolean, onClick: () -> Unit) {
+    if (LocalStoryEnabled.current) {
+        Box(Modifier.size(48.dp).storyFrame(highlighted = filled).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center) {
+            Text(symbol, color = StoryPalette.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        return
+    }
     Surface(
         modifier = Modifier
             .size(48.dp)
