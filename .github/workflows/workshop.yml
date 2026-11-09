@@ -176,7 +176,7 @@ jobs:
           mkdir -p native-apk
           cp "${PHONE_APKS[0]}" native-apk/mobile-debug.apk
       - name: Test native evidence reuse guards
-        run: python3 -m unittest discover -s tools -p 'test_reuse_workshop_baseline.py' -v
+        run: python3 -m unittest discover -s tools -p 'test_reuse_workshop_baseline.py' -v && python3 -m unittest discover -s tools -p 'test_workshop_scroll.py' -v
       - name: Retain complete passed baseline for the identical source APK
         if: ${{ env.RUN_NATIVE == 'true' && inputs.artifact_run_id != '' }}
         shell: bash

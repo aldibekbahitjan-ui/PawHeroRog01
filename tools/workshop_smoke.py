@@ -58,27 +58,75 @@ def eventually(check, description: str, timeout: float = 15):
         time.sleep(.4)
 
 
+def center_in_scroll_viewport(tree: ET.Element, node: ET.Element, width: int, height: int) -> bool:
+    values = re.findall(r"-?\d+", node.get("bounds", ""))
+    if len(values) != 4:
+        return False
+    x1, y1, x2, y2 = map(int, values)
+    cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+    if not (0 < cx < width and 0 < cy < height):
+        return False
+    parents = {child: parent for parent in tree.iter("node") for child in parent}
+    parent = parents.get(node)
+    while parent is not None:
+        if parent.get("scrollable") == "true":
+            bounds = re.findall(r"-?\d+", parent.get("bounds", ""))
+            if len(bounds) == 4:
+                left, top, right, bottom = map(int, bounds)
+                if not (left + 2 < cx < right - 2 and top + 2 < cy < bottom - 2):
+                    return False
+        parent = parents.get(parent)
+    return True
+
+
+def scroll_gesture(tree: ET.Element, width: int, height: int, toward_top: bool = False) -> dict:
+    """Use the foreground vertical list's visible bounds, including modal lists."""
+    candidates = []
+    for node in tree.iter("node"):
+        if node.get("scrollable") != "true" or node.get("enabled", "true") != "true":
+            continue
+        values = re.findall(r"-?\d+", node.get("bounds", ""))
+        if len(values) != 4:
+            continue
+        left, top, right, bottom = map(int, values)
+        left, top, right, bottom = max(0, left), max(0, top), min(width, right), min(height, bottom)
+        if right - left > width * .45 and bottom - top > height * .12:
+            candidates.append((node, left, top, right, bottom))
+    if not candidates:
+        raise RuntimeError("No visible vertical scroll container for the requested workshop action")
+    # A foreground dialog is emitted after its underlying workshop list.
+    node, left, top, right, bottom = candidates[-1]
+    first, last = ((.20, .80) if toward_top else (.80, .20))
+    return {"resource_id": node.get("resource-id", ""), "bounds": [left, top, right, bottom],
+            "from": [(left + right) // 2, round(top + (bottom - top) * first)],
+            "to": [(left + right) // 2, round(top + (bottom - top) * last)]}
+
+
 class WorkshopSmoke(Smoke):
     def exact_id(self, resource: str, root: ET.Element | None = None, *, enabled: bool = True):
         tree = root if root is not None else self.tree()
         return next((node for node in tree.iter("node")
                      if node.get("resource-id") == resource and self.visible(node)
+                     and center_in_scroll_viewport(tree, node, self.width, self.height)
                      and (not enabled or node.get("enabled", "true") == "true")), None)
 
     def find_id(self, resource: str, *, top: bool = False, attempts: int = 10):
         for attempt in range(attempts + 1):
-            node = self.exact_id(resource)
+            root = self.tree()
+            node = self.exact_id(resource, root)
             if node is not None:
                 return node
             if attempt < attempts:
-                self.scroll(toward_top=top)
+                self.scroll(toward_top=top, root=root)
         raise RuntimeError("Workshop UI action is not reachable: " + resource)
 
-    def scroll(self, *, toward_top: bool = False):
-        # The list sits between the persistent player bar and bottom navigation.
-        start, end = ((.36, .78) if toward_top else (.78, .36))
-        adb("shell", "input", "swipe", str(self.width // 2), str(round(self.height * start)),
-            str(self.width // 2), str(round(self.height * end)), "350")
+    def scroll(self, *, toward_top: bool = False, root: ET.Element | None = None):
+        gesture = scroll_gesture(root if root is not None else self.tree(), self.width, self.height, toward_top)
+        target = (gesture["resource_id"], tuple(gesture["bounds"]))
+        if getattr(self, "_last_scroll_target", None) != target:
+            self.step("ui-scroll-container", json.dumps(gesture))
+            self._last_scroll_target = target
+        adb("shell", "input", "swipe", *(str(value) for value in gesture["from"] + gesture["to"]), "350")
         time.sleep(.3)
 
     def tap_id(self, resource: str, *, top: bool = False):
@@ -130,11 +178,12 @@ class WorkshopSmoke(Smoke):
         for _ in range(16):
             root = self.tree()
             seen.update(node.get("resource-id", "")[len(prefix):] for node in root.iter("node")
-                        if node.get("resource-id", "").startswith(prefix) and self.visible(node))
+                        if node.get("resource-id", "").startswith(prefix) and self.visible(node)
+                        and center_in_scroll_viewport(root, node, self.width, self.height))
             if wanted <= seen:
                 self.step(name, "Actual scrollable catalogue exposed " + ", ".join(sorted(wanted)))
                 return
-            self.scroll()
+            self.scroll(root=root)
         raise RuntimeError(f"Catalogue {name} missing actual cards: {sorted(wanted - seen)}")
 
     def real_survivor_loot(self):
