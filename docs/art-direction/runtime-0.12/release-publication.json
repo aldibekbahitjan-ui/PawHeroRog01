@@ -1,0 +1,41 @@
+{
+  "private_repository": true,
+  "release_id": 439226806,
+  "draft": false,
+  "prerelease": true,
+  "tag_name": "v0.12.0-workshop",
+  "tag_sha": "186338188b7bcd82c61b09b660738ffd644d7432",
+  "html_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/tag/v0.12.0-workshop",
+  "native_run": 42676954176,
+  "native_conclusion": "success",
+  "assets": [
+    {
+      "id": 728610446,
+      "name": "PawHero-0.12.0-workshop.apk",
+      "size": 387131791,
+      "digest": "sha256:e2e9950b28de3b57c8816b1599cc52cb8e4785264c9022a7bdb2b10d0a4fe2dd",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.12.0-workshop/PawHero-0.12.0-workshop.apk"
+    },
+    {
+      "id": 728610999,
+      "name": "PawHero-AndroidStudio-0.12.0-workshop.zip",
+      "size": 310657074,
+      "digest": "sha256:56f16bd7514644a0663cb10e6d865e4ad52d066c64b4e694757602d23dfc73d4",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.12.0-workshop/PawHero-AndroidStudio-0.12.0-workshop.zip"
+    },
+    {
+      "id": 728610878,
+      "name": "PawHero-Wear-0.12.0.apk",
+      "size": 32587766,
+      "digest": "sha256:df79d5de11a5934c7f15dff1215047a9f80d0e5f0893f276fdb49d7c064c4fa4",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.12.0-workshop/PawHero-Wear-0.12.0.apk"
+    },
+    {
+      "id": 728612078,
+      "name": "SHA256SUMS.txt",
+      "size": 292,
+      "digest": "sha256:edaef48c6a33ec5c038f8d635f1dba3a9dc36b6866723c11fda5f2abf924cce3",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.12.0-workshop/SHA256SUMS.txt"
+    }
+  ]
+}

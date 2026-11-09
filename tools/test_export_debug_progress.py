@@ -65,6 +65,23 @@ class FixtureAdb:
 
 
 class ExportProgressTest(unittest.TestCase):
+    def test_workshop_equipment_stock_and_selection_transfer_without_run_reservations(self):
+        source = state_fixture()
+        source["rpgMeta"].update(
+            workshopSchemaVersion=1, craftedForgeItemIds=["iron_sword"],
+            forgeItemLevels={"iron_sword": 2}, equippedForgeItemIds=["iron_sword"],
+            brewedPotionIds=["bloodroot_tonic"], selectedPotionId="bloodroot_tonic",
+            workshopRunPreparations=[{"runId": "local-active-run", "potionId": "focus_potion"}],
+        )
+        before = copy.deepcopy(source)
+        actual = json.loads(export.portable_backup(source, now_millis=1))["state"]["rpgMeta"]
+        self.assertEqual(actual["workshopRunPreparations"], [])
+        self.assertEqual(actual["forgeItemLevels"], {"iron_sword": 2})
+        self.assertEqual(actual["equippedForgeItemIds"], ["iron_sword"])
+        self.assertEqual(actual["selectedPotionId"], "bloodroot_tonic")
+        self.assertEqual(actual["brewedPotionIds"], ["bloodroot_tonic"])
+        self.assertEqual(source, before)
+
     def reader(self, files):
         runner = FixtureAdb(files)
         return export.AdbReader("fixture-device", runner), runner

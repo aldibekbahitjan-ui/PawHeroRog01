@@ -260,6 +260,12 @@ data class RpgMetaState(
     val craftedEquipmentIds: List<String> = emptyList(),
     val equippedEquipmentIds: List<String> = emptyList(),
     val craftedForgeItemIds: List<String> = emptyList(),
+    // Equipment has one weapon and one armour slot for each combat class.
+    val workshopSchemaVersion: Int = 0,
+    val forgeItemLevels: Map<String, Int> = emptyMap(),
+    val equippedForgeItemIds: List<String> = emptyList(),
+    val selectedPotionId: String = "",
+    val workshopRunPreparations: List<WorkshopRunPreparation> = emptyList(),
     val brewedPotionIds: List<String> = emptyList(),
     val activeCombatKit: CombatKit = CombatKit.SPIRIT_DEFAULT,
     val enchantedSkillIds: List<String> = emptyList(),

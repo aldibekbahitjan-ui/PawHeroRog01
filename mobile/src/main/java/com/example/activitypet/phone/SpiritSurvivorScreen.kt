@@ -89,6 +89,9 @@ import com.example.activitypet.engine.SurvivorStepClock
 import com.example.activitypet.engine.FallenHeroSnapshot
 import com.example.activitypet.engine.EchoRules
 import com.example.activitypet.engine.CombatKit
+import com.example.activitypet.engine.WorkshopBonuses
+import com.example.activitypet.engine.WorkshopRules
+import com.example.activitypet.engine.WorkshopRunPreparation
 import com.example.activitypet.engine.RpgMetaState
 import com.example.activitypet.engine.SpiritType
 import androidx.lifecycle.Lifecycle
@@ -182,48 +185,10 @@ private data class ActiveRunPotion(
     val runEffect: String,
 )
 
-private val runPotionCatalog = listOf(
-    ActiveRunPotion(
-        id = "minor_healing_flask",
-        icon = "🧪",
-        title = "Minor Healing Flask",
-        hudLabel = "Heal",
-        runEffect = "Auto-heals once when HP drops low."
-    ),
-    ActiveRunPotion(
-        id = "swamp_walker_elixir",
-        icon = "🌿",
-        title = "Swamp Walker Elixir",
-        hudLabel = "Swamp",
-        runEffect = "Reduces swamp movement penalty and softens slows."
-    ),
-    ActiveRunPotion(
-        id = "thorn_guard_draught",
-        icon = "🌵",
-        title = "Thorn Guard Draught",
-        hudLabel = "Guard",
-        runEffect = "Reduces thorn and hazard damage."
-    ),
-    ActiveRunPotion(
-        id = "hunters_brew",
-        icon = "🏃",
-        title = "Hunter's Brew",
-        hudLabel = "Speed",
-        runEffect = "+10% movement speed for the run."
-    ),
-    ActiveRunPotion(
-        id = "focus_potion",
-        icon = "🔮",
-        title = "Focus Potion",
-        hudLabel = "Focus",
-        runEffect = "Shorter skill cooldowns for the run."
-    ),
-)
-
-private fun activeRunPotionsFrom(meta: RpgMetaState): List<ActiveRunPotion> {
-    val prepared = meta.brewedPotionIds.toSet()
-    return runPotionCatalog.filter { it.id in prepared }
-}
+private fun activeRunPotionsFrom(potionId: String): List<ActiveRunPotion> =
+    WorkshopRules.potions.filter { it.id == potionId }.map { potion ->
+        ActiveRunPotion(potion.id, "✦", potion.titleRu, potion.titleRu, potion.descriptionRu)
+    }
 
 private fun hasActivePotion(activePotions: List<ActiveRunPotion>, id: String): Boolean =
     activePotions.any { it.id == id }
@@ -966,6 +931,7 @@ private fun RunBackgroundMusic() {
 fun SpiritSurvivorScreen(
     engineResult: EngineResult,
     meta: RpgMetaState,
+    workshopPreparation: WorkshopRunPreparation? = null,
     onSelectSpirit: (SpiritType) -> Unit,
     onSaveRun: suspend (bestTimeSeconds: Int, kills: Int, crystals: Int, highestWave: Int, resources: ResourceBundle, ratLordDefeated: Boolean, moonfangHunterDefeated: Boolean, consumedPotionIds: List<String>, defeatedEchoId: String?, fallenHero: FallenHeroSnapshot) -> Boolean,
     onAbandonRun: () -> Unit = {},
@@ -975,7 +941,22 @@ fun SpiritSurvivorScreen(
     riftPactId: String = "druid_guidance",
     testLabMode: Boolean = false,
 ) {
-    val heroStats: HeroStats = remember(engineResult) { mapHeroStats(engineResult) }
+    // The persisted preparation is immutable for this run, even if inventory changes.
+    val workshopBonuses = workshopPreparation?.bonuses ?: WorkshopRules.equipmentBonuses(meta)
+    val workshopModifiers = remember(workshopBonuses) { SurvivorWorkshopModifiers.from(workshopBonuses) }
+    val heroStats: HeroStats = remember(engineResult, workshopModifiers) {
+        mapHeroStats(engineResult).let { base ->
+            base.copy(
+                maxHp = base.maxHp + workshopModifiers.maxHpBonus,
+                damage = base.damage + workshopModifiers.attackBonus,
+                moveSpeed = base.moveSpeed * workshopModifiers.moveSpeedMultiplier,
+                critChance = (base.critChance + workshopModifiers.critChanceBonus).coerceAtMost(.55f),
+                defense = 1f - (1f - base.defense) * workshopModifiers.incomingDamageMultiplier,
+                cooldownFactor = base.cooldownFactor * workshopModifiers.cooldownMultiplier,
+            )
+        }
+    }
+    val workshopSummary = survivorWorkshopSummary(workshopPreparation, meta)
     var seed by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var inRun by remember { mutableStateOf(startInRun) }
     var lastSummary by remember { mutableStateOf<String?>(null) }
@@ -990,8 +971,11 @@ fun SpiritSurvivorScreen(
     val craftedForgeItemSet = remember(meta.craftedForgeItemIds) { meta.craftedForgeItemIds.toSet() }
     val craftedBossHunterCharmActive = "boss_hunter_charm" in craftedForgeItemSet
     val bossEquipmentDamageMultiplier = if (bossHunterCharmEquipped || craftedBossHunterCharmActive) 1.25f else 1f
-    val activeRunPotions = remember(seed, meta.brewedPotionIds) { activeRunPotionsFrom(meta) }
-    val consumedPotionIds = remember(seed, activeRunPotions) { activeRunPotions.map { it.id } }
+    val activeRunPotions = remember(workshopPreparation?.potionId) {
+        activeRunPotionsFrom(workshopPreparation?.potionId.orEmpty())
+    }
+    // Exactly one selected potion was already charged by beginWorkshopRun.
+    val consumedPotionIds = emptyList<String>()
 
     val theme: BiomeTheme = remember(engineResult, seed, selectedMap) { chooseBiome(engineResult, seed, selectedMap) }
     val mapBackground: ImageBitmap = ImageBitmap.imageResource(id = rpgRunBackgroundRes(selectedMap))
@@ -1056,13 +1040,15 @@ fun SpiritSurvivorScreen(
                 seed = seed,
                 bossDamageMultiplier = bossEquipmentDamageMultiplier,
                 runMaterialCapacity = when ((if (meta.storageBuilt) meta.storageLevel else 0).coerceIn(0, 7)) { 0 -> 25; 1 -> 100; 2 -> 250; 3 -> 500; 4 -> 1000; 5 -> 2000; 6 -> 4000; else -> 7500 },
-                activeCombatKit = meta.activeCombatKit,
+                activeCombatKit = workshopPreparation?.combatKit ?: meta.activeCombatKit,
                 activeRunPotions = activeRunPotions,
+                workshopBonuses = workshopBonuses,
+                workshopSummary = workshopSummary,
                 enchantedSkillIds = meta.enchantedSkillIds,
                 riftPactId = riftPactId,
                 hunterTrainingLevel = meta.hunterTrainingLevel,
                 hunterScoutBuffActive = meta.hunterScoutBuffActive,
-                craftedForgeItemIds = meta.craftedForgeItemIds,
+                craftedForgeItemIds = meta.craftedForgeItemIds.filterNot { id -> WorkshopRules.gear.any { it.id == id } },
                 testLabMode = testLabMode,
                 onCompleted = { summary, fallenHero ->
                     onSaveRun(summary.bestTimeSeconds, summary.kills, summary.crystals, summary.wave, summary.resources,
@@ -1686,6 +1672,8 @@ private fun SpiritRunView(
     runMaterialCapacity: Int,
     activeCombatKit: CombatKit,
     activeRunPotions: List<ActiveRunPotion>,
+    workshopBonuses: WorkshopBonuses,
+    workshopSummary: String,
     enchantedSkillIds: List<String>,
     riftPactId: String,
     hunterTrainingLevel: Int,
@@ -1707,15 +1695,15 @@ private fun SpiritRunView(
     val hasHealingFlask = hasActivePotion(activeRunPotions, "minor_healing_flask")
     val hasSwampWalkerElixir = hasActivePotion(activeRunPotions, "swamp_walker_elixir")
     val hasThornGuardDraught = hasActivePotion(activeRunPotions, "thorn_guard_draught")
-    val hasHuntersBrew = hasActivePotion(activeRunPotions, "hunters_brew")
-    val hasFocusPotion = hasActivePotion(activeRunPotions, "focus_potion")
+    val workshopDodgeChance = SurvivorWorkshopModifiers.from(workshopBonuses).dodgeChance
+    val workshopPoisonDamageMultiplier = SurvivorWorkshopModifiers.from(workshopBonuses).incomingDamageMultiplier
     val activeSkillEnchantments = remember(enchantedSkillIds) { enchantedSkillIds.toSet() }
     val hasSpiritSkillEcho = hasSkillEnchant(activeSkillEnchantments, "spirit_skill_echo")
     val hasFlameRuneAmplifier = hasSkillEnchant(activeSkillEnchantments, "flame_rune_amplifier")
     val hasFrostRuneBinding = hasSkillEnchant(activeSkillEnchantments, "frost_rune_binding")
     val hasFocusChannel = hasSkillEnchant(activeSkillEnchantments, "focus_channel")
     val hasArcaneOverload = hasSkillEnchant(activeSkillEnchantments, "arcane_overload")
-    val potionMoveSpeedMul = if (hasHuntersBrew) 1.10f else 1f
+    val potionMoveSpeedMul = 1f // Workshop speed is part of the snapshotted HeroStats.
     val potionHazardDamageMul = if (hasThornGuardDraught) 0.72f else 1f
     val pactMoveSpeedMul = druidPactMoveSpeedMultiplier(riftPactId)
     val pactHazardDamageMul = druidPactHazardDamageMultiplier(riftPactId)
@@ -1730,11 +1718,11 @@ private fun SpiritRunView(
     val hunterRareBonus = if (hunterLevel >= 5) 1 else 0
     val activeForgeItems = remember(craftedForgeItemIds) { craftedForgeItemIds.toSet() }
     val forgeHeroDamageMultiplier = if ("iron_fang_ring" in activeForgeItems) 1.10f else 1f
-    val forgeIncomingDamageMultiplier = if ("guardian_plate" in activeForgeItems) 0.90f else 1f
+    val forgeIncomingDamageMultiplier = 1f // Equipped armour is already applied to HeroStats.
     val forgeChampionDamageMultiplier = if ("champion_mark" in activeForgeItems) 1.15f else 1f
-    val forgeWardenDamageMultiplier = if ("warden_breaker" in activeForgeItems) 1.20f else 1f
+    val forgeWardenDamageMultiplier = 1f // Equipped weapons are already applied to HeroStats.
     val enchantCooldownMul = if (hasFocusChannel) 0.92f else 1f
-    val effectiveCooldownFactor = stats.cooldownFactor * (if (hasFocusPotion) 0.86f else 1f) * enchantCooldownMul
+    val effectiveCooldownFactor = stats.cooldownFactor * enchantCooldownMul
     val spiritSkillDamageMul = when {
         hasSpiritSkillEcho && hasArcaneOverload -> 1.18f
         hasSpiritSkillEcho -> 1.10f
@@ -2813,42 +2801,14 @@ private fun SpiritRunView(
 
 
 
-    fun resourceDropForEnemy(enemy: Enemy): ResourceBundle {
-        fun roll(chance: Float): Boolean = random.nextFloat() < (chance * pactLootChanceMul * hunterLootChanceMul).coerceAtMost(0.85f)
-        return when (enemy.kind) {
-            EnemyKind.SCOUT -> ResourceBundle(
-                wood = if (roll(0.0125f)) 1 else 0,
-                slime = if (roll(0.0100f)) 1 else 0,
-            )
-            EnemyKind.CASTER -> ResourceBundle(
-                runeDust = if (roll(0.0025f)) 1 else 0,
-                spiritShard = if (roll(0.00125f)) 1 else 0,
-            )
-            EnemyKind.TANK -> ResourceBundle(
-                stone = if (roll(0.0075f)) 1 else 0,
-                ironScrap = if (roll(0.0050f)) 1 else 0,
-            )
-            EnemyKind.ELITE -> ResourceBundle(
-                ironScrap = if (roll(0.0100f)) 1 else 0,
-                runeDust = if (roll(0.0050f)) 1 else 0,
-                spiritShard = if (roll(0.0025f)) 1 else 0,
-            )
-            EnemyKind.CHAMPION -> ResourceBundle(
-                stone = if (roll(0.0125f)) 1 else 0,
-                ironScrap = if (roll(0.0100f)) 1 else 0,
-                spiritShard = if (roll(0.00375f)) 1 else 0,
-            )
-            EnemyKind.BOSS -> when (enemy.bossId) {
-                BossId.BANSHI -> ResourceBundle(runeDust = 3 + hunterBossBonus, spiritShard = 3 + hunterBossBonus)
-                BossId.GRAVE_WARDEN -> ResourceBundle(graveBone = 3 + hunterBossBonus, wardenSeal = 1)
-                BossId.SWAMP_MATRIARCH -> ResourceBundle(toxicSpores = 4 + hunterNatureBonus, swampHeart = 1)
-                BossId.RAT_LORD -> ResourceBundle(toxicSpores = 3 + hunterNatureBonus, runeDust = 4 + hunterBossBonus, spiritShard = 1 + hunterRareBonus)
-                BossId.RUNE_LICH -> ResourceBundle(runeDust = 8 + hunterBossBonus, lichSigil = 1)
-                BossId.MOONFANG_HUNTER -> ResourceBundle(ironScrap = 8 + hunterBossBonus, spiritShard = 4 + hunterRareBonus)
-                else -> ResourceBundle(spiritShard = 1)
-            }
-        }
-    }
+    fun resourceDropForEnemy(enemy: Enemy): ResourceBundle = survivorMonsterLoot(
+        kind = enemy.kind.name,
+        bossId = enemy.bossId?.name,
+        biome = theme.type.name,
+        roll = random.nextInt(1000),
+        rareChanceMultiplier = pactLootChanceMul * hunterLootChanceMul,
+        hunterLevel = hunterLevel,
+    )
 
     fun summonMinionNearBoss(boss: Enemy, kind: EnemyKind): Enemy? {
         val angle = random.nextFloat() * 2f * PI.toFloat()
@@ -2996,6 +2956,10 @@ private fun SpiritRunView(
         criticalHit: Boolean = false,
         applyHuntersMark: Boolean = false,
     ) {
+        if (rawDamage > 0f && workshopDodgeChance > 0f && random.nextFloat() < workshopDodgeChance) {
+            rpgToast = "Уклонение"; rpgToastTimer = .7f
+            return
+        }
         if (rawDamage > 0f) {
             hp -= max(minimumDamage, rawDamage * ((1f - stats.defense) * damageTakenMul))
         }
@@ -3728,9 +3692,9 @@ private fun SpiritRunView(
             val playerMaxHp = stats.maxHp + bonusHp
             val hpBeforeCombatWhileRoot = hp
             val poisonPercent = max(if (persistentPoisonActive) 0.02f else 0f, timedPoisonPercentPerSecond)
-            if (poisonPercent > 0f) hp -= playerMaxHp * poisonPercent * forgeIncomingDamageMultiplier * dt
+            if (poisonPercent > 0f) hp -= playerMaxHp * poisonPercent * workshopPoisonDamageMultiplier * dt
             if (playerBleedTimer > 0f && playerBleedPercentPerSecond > 0f) {
-                hp -= playerMaxHp * playerBleedPercentPerSecond * forgeIncomingDamageMultiplier * dt
+                hp -= playerMaxHp * playerBleedPercentPerSecond * workshopPoisonDamageMultiplier * dt
             }
             if (emergencyFlaskAvailable && hp > 0f && hp <= (stats.maxHp + bonusHp) * 0.34f) {
                 val healAmount = max(34f, (stats.maxHp + bonusHp) * 0.38f)
@@ -4250,7 +4214,7 @@ private fun SpiritRunView(
                 }
                 if (enemy.banshiChokeTimer > 0f) {
                     enemy.banshiChokeTimer = max(0f, enemy.banshiChokeTimer - dt)
-                    hp -= playerMaxHp * 0.03f * forgeIncomingDamageMultiplier * dt
+                    hp -= playerMaxHp * 0.03f * workshopPoisonDamageMultiplier * dt
                     enemy.position = clampInsideWorld(player + Vec2(0f, -26f), worldWidth, worldHeight)
                     if (random.nextFloat() < 0.10f) {
                         particles += Particle(player, Vec2(0f, -22f), Color(0xFF67E8F9), 5f, 0.22f, 0.22f)
@@ -4498,7 +4462,7 @@ private fun SpiritRunView(
                             screenShake = max(screenShake, 0.35f)
                         }
                     } else {
-                        hp -= max(2.2f, contactBase * ((1f - stats.defense) * damageTakenMul)) * dt
+                        applyPlayerHit(rawDamage = contactBase * dt, minimumDamage = 2.2f * dt)
                     }
                     if (enemy.kind == EnemyKind.ELITE && enemy.dashTime > 0f) playerStunTimer = max(playerStunTimer, 0.30f)
                     if (enemy.kind == EnemyKind.BOSS && enemy.dashTime > 0f) playerStunTimer = max(playerStunTimer, 0.25f)
@@ -5174,6 +5138,7 @@ private fun SpiritRunView(
             kills = kills,
             crystals = crystals,
             materialSummary = runResources.summary(),
+            workshopSummary = workshopSummary,
             timeSeconds = elapsed.toInt(),
             riftReady = if (isMageCaster) !paused && levelUpChoices.isEmpty() else riftCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
             riftProgress = if (isMageCaster) 1f else (1f - (riftCooldown / max(0.1f, ((4.6f - riftCooldownBonus).coerceAtLeast(2.0f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
@@ -5658,6 +5623,7 @@ private fun InGameHudOverlay(
     fireballAimMode: Boolean,
     isMageCaster: Boolean,
     statusText: String?,
+    workshopSummary: String,
     skill1Title: String = "Rift",
     skill2Title: String = "Fireball",
     skill3Title: String = "Push",
@@ -5753,6 +5719,7 @@ private fun InGameHudOverlay(
                     Text("Приключение подождёт", color = MoonInk, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Text("Волна $wave  ·  Победы $kills  ·  Кристаллы $crystals", color = MoonInk.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     Text("Связь с духом: $petBondScore / 100", color = MoonInk.copy(alpha = 0.60f), fontSize = 12.sp)
+                    Text(workshopSummary, color = MoonAmber.copy(alpha = .90f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     MiniMap(Modifier, player, worldWidth, worldHeight, hazards, shrines, enemies, theme)
                     Surface(Modifier.fillMaxWidth().clickable(onClick = onPause), color = MoonAmber, shape = RoundedCornerShape(15.dp)) {
                         Text("Продолжить", color = MoonPanel, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(14.dp))

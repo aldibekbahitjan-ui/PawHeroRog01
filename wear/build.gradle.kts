@@ -12,8 +12,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 30
         targetSdk = 35
-        versionCode = 110
-        versionName = "0.11.0-haven"
+        versionCode = 120
+        versionName = "0.12.0-workshop"
     }
 
     buildFeatures {

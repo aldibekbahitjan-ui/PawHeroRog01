@@ -1,0 +1,107 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "earned-normal-run-start",
+      "details": "{\"attempt\": 1, \"fixture\": false, \"inherited_paused_run\": true, \"runs_before\": 0, \"kills_before\": 0, \"materials_before\": {\"wood\": 0, \"slime\": 0, \"stone\": 0, \"ironScrap\": 0, \"runeDust\": 0, \"spiritShard\": 0, \"toxicSpores\": 0, \"graveBone\": 0, \"wardenSeal\": 0, \"swampHeart\": 0, \"lichSigil\": 0}, \"actual_joystick_center\": [174, 1584], \"actual_ability_centers\": {\"dash\": [655, 1576], \"fireball\": [815, 1576], \"push\": [975, 1576]}}"
+    },
+    {
+      "step": "earned-empty-survivor-attempt-1",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "earned-empty-normal-run",
+      "details": "{\"attempt\": 1, \"actual_kills\": 1, \"collected_material_delta\": {}, \"runs_before\": 0, \"runs_after\": 1, \"movement_bursts\": 2}"
+    },
+    {
+      "step": "earned-normal-run-start",
+      "details": "{\"attempt\": 2, \"fixture\": false, \"inherited_paused_run\": false, \"runs_before\": 1, \"kills_before\": 1, \"materials_before\": {\"wood\": 0, \"slime\": 0, \"stone\": 0, \"ironScrap\": 0, \"runeDust\": 0, \"spiritShard\": 0, \"toxicSpores\": 0, \"graveBone\": 0, \"wardenSeal\": 0, \"swampHeart\": 0, \"lichSigil\": 0}, \"actual_joystick_center\": [174, 1584], \"actual_ability_centers\": {\"dash\": [655, 1576], \"fireball\": [815, 1576], \"push\": [975, 1576]}}"
+    },
+    {
+      "step": "earned-01-real-survivor-loot",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "earned-monster-materials",
+      "details": "{\"fixture\": false, \"actual_kills\": 5, \"collected_material_delta\": {\"runeDust\": 1}, \"saved_completed_run\": true, \"normal_combat_attempts\": [{\"attempt\": 1, \"actual_kills\": 1, \"collected_material_delta\": {}, \"runs_before\": 0, \"runs_after\": 1, \"movement_bursts\": 2}, {\"attempt\": 2, \"actual_kills\": 4, \"collected_material_delta\": {\"runeDust\": 1}, \"runs_before\": 1, \"runs_after\": 2, \"movement_bursts\": 3}]}"
+    },
+    {
+      "step": "fixture-scope",
+      "details": "Economy-only fixture installed on isolated emulator: built workshops, materials and one ripe plot; all non-economy state preserved. Fixture materials are not earned-loot evidence."
+    },
+    {
+      "step": "fixture-storage-restart",
+      "details": "120 wood persisted with storage Lv.2; initialization did not truncate it to 25"
+    },
+    {
+      "step": "ui-scroll-container",
+      "details": "{\"resource_id\": \"workshop_forge\", \"bounds\": [0, 310, 1080, 1300], \"from\": [540, 1102], \"to\": [540, 508]}"
+    },
+    {
+      "step": "fixture-warrior-four-items",
+      "details": "Actual scrollable catalogue exposed guardian_plate, iron_sword, scout_armor, warden_breaker"
+    },
+    {
+      "step": "fixture-mage-four-items",
+      "details": "Actual scrollable catalogue exposed astral_robe, ember_staff, frostweave_mantle, lunar_wand"
+    },
+    {
+      "step": "fixture-02-mage-catalogue",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "fixture-03-crafted-upgraded-equipped",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "fixture-forge-transactions",
+      "details": "Actual UI crafted sword I, paid exact recipe, upgraded to II, unequipped/equipped and preserved loadout/materials after force-stop; materials came from labelled fixture"
+    },
+    {
+      "step": "ui-scroll-container",
+      "details": "{\"resource_id\": \"workshop_storage\", \"bounds\": [0, 310, 1080, 1300], \"from\": [540, 1102], \"to\": [540, 508]}"
+    },
+    {
+      "step": "fixture-storage-eleven-materials",
+      "details": "Actual scrollable catalogue exposed graveBone, ironScrap, lichSigil, runeDust, slime, spiritShard, stone, swampHeart, toxicSpores, wardenSeal, wood"
+    },
+    {
+      "step": "fixture-04-storage",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "ui-scroll-container",
+      "details": "{\"resource_id\": \"workshop_alchemy\", \"bounds\": [0, 310, 1080, 1300], \"from\": [540, 1102], \"to\": [540, 508]}"
+    },
+    {
+      "step": "fixture-alchemy-five-potions",
+      "details": "Actual scrollable catalogue exposed bloodroot_tonic, focus_potion, frostguard_elixir, hunters_brew, moonstep_potion"
+    },
+    {
+      "step": "fixture-05-garden-harvest",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "fixture-06-potion-prepared",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "fixture-garden-alchemy",
+      "details": "Actual UI harvested labelled ripe plot, brewed Moonstep from its two herbs and selected one bottle; no fabricated health or device activity"
+    },
+    {
+      "step": "fixture-07-rog-prepared",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "fixture-08-rog-snapshot-restored",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "fixture-potion-once",
+      "details": "Normal Rog start consumed one selected bottle, snapshotted level-II weapon and real bonuses; same run/snapshot/one receipt survived force-stop without another charge"
+    }
+  ],
+  "scope": "Additional native 0.12 tests. FIRST: real Survivor continuation and up to two ordinary lobby retries, actual joystick/dash/aimed-skill controls, natural combat/death, GameOver saved confirmation and collected monster materials saved to actual inventory without modifying state. Empty completed runs are reported and never count as earned-loot proof. THEN: labelled isolated economy fixture (built workshops/materials/one ripe plot) exercises catalogue counts, exact craft/upgrade costs, equip/unequip, restart, harvest/brew, one selected potion and same Rog preparation after process death. Non-economy/profile/health records are preserved. Fixture materials are not claimed as earned loot. No physical integrations, balance or FPS coverage."
+}

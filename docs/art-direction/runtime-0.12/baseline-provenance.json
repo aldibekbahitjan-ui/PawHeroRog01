@@ -1,0 +1,11 @@
+{
+  "baseline_success": true,
+  "source_run_id": 42632955878,
+  "app_source_sha": "053930e5a2e8fcfbf96502f5bdba32064d485bea",
+  "native_artifact_id": 13684171952,
+  "native_artifact_digest": "sha256:b909681316bc113a94b85713d8af2a127aeb7ca47a35b90393320f20dc7b8228",
+  "apk_artifact_id": 13681694583,
+  "apk_artifact_digest": "sha256:5e21946c51e66f8f320ec012c0980bef517d70aa3adae08eb9f0183add00fd6f",
+  "scope": "Complete successful baseline reused for the identical immutable APK artifact; feature checks run fresh.",
+  "phone_apk_sha256": "e2e9950b28de3b57c8816b1599cc52cb8e4785264c9022a7bdb2b10d0a4fe2dd"
+}

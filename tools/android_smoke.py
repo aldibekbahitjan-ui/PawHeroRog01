@@ -732,10 +732,12 @@ class Smoke:
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             time.sleep(.4)
 
-    def product(self, *, haven: bool = False):
+    def product(self, *, haven: bool = False, expected_code: int | None = None, expected_name: str | None = None):
         """Exercise real manual hydration and a saved goal on the isolated fresh profile."""
         package = adb("shell", "dumpsys", "package", PACKAGE)
         code, version = (110, "0.11.0-haven") if haven else (100, "0.10.0-product")
+        code = expected_code if expected_code is not None else code
+        version = expected_name if expected_name is not None else version
         if (re.search(r"\bversionCode=" + str(code) + r"\b", package) is None
                 or re.search(r"(?m)^\s*versionName=" + re.escape(version) + r"\s*$", package) is None):
             raise RuntimeError(f"Product check requires the actual {code} / {version} APK")
@@ -789,7 +791,7 @@ class Smoke:
         # Restore the Home entry point before the existing village and game checks.
         self.scroll_find(("product_settings_open",), toward_top=True)
 
-    def run(self, apk: Path, *, village: bool = False, animation: bool = False, product: bool = False, haven: bool = False):
+    def run(self, apk: Path, *, village: bool = False, animation: bool = False, product: bool = False, haven: bool = False, expected_code: int | None = None, expected_name: str | None = None):
         adb("wait-for-device", timeout=90)
         adb("install", "-r", "-t", str(apk), timeout=180)
         adb("shell", "am", "force-stop", PACKAGE)
@@ -807,7 +809,7 @@ class Smoke:
         self.capture("02-home")
 
         if product or haven:
-            self.product(haven=haven)
+            self.product(haven=haven, expected_code=expected_code, expected_name=expected_name)
 
         if village or haven:
             self.village(haven=haven)
@@ -867,6 +869,8 @@ def main() -> int:
     parser.add_argument("--animation", action="store_true", help="Also enter actual Rog combat, verify facing and pause an attack presentation")
     parser.add_argument("--product", action="store_true", help="Also verify real hydration entry, settings goals and persistence across a process restart")
     parser.add_argument("--haven", action="store_true", help="Also verify the actual 0.11 Haven residents, pause, dialogue and stream/bridge navigation")
+    parser.add_argument("--expected-version-code", type=int, default=None)
+    parser.add_argument("--expected-version-name", default=None)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"success": False, "package": PACKAGE, "steps": [],
@@ -876,7 +880,7 @@ def main() -> int:
     if args.animation:
         report["scope"] += " Animation: normal Rog skill/dice navigation into combat, opposing sprite facing, paused event freeze, attack/cast presentation and optional native recording. No frame-rate or AAA-quality certification."
     if args.product or args.haven:
-        report["scope"] += " Product: actual version " + ("110 / 0.11.0-haven" if args.haven else "100 / 0.10.0-product") + ", manual +250 ml water entry, editable daily hydration goal, Home update and persistence after force-stop/restart; no health provider data is fabricated. With --animation, the same paused Rog combat event and actors must also restore after normal Home re-entry following process death."
+        report["scope"] += " Product: actual version " + (str(args.expected_version_code) + " / " + args.expected_version_name if args.expected_version_code is not None and args.expected_version_name is not None else ("110 / 0.11.0-haven" if args.haven else "100 / 0.10.0-product")) + ", manual +250 ml water entry, editable daily hydration goal, Home update and persistence after force-stop/restart; no health provider data is fabricated. With --animation, the same paused Rog combat event and actors must also restore after normal Home re-entry following process death."
     if args.haven:
         report["scope"] += " Haven: actual NPC displacement, world freeze in destinations, resident conversation, blocked water tap and safe bank-to-bank bridge walking; optional original Android village clip, no FPS claim."
     smoke = None
@@ -884,7 +888,7 @@ def main() -> int:
         if not args.apk.is_file():
             raise FileNotFoundError(args.apk)
         smoke = Smoke(args.output)
-        smoke.run(args.apk, village=args.village, animation=args.animation, product=args.product, haven=args.haven)
+        smoke.run(args.apk, village=args.village, animation=args.animation, product=args.product, haven=args.haven, expected_code=args.expected_version_code, expected_name=args.expected_version_name)
         report["success"] = True
     except Exception as exc:
         report["error"] = str(exc)
