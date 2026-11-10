@@ -3,9 +3,23 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from workshop_smoke import center_in_scroll_viewport, scroll_gesture
+from android_smoke import Smoke
 
 
 class WorkshopScrollTest(unittest.TestCase):
+    def test_baseline_does_not_tap_home_water_action_hidden_behind_navigation(self):
+        tree = ET.fromstring('<hierarchy><node scrollable="true" bounds="[0,63][1080,1558]"><node resource-id="product_water_value" bounds="[593,1482][772,1558]" /><node resource-id="product_water_add_250" bounds="[794,1577][807,1621]" /></node></hierarchy>')
+        smoke = Smoke.__new__(Smoke)
+        smoke.width, smoke.height = 1080, 1920
+        self.assertIsNotNone(smoke.find(('product_water_value',), tree))
+        self.assertIsNone(smoke.find(('product_water_add_250',), tree))
+        action = scroll_gesture(tree, smoke.width, smoke.height)
+        self.assertLess(action['from'][1], 1558)
+        self.assertGreater(action['from'][1], 63)
+        button = next(n for n in tree.iter('node') if n.get('resource-id') == 'product_water_add_250')
+        button.set('bounds', '[600,1200][990,1326]')
+        self.assertIs(smoke.find(('product_water_add_250',), tree), button)
+
     def test_forge_swipe_starts_inside_actual_list_instead_of_bottom_blank_area(self):
         tree = ET.fromstring('<hierarchy><node resource-id="workshop_forge" scrollable="true" bounds="[0,310][1080,1300]" /></hierarchy>')
         action = scroll_gesture(tree, 1080, 1920)

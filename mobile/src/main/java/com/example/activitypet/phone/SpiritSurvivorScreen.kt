@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,6 +76,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -5423,18 +5425,14 @@ private fun RunFinishedOverlay(
             .background(Color.Black.copy(alpha = 0.74f)),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
+        StoryGameSurface(
             modifier = Modifier
                 .padding(18.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(30.dp),
-            color = MoonPanel.copy(alpha = 0.98f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 18.dp
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 18.dp),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -5455,9 +5453,10 @@ private fun RunFinishedOverlay(
 
                 Text(
                     text = "Свет остаётся с тобой",
-                    color = MoonInk,
+                    color = StoryPalette.Gold,
                     fontSize = 25.sp,
                     fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Serif,
                     textAlign = TextAlign.Center
                 )
                 Text(
@@ -5481,17 +5480,18 @@ private fun RunFinishedOverlay(
                     RunSummaryStat(label = "Победы", value = "${summary.kills}", accent = accent, modifier = Modifier.weight(1f))
                 }
 
-                Surface(
+                StoryGameSurface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    color = MoonInk.copy(alpha = 0.05f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.18f))
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("Находки путешествия", color = MoonInk, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StoryIcon(StoryIconKind.CRYSTAL, Modifier.size(28.dp))
+                            Text("Находки путешествия", color = StoryPalette.Gold, fontFamily = FontFamily.Serif, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
                         Text(
                             text = "Кристаллы +${summary.crystals}",
                             color = accent,
@@ -5508,25 +5508,12 @@ private fun RunFinishedOverlay(
                     }
                 }
 
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .zIndex(101f)
-                        .clickable(enabled = saved != null) { onExitToLobby() },
-                    shape = RoundedCornerShape(22.dp),
-                    color = accent.copy(alpha = 0.92f),
-                    tonalElevation = 0.dp,
-                    shadowElevation = 12.dp
-                ) {
-                    Text(
-                        text = when (saved) { true -> "Вернуться к порталу"; false -> "Повторить сохранение"; null -> "Сохранение…" },
-                        modifier = Modifier.padding(vertical = 14.dp),
-                        color = Color(0xFF071018),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Black,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                StoryActionButton(
+                    text = when (saved) { true -> "Вернуться к порталу"; false -> "Повторить сохранение"; null -> "Сохранение…" },
+                    onClick = onExitToLobby,
+                    enabled = saved != null,
+                    modifier = Modifier.fillMaxWidth().zIndex(101f),
+                )
             }
         }
     }
@@ -5539,14 +5526,12 @@ private fun RunSummaryStat(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    StoryGameSurface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = MoonInk.copy(alpha = 0.05f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.16f))
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -5644,15 +5629,13 @@ private fun InGameHudOverlay(
 ) {
     Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Surface(
-                color = MoonPanel.copy(alpha = 0.94f),
+            StoryGameSurface(
                 shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MoonInk.copy(alpha = 0.13f)),
             ) {
                 Row(Modifier.padding(start = 14.dp, end = 5.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("ЛИС · УР. $level", color = MoonInk, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("ЛИС · УР. $level", color = StoryPalette.Gold, fontFamily = FontFamily.Serif, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Text("${hp.coerceAtLeast(0f).toInt()} / ${maxHp.toInt()}", color = MoonInk.copy(alpha = 0.72f), fontSize = 11.sp)
                         }
                         Box(Modifier.fillMaxWidth().height(7.dp).background(MoonInk.copy(alpha = 0.10f), CircleShape)) {
@@ -5666,9 +5649,9 @@ private fun InGameHudOverlay(
                         Text("ВОЛНА $wave", color = MoonAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         Text("${timeSeconds / 60}:${(timeSeconds % 60).toString().padStart(2, '0')}", color = MoonInk.copy(alpha = 0.65f), fontSize = 12.sp)
                     }
-                    Surface(
+                    StoryGameSurface(
                         modifier = Modifier.size(48.dp).semantics { contentDescription = if (paused) "Продолжить забег" else "Пауза" }.clickable(onClick = onPause),
-                        color = MoonInk.copy(alpha = 0.06f), shape = CircleShape,
+                        shape = CircleShape,
                     ) {
                         Canvas(Modifier.fillMaxSize().padding(16.dp)) {
                             if (paused) {
@@ -5684,7 +5667,7 @@ private fun InGameHudOverlay(
             }
             val boss = enemies.firstOrNull { it.kind == EnemyKind.BOSS }
             if (boss != null) {
-                Surface(color = MoonPanel.copy(alpha = 0.90f), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, MoonCoral.copy(alpha = 0.28f))) {
+                StoryGameSurface(shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(if (boss.legacyHero != null) "ТВОЁ ЭХО · ПРЕВЗОЙДИ СЕБЯ" else "СТРАЖ ПОРТАЛА", color = if (boss.legacyHero != null) Color(0xFFCEB0DB) else MoonCoral, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         Box(Modifier.fillMaxWidth().height(4.dp).background(MoonInk.copy(alpha = 0.08f), CircleShape)) {
@@ -5709,23 +5692,20 @@ private fun InGameHudOverlay(
         }
         VirtualJoystick(Modifier.align(Alignment.BottomStart).padding(bottom = 16.dp), joystickVector, onJoystickChange)
         if (paused) {
-            Surface(
+            StoryGameSurface(
                 modifier = Modifier.align(Alignment.Center).widthIn(max = 330.dp),
-                color = MoonPanel.copy(alpha = 0.98f), shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(1.dp, MoonInk.copy(alpha = 0.16f)),
+                shape = RoundedCornerShape(28.dp),
             ) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Text("ЛУННАЯ ПЕРЕДЫШКА", color = MoonAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text("Приключение подождёт", color = MoonInk, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Text("ЛУННАЯ ПЕРЕДЫШКА", color = StoryPalette.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Приключение подождёт", color = MoonInk, fontFamily = FontFamily.Serif, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Text("Волна $wave  ·  Победы $kills  ·  Кристаллы $crystals", color = MoonInk.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     Text("Связь с духом: $petBondScore / 100", color = MoonInk.copy(alpha = 0.60f), fontSize = 12.sp)
                     Text(workshopSummary, color = MoonAmber.copy(alpha = .90f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     MiniMap(Modifier, player, worldWidth, worldHeight, hazards, shrines, enemies, theme)
-                    Surface(Modifier.fillMaxWidth().clickable(onClick = onPause), color = MoonAmber, shape = RoundedCornerShape(15.dp)) {
-                        Text("Продолжить", color = MoonPanel, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(14.dp))
-                    }
-                    Surface(Modifier.fillMaxWidth().clickable(onClick = onExit), color = MoonInk.copy(alpha = 0.05f), shape = RoundedCornerShape(15.dp)) {
-                        Text("Вернуться к порталу", color = MoonInk.copy(alpha = 0.72f), textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.padding(14.dp))
+                    StoryActionButton(text = "Продолжить", onClick = onPause, modifier = Modifier.fillMaxWidth())
+                    StoryGameSurface(Modifier.fillMaxWidth().clickable(onClick = onExit), shape = RoundedCornerShape(15.dp)) {
+                        Text("Вернуться к порталу", color = MoonInk.copy(alpha = 0.72f), textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(14.dp))
                     }
                     Text("Награды сохраняются после завершения забега.", color = MoonInk.copy(alpha = 0.45f), fontSize = 10.sp, textAlign = TextAlign.Center)
                 }
@@ -5808,11 +5788,9 @@ private fun RunStatsPanel(
     accent: Color,
     statusText: String?
 ) {
-    Surface(
+    StoryGameSurface(
         modifier = Modifier.widthIn(max = if (expanded) 238.dp else 190.dp),
-        color = Color(0xFF071018).copy(alpha = if (expanded) 0.64f else 0.46f),
         shape = RoundedCornerShape(if (expanded) 22.dp else 18.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = if (expanded) 0.22f else 0.14f))
     ) {
         Column(
             modifier = Modifier.padding(
@@ -5822,7 +5800,7 @@ private fun RunStatsPanel(
             verticalArrangement = Arrangement.spacedBy(if (expanded) 7.dp else 4.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("RIFT RUN", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                Text("RIFT RUN", color = StoryPalette.Gold, fontFamily = FontFamily.Serif, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
                 statusText?.let {
                     val isLoot = it.contains("XP") || it.contains("BOSS") || it.contains("LEVEL")
                     Surface(
@@ -6013,12 +5991,9 @@ private fun CombatHudPanel(
     accent: Color,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
+    StoryGameSurface(
         modifier = modifier,
         shape = RoundedCornerShape(24.dp),
-        color = Color.Black.copy(alpha = 0.34f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
-        shadowElevation = 12.dp
     ) {
         Column(
             modifier = Modifier
@@ -6075,14 +6050,12 @@ private fun CompactHudAction(text: String, onClick: () -> Unit) {
         "Lobby" -> R.drawable.ic_action_back
         else -> R.drawable.ic_action_back
     }
-    Surface(
-        modifier = Modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(999.dp),
-        color = Color(0xFF071018).copy(alpha = 0.64f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+    StoryGameSurface(
+        modifier = Modifier.heightIn(min = 48.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 9.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -6093,7 +6066,7 @@ private fun CompactHudAction(text: String, onClick: () -> Unit) {
             )
             Text(
                 text = text,
-                color = Color.White.copy(alpha = 0.88f),
+                color = StoryPalette.Cream,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Black
             )
@@ -6175,9 +6148,10 @@ private fun LevelUpOverlay(
         ) {
             Text(
                 text = "Новая искра силы",
-                color = Color.White,
+                color = StoryPalette.Gold,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Serif,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -6189,20 +6163,17 @@ private fun LevelUpOverlay(
                 modifier = Modifier.fillMaxWidth()
             )
             choices.forEach { option ->
-                Surface(
+                StoryGameSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onPick(option) },
                     shape = RoundedCornerShape(24.dp),
-                    color = MoonPanel,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 10.dp
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(option.displayTitle, color = accent, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text(option.displayTitle, color = StoryPalette.Gold, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text(option.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(option.description, color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, lineHeight = 17.sp)
                     }

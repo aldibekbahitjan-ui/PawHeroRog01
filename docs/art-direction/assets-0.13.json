@@ -1,0 +1,59 @@
+{
+  "scope": "Original generated illustration assets for live native widgets; no flattened UI screenshot shipped",
+  "assets": [
+    {
+      "resource": "storybook_banners.webp",
+      "generated_source": "exec-b6e6a446-24e8-4c0b-81cf-1cb8700b13ee.png",
+      "source_sha256": "8d1bd190c3652e1348ef11a9a6bc4942bb454be8330444d2eb71e0397e44df62",
+      "source_dimensions": [
+        2172,
+        724
+      ],
+      "dimensions": [
+        2172,
+        724
+      ],
+      "mode": "RGB",
+      "sha256": "0c3161f11abf3a7737903ba50d1415c8efd208b907243dfd7ba7a32c6866e1e7",
+      "bytes": 628950,
+      "columns": 1,
+      "rows": 2
+    },
+    {
+      "resource": "storybook_ui_icons.webp",
+      "generated_source": "exec-bd2615fb-d301-45d9-9f6c-402ffc4d2a45.png",
+      "source_sha256": "36702965351771db62ed1a9044d3594ae781e6a22cc1e914ac2db66de4858d5c",
+      "source_dimensions": [
+        1448,
+        1086
+      ],
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "sha256": "ce0650230fc32be8b3fb3e2b624a523b46acb1c961d04928445f3317e2e1f422",
+      "bytes": 1435770,
+      "columns": 4,
+      "rows": 3,
+      "alpha_range": [
+        0,
+        255
+      ],
+      "cells": [
+        "HOME",
+        "TRAINER",
+        "WORLD",
+        "JOURNAL",
+        "STEPS",
+        "WATER",
+        "SLEEP",
+        "FOOD",
+        "CAMERA",
+        "SCROLL",
+        "CRYSTAL",
+        "FLAME"
+      ]
+    }
+  ]
+}

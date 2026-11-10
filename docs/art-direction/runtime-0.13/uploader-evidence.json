@@ -1,0 +1,30 @@
+[
+  {
+    "name": "PawHero-0.13.0-storybook.apk",
+    "size": 389311844,
+    "sha256": "fae5f8927d304c35d5658d431fe9edf2033559f6802c565ed9159ed8e5ff6a68",
+    "asset_id": 729715454,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-Wear-0.13.0.apk",
+    "size": 32587762,
+    "sha256": "343bb3d72bfe259a7365c4e1f7af2408f0bd5019846defe2d717989b1106f410",
+    "asset_id": 729716020,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-AndroidStudio-0.13.0-storybook.zip",
+    "size": 334788133,
+    "sha256": "7a45d4fbc4f32079506db1268d946c2be561932a32c1588fe8fe03562b391b2d",
+    "asset_id": 729716123,
+    "status": "uploaded"
+  },
+  {
+    "name": "SHA256SUMS.txt",
+    "size": 294,
+    "sha256": "abec3c05f718667d79faa8a5af2513edaab0c5480497adff029dbc4b8576a1db",
+    "asset_id": 729716562,
+    "status": "uploaded"
+  }
+]

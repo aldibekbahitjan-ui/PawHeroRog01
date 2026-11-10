@@ -27,12 +27,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -48,13 +49,13 @@ import com.example.activitypet.engine.WorkshopGear
 import com.example.activitypet.engine.WorkshopRules
 import com.example.activitypet.engine.WorkshopSlot
 
-private val WorkshopInk = Color(0xFFE8E3D4)
+private val WorkshopInk = Color(0xFFF1E6D1)
 private val WorkshopMuted = Color(0xFFBDB7CA)
-private val WorkshopGold = Color(0xFFE7A05A)
+private val WorkshopGold = Color(0xFFEAC37C)
 private val WorkshopViolet = Color(0xFFBA99E2)
 private val WorkshopGreen = Color(0xFF9CC69D)
-private val WorkshopPanel = Color(0xFF1C2035)
-private val WorkshopNight = Color(0xFF101525)
+private val WorkshopPanel = Color(0xFF30213C)
+private val WorkshopNight = Color(0xFF171321)
 private val WorkshopMissing = Color(0xFFEEA49C)
 
 /** Building progression stays visible beside the catalogue it unlocks. */
@@ -179,10 +180,9 @@ internal fun WorkshopAlchemyScreen(
                     else if (ru) "Для варки нужны растения по рецепту и подходящий уровень алхимии." else "Brewing needs the recipe herbs and the required Alchemy level.",
                     color = WorkshopMuted, fontSize = 11.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { onBrew(potion.id) }, enabled = canBrew,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_brew:${potion.id}"), colors = workshopButtonColors()) {
-                        Text(if (ru) "Сварить" else "Brew")
-                    }
+                    StoryActionButton(text = if (ru) "Сварить" else "Brew",
+                        onClick = { onBrew(potion.id) }, enabled = canBrew,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_brew:${potion.id}"))
                     OutlinedButton(onClick = { onPrepare(if (selected) "" else potion.id) }, enabled = owned > 0 || selected,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_prepare:${potion.id}")) {
                         Text(if (selected) { if (ru) "Убрать" else "Clear" } else { if (ru) "На пояс" else "Prepare" }, color = if (owned > 0 || selected) WorkshopInk else WorkshopMuted.copy(alpha = .5f))
@@ -262,8 +262,11 @@ internal fun WorkshopStorageScreen(meta: RpgMetaState, building: WorkshopBuildin
     }
 }
 
-private fun workshopScreenModifier(): Modifier = Modifier.fillMaxSize().background(WorkshopNight)
-    .padding(top = 94.dp, bottom = 96.dp).semantics { testTagsAsResourceId = true }
+// Parent Scaffold already applies system bars and bottom navigation insets.
+// Adding another pair here hid almost 200dp of the scrollable catalogue.
+private fun workshopScreenModifier(): Modifier = Modifier.fillMaxSize()
+    .background(Brush.verticalGradient(listOf(WorkshopNight, Color(0xFF251A33), WorkshopNight)))
+    .semantics { testTagsAsResourceId = true }
 
 @Composable
 private fun WorkshopPageHeader(title: String, subtitle: String, onBack: () -> Unit) {
@@ -271,10 +274,7 @@ private fun WorkshopPageHeader(title: String, subtitle: String, onBack: () -> Un
         IconButton(onClick = onBack, modifier = Modifier.testTag("workshop_back")) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = if (LocalAppLanguage.current == AppLanguage.RU) "Вернуться в убежище" else "Back to haven", tint = WorkshopGold)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = WorkshopInk, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = WorkshopMuted, fontSize = 12.sp, lineHeight = 17.sp)
-        }
+        Box(Modifier.weight(1f)) { StoryTitle(title = title, subtitle = subtitle) }
     }
 }
 
@@ -300,12 +300,39 @@ private fun WorkshopLoadout(meta: RpgMetaState, ru: Boolean) {
     val heroClass = if (meta.activeCombatKit == CombatKit.MAGE_CASTER) WorkshopClass.MAGE else WorkshopClass.WARRIOR
     val equipped = WorkshopRules.gear.filter { it.heroClass == heroClass && it.id in meta.equippedForgeItemIds }
     WorkshopCard(accent = if (heroClass == WorkshopClass.MAGE) WorkshopViolet else WorkshopGold) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(if (ru) "Твой хранитель" else "Your guardian", color = WorkshopInk,
+                fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Text(if (heroClass == WorkshopClass.MAGE) { if (ru) "МАГ" else "MAGE" } else { if (ru) "ВОИН" else "WARRIOR" },
+                color = if (heroClass == WorkshopClass.MAGE) WorkshopViolet else WorkshopGold,
+                fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            WorkshopEquipmentSocket(equipped.firstOrNull { it.slot == WorkshopSlot.WEAPON }, meta, ru,
+                if (ru) "Оружие" else "Weapon", Modifier.weight(1f))
+            MoonFoxArt(Modifier.size(140.dp))
+            WorkshopEquipmentSocket(equipped.firstOrNull { it.slot == WorkshopSlot.ARMOR }, meta, ru,
+                if (ru) "Броня" else "Armor", Modifier.weight(1f))
+        }
         Text(if (ru) "Текущий бонус" else "Current bonus", modifier = Modifier.testTag("workshop_loadout"),
             color = WorkshopGold, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(if (equipped.isEmpty()) { if (ru) "Снаряжение не надето" else "No gear equipped" }
             else equipped.joinToString(" · ") { "${if (ru) it.titleRu else it.titleEn} ${WorkshopRules.level(meta, it.id)}/3" },
             color = WorkshopInk, fontSize = 13.sp, lineHeight = 18.sp)
         Text(workshopBonusText(WorkshopRules.equipmentBonuses(meta), ru), color = WorkshopGreen, fontSize = 12.sp, lineHeight = 18.sp)
+    }
+}
+
+@Composable
+private fun WorkshopEquipmentSocket(gear: WorkshopGear?, meta: RpgMetaState, ru: Boolean, label: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        StoryGameSurface(Modifier.size(62.dp)) {
+            if (gear != null) WorkshopItemIcon(gear.id, Modifier.align(Alignment.Center).size(52.dp))
+            else Text("◇", color = WorkshopMuted.copy(alpha = .6f), fontSize = 26.sp, modifier = Modifier.align(Alignment.Center))
+        }
+        Text(label, color = WorkshopMuted, fontSize = 11.sp)
+        Text(gear?.let { "${if (ru) "ур." else "Lv."} ${WorkshopRules.level(meta, it.id)}" }
+            ?: if (ru) "Пусто" else "Empty", color = WorkshopGold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -350,10 +377,12 @@ private fun WorkshopGearCard(meta: RpgMetaState, gear: WorkshopGear, ru: Boolean
                 }, color = WorkshopMuted, fontSize = 11.sp)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (level == 0) Button(onClick = { onCraft(gear.id) }, enabled = canCraft,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_craft:${gear.id}"), colors = workshopButtonColors()) { Text(if (ru) "Выковать" else "Craft") }
-            else if (level < 3) Button(onClick = { onUpgrade(gear.id) }, enabled = canUpgrade,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_upgrade:${gear.id}"), colors = workshopButtonColors()) { Text(if (ru) "Улучшить" else "Upgrade") }
+            if (level == 0) StoryActionButton(text = if (ru) "Выковать" else "Craft",
+                onClick = { onCraft(gear.id) }, enabled = canCraft,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_craft:${gear.id}"))
+            else if (level < 3) StoryActionButton(text = if (ru) "Улучшить" else "Upgrade",
+                onClick = { onUpgrade(gear.id) }, enabled = canUpgrade,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_upgrade:${gear.id}"))
             else Text(if (ru) "Уровень III · максимум" else "Level III · maximum", color = WorkshopGold, fontSize = 12.sp, modifier = Modifier.weight(1f).align(Alignment.CenterVertically))
             OutlinedButton(onClick = { onEquip(gear.id) }, enabled = level > 0,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("workshop_equip:${gear.id}")) {
@@ -368,7 +397,13 @@ private fun WorkshopRecipe(meta: RpgMetaState, recipe: Map<String, Int>, ru: Boo
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         recipe.forEach { (id, amount) ->
             val owned = WorkshopRules.count(meta, id)
-            Text("${workshopMaterialName(id, ru)}   $owned / $amount", color = if (owned >= amount) WorkshopMuted else WorkshopMissing, fontSize = 12.sp, lineHeight = 17.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WorkshopItemIcon(id, Modifier.size(26.dp))
+                Text(workshopMaterialName(id, ru), color = WorkshopMuted, fontSize = 12.sp,
+                    lineHeight = 17.sp, modifier = Modifier.weight(1f))
+                Text("$owned / $amount", color = if (owned >= amount) WorkshopInk else WorkshopMissing,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
@@ -392,12 +427,9 @@ internal fun workshopBonusText(b: WorkshopBonuses, ru: Boolean): String = listOf
 
 @Composable
 private fun WorkshopCard(modifier: Modifier = Modifier, accent: Color = WorkshopGold, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Surface(modifier = modifier.fillMaxWidth(), color = WorkshopPanel, shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = .26f))) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    StoryPanel(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = .65f), Color.Transparent))))
+        Spacer(Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
-
-@Composable
-private fun workshopButtonColors() = ButtonDefaults.buttonColors(containerColor = WorkshopGold, contentColor = WorkshopNight,
-    disabledContainerColor = WorkshopGold.copy(alpha = .12f), disabledContentColor = WorkshopMuted.copy(alpha = .5f))

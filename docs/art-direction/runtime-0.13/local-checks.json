@@ -1,0 +1,24 @@
+{
+  "unit": {
+    "shared": {
+      "tests": 103,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "mobile": {
+      "tests": 23,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "gateway": 17,
+  "progress_transfer": 19,
+  "scroll_geometry": 9,
+  "phone_Wear_compilation_and_lint": "passed",
+  "exact_app_source": "810c21b218dbf03e350f6ce2afd477393acb8aff",
+  "archive_source": "bb457f5f69c186e1838f54c4e125c5f872b34e78",
+  "source_APK_build_run": 42724068489,
+  "fresh_native_run": 42736834828
+}

@@ -99,6 +99,10 @@ fun ArcanePanel(
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (LocalStoryEnabled.current) {
+        StoryPanel(modifier = modifier, contentPadding = contentPadding, content = content)
+        return
+    }
     val shape = RoundedCornerShape(30.dp)
     Surface(
         modifier = modifier.shadow(
@@ -185,6 +189,11 @@ fun ArcaneBottomNavigation(
     language: AppLanguage = AppLanguage.EN,
     themeMode: SpiritPawThemeMode = SpiritPawThemeMode.LIGHT
 ) {
+    // The approved world page retains its original navigation and scene framing.
+    if (selectedTab != PhoneTab.CONQUEST) {
+        StoryBottomNavigation(selectedTab, onTabSelected, modifier) { shortTabLabel(it, language) }
+        return
+    }
     val shape = RoundedCornerShape(20.dp)
     Box(
         modifier = modifier
@@ -517,6 +526,12 @@ fun SpiritPawPanel(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (LocalStoryEnabled.current) {
+        StoryPanel(modifier = modifier, contentPadding = contentPadding) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        }
+        return
+    }
     val accent = spiritPawAccent(tone)
     val shape = RoundedCornerShape(cornerRadius.dp)
     Surface(

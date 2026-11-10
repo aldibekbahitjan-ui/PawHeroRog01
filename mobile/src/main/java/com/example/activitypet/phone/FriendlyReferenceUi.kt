@@ -88,6 +88,14 @@ fun FriendlyCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalStoryEnabled.current) {
+        StoryPanel(
+            modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            contentPadding = padding,
+            content = content,
+        )
+        return
+    }
     val shape = RoundedCornerShape(cornerRadius)
     Surface(
         modifier = modifier.shadow(
@@ -117,6 +125,14 @@ fun FriendlyHeader(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    if (LocalStoryEnabled.current) {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            leading?.invoke()
+            Box(Modifier.weight(1f)) { StoryTitle(title, subtitle, trailing) }
+        }
+        return
+    }
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -189,6 +205,11 @@ fun FriendlyPrimaryButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    if (LocalStoryEnabled.current) {
+        StoryActionButton(text = if (icon.isNullOrBlank()) text else "$icon  $text",
+            onClick = onClick, modifier = modifier, enabled = enabled)
+        return
+    }
     val shape = RoundedCornerShape(18.dp)
     val contentColor = if (!enabled) FriendlyUi.TextMuted else if (purple) FriendlyUi.CreamText else FriendlyUi.CanvasTop
     Surface(

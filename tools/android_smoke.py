@@ -15,6 +15,11 @@ import sys
 import time
 import traceback
 import xml.etree.ElementTree as ET
+from ui_viewport import center_in_scroll_viewport, scroll_gesture
+
+# Prefer the stable native control ID; retain labels for earlier app versions.
+JOURNEY_ACTIONS = ("storybook_home_journey", "продолжить путь", "continue your journey",
+                   "начать путь", "begin your journey", "в поход")
 from pathlib import Path
 
 PACKAGE = "com.pawhero.rog"
@@ -181,7 +186,7 @@ class Smoke:
         root = tree if tree is not None else self.tree()
         for node in root.iter("node"):
             label = " ".join(node.get(attribute, "") for attribute in ("text", "content-desc", "resource-id")).casefold()
-            if node.get("enabled", "true") == "true" and self.visible(node) and any(term.casefold() in label for term in terms):
+            if node.get("enabled", "true") == "true" and self.visible(node) and center_in_scroll_viewport(root, node, self.width, self.height) and any(term.casefold() in label for term in terms):
                 return node
         return None
 
@@ -670,7 +675,7 @@ class Smoke:
             time.sleep(1)
             adb("shell", "am", "force-stop", PACKAGE)
             self.home()
-            if not self.click_label(("начать путь", "begin your journey", "в поход"), scrolls=2):
+            if not self.click_label(JOURNEY_ACTIONS, scrolls=5):
                 raise RuntimeError("Home journey action is not reachable after the Rog process restart")
             time.sleep(1)
             self.activity(ROG)
@@ -718,12 +723,9 @@ class Smoke:
             if node is not None:
                 return node, root
             if attempt < attempts:
-                if toward_top:
-                    adb("shell", "input", "swipe", str(self.width // 2), str(int(self.height * .34)),
-                        str(self.width // 2), str(int(self.height * .80)), "400")
-                    time.sleep(.5)
-                else:
-                    self.scroll_up()
+                gesture = scroll_gesture(root, self.width, self.height, toward_top)
+                adb("shell", "input", "swipe", *(str(v) for v in gesture["from"] + gesture["to"]), "400")
+                time.sleep(.5)
         raise RuntimeError("Product UI action is not reachable: " + ", ".join(terms))
 
     def hide_keyboard(self):
@@ -743,9 +745,9 @@ class Smoke:
             raise RuntimeError(f"Product check requires the actual {code} / {version} APK")
         _, root = self.scroll_find(("product_water_value",))
         before, old_goal = water_progress(root)
-        add = self.find(("product_water_add_250",), root)
-        if add is None:
-            raise RuntimeError("Home manual +250 ml action is not reachable")
+        # A readable value can be visible while its button is below the list clip.
+        # Scroll to the actual enabled action before tapping, never through navigation.
+        add, _ = self.scroll_find(("product_water_add_250",))
         self.click(add, settle=.7)
         _, root = self.scroll_find(("product_water_value",))
         amount, current_goal = water_progress(root)
@@ -814,7 +816,7 @@ class Smoke:
         if village or haven:
             self.village(haven=haven)
 
-        if not self.click_label(("начать путь", "begin your journey", "в поход"), scrolls=2):
+        if not self.click_label(JOURNEY_ACTIONS, scrolls=5):
             raise RuntimeError("Home journey action is not reachable")
         time.sleep(2)
         self.activity(ROG)

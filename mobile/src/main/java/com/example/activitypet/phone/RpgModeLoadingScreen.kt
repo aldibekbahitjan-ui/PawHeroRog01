@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -151,29 +149,30 @@ fun RpgModeLoadingScreen(
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 52.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("☾  PAWHERO", color = Color(0xFFE8E3D4), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 4.sp, textAlign = TextAlign.Center)
+            Text("☾  PAWHERO", color = StoryPalette.Gold, fontFamily = FontFamily.Serif, fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Text(copy.modeLabel, color = Color(0xFFDAB6D2), fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp, textAlign = TextAlign.Center)
         }
         MoonFoxArt(modifier = Modifier.align(Alignment.Center).size(236.dp))
-        Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 30.dp, vertical = 44.dp)
-                .clip(RoundedCornerShape(24.dp)).background(Color(0xFF1B2033).copy(alpha = 0.94f))
-                .border(1.dp, Color(0xFFDAB6D2).copy(alpha = 0.30f), RoundedCornerShape(24.dp))
-                .padding(horizontal = 22.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        StoryGameSurface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 36.dp),
         ) {
-            Text(copy.stages[safeStage], modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E3D4), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(18.dp))
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                color = Color(0xFFE7A05A),
-                trackColor = Color(0xFF474158),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text("${(animatedProgress * 100).roundToInt()}%", color = Color(0xFFBDB7CA), fontSize = 12.sp, textAlign = TextAlign.Center)
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(copy.stages[safeStage], modifier = Modifier.fillMaxWidth(), color = Color(0xFFE8E3D4), fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(18.dp))
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                    color = StoryPalette.Gold,
+                    trackColor = Color(0xFF493249),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("${(animatedProgress * 100).roundToInt()}%", color = Color(0xFFBDB7CA), fontSize = 12.sp, textAlign = TextAlign.Center)
+            }
         }
     }
 }

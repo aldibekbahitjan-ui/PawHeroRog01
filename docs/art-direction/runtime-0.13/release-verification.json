@@ -1,0 +1,13 @@
+{
+  "source_zip_sha256": "7a45d4fbc4f32079506db1268d946c2be561932a32c1588fe8fe03562b391b2d",
+  "size": 334788133,
+  "entries": 1199,
+  "CRC": "all passed",
+  "paths_modules_versions": "passed; versionCode 130 / 0.13.0-storybook",
+  "source_commit": "bb457f5f69c186e1838f54c4e125c5f872b34e78",
+  "core_source_files_matched": 30,
+  "illustration_atlases": "2 panoramas and 12 ordered icons; WEBP geometry, alpha and commit/provenance hashes matched",
+  "four_asset_digests": "GitHub metadata, uploader stream hashes and manifest matched",
+  "packaged_native_proof": "successful complete suites; source commit and delivered phone SHA256 matched",
+  "apk_downloads_required": false
+}
