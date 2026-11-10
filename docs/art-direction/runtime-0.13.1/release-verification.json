@@ -1,0 +1,22 @@
+{
+  "success": true,
+  "tag": "v0.13.1-world-ui",
+  "draft_release_id": 439884690,
+  "source_zip_sha256": "f12ea745bf6b18c35f4b30ca2ce53151a5b5b3a058f67064cab0adb430331135",
+  "phone_apk_sha256": "88e6e699ce88ef641a366ef443ac5c93f1e6428a0cfa990fbe850f6a77fd11f1",
+  "size": 355690010,
+  "entries": 1271,
+  "CRC": "all passed",
+  "paths_modules_versions": "passed; versionCode 131 / 0.13.1-world-ui",
+  "source_commit": "fcfc212b2f978fe97fbd15af61779b308e6d7872",
+  "app_head": "1d94f1ffc68a3d59c54012656931ab135352d55a",
+  "zero_application_diff_from_built_head": true,
+  "all_source_files_matched": 1179,
+  "core_source_files_matched": 35,
+  "illustration_atlases": "Existing 0.13 manifest and two WEBPs unchanged; geometry, alpha and commit/provenance hashes matched",
+  "four_asset_digests": "GitHub metadata, raw uploader stream hashes and manifest matched",
+  "packaged_native_proof": "Fresh full baseline, storybook and World chrome suites passed; source, build/native runs and delivered phone hash matched",
+  "apk_build_run": "42853094624",
+  "native_verification_run": "42859360957",
+  "apk_downloads_required": false
+}
