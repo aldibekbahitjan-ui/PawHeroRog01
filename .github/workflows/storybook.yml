@@ -176,7 +176,9 @@ jobs:
           mkdir -p native-apk
           cp "${PHONE_APKS[0]}" native-apk/mobile-debug.apk
       - name: Verify smoke tooling syntax
-        run: python3 -m py_compile tools/run_storybook_native.py tools/storybook_smoke.py tools/attach_release_assets_storybook.py
+        run: |
+          python3 -m py_compile tools/run_storybook_native.py tools/storybook_smoke.py tools/attach_release_assets_storybook.py tools/ui_viewport.py
+          python3 -m unittest discover -s tools -p 'test_workshop_scroll.py' -v
       - name: Set up Java for native check
         if: ${{ env.RUN_NATIVE == 'true' }}
         uses: actions/setup-java@v4
