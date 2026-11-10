@@ -23,7 +23,7 @@ on:
         default: false
         type: boolean
       release_id:
-        description: '0.8/0.9/0.10/0.11/0.12/0.13: optional existing private draft release ID'
+        description: '0.8/0.9/0.10/0.11/0.12/0.13/0.14: optional existing private draft release ID'
         required: false
         default: ''
         type: string
@@ -113,8 +113,19 @@ jobs:
       retest_native: ${{ inputs.retest_native }}
       release_id: ${{ inputs.release_id }}
 
+  survivor-world:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'codex/pawhero-survivor-world-0.14' }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/survivor-world.yml
+    with:
+      artifact_run_id: ${{ inputs.artifact_run_id }}
+      retest_native: ${{ inputs.retest_native }}
+      release_id: ${{ inputs.release_id }}
+
   build-and-smoke:
-    if: ${{ github.head_ref != 'codex/pawhero-world-ui-0.13.1' && github.ref_name != 'codex/pawhero-world-ui-0.13.1' && github.head_ref != 'codex/pawhero-storybook-0.13' && github.ref_name != 'codex/pawhero-storybook-0.13' && github.head_ref != 'codex/pawhero-workshop-0.12' && github.ref_name != 'codex/pawhero-workshop-0.12' && github.head_ref != 'codex/pawhero-haven-0.11' && github.ref_name != 'codex/pawhero-haven-0.11' && github.head_ref != 'codex/pawhero-product-0.10' && github.ref_name != 'codex/pawhero-product-0.10' && github.head_ref != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-living-village-0.8' && github.head_ref != 'codex/pawhero-animation-0.9' && github.ref_name != 'codex/pawhero-animation-0.9' && (github.event_name != 'workflow_dispatch' || (inputs.artifact_run_id == '' && !inputs.retest_native)) }}
+    if: ${{ github.head_ref != 'codex/pawhero-survivor-world-0.14' && github.ref_name != 'codex/pawhero-survivor-world-0.14' && github.head_ref != 'codex/pawhero-world-ui-0.13.1' && github.ref_name != 'codex/pawhero-world-ui-0.13.1' && github.head_ref != 'codex/pawhero-storybook-0.13' && github.ref_name != 'codex/pawhero-storybook-0.13' && github.head_ref != 'codex/pawhero-workshop-0.12' && github.ref_name != 'codex/pawhero-workshop-0.12' && github.head_ref != 'codex/pawhero-haven-0.11' && github.ref_name != 'codex/pawhero-haven-0.11' && github.head_ref != 'codex/pawhero-product-0.10' && github.ref_name != 'codex/pawhero-product-0.10' && github.head_ref != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-living-village-0.8' && github.head_ref != 'codex/pawhero-animation-0.9' && github.ref_name != 'codex/pawhero-animation-0.9' && (github.event_name != 'workflow_dispatch' || (inputs.artifact_run_id == '' && !inputs.retest_native)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -180,7 +191,7 @@ jobs:
           path: build/device-smoke/
 
   publish-assets:
-    if: ${{ github.ref_name != 'codex/pawhero-world-ui-0.13.1' && github.ref_name != 'codex/pawhero-storybook-0.13' && github.ref_name != 'codex/pawhero-workshop-0.12' && github.ref_name != 'codex/pawhero-haven-0.11' && github.ref_name != 'codex/pawhero-product-0.10' && github.ref_name != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-animation-0.9' && github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
+    if: ${{ github.ref_name != 'codex/pawhero-survivor-world-0.14' && github.ref_name != 'codex/pawhero-world-ui-0.13.1' && github.ref_name != 'codex/pawhero-storybook-0.13' && github.ref_name != 'codex/pawhero-workshop-0.12' && github.ref_name != 'codex/pawhero-haven-0.11' && github.ref_name != 'codex/pawhero-product-0.10' && github.ref_name != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-animation-0.9' && github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:

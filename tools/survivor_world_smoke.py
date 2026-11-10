@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Exercise the six public, reward-free guardian practices through actual UI.
+
+No app state is written by this tool. Inventory/progress files are read only to
+prove that selecting and leaving practice neither grants loot nor spends potions.
+Boss HP, phases, clocks and warnings are observations of the running game.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from android_smoke import PACKAGE, PORTAL, adb
+from storybook_smoke import StorybookSmoke, saved_state
+from ui_viewport import center_in_scroll_viewport
+
+BOSSES = ("BANSHI", "GRAVE_WARDEN", "SWAMP_MATRIARCH", "RAT_LORD", "RUNE_LICH", "MOONFANG_HUNTER")
+
+
+def number(value: str) -> float:
+    match = re.match(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", value)
+    if match is None:
+        raise RuntimeError("Actual game metadata has a missing numeric value")
+    result = float(match.group())
+    if not math.isfinite(result):
+        raise RuntimeError("Actual game metadata is not finite")
+    return result
+
+
+def tagged_state(root, prefix: str):
+    matches = [n.get("resource-id", "") for n in root.iter("node")
+               if n.get("resource-id", "").startswith(prefix)]
+    if len(matches) != 1:
+        raise RuntimeError("Expected one actual game state tag: " + prefix)
+    tag = matches[0]
+    parts = tag.split(";")
+    head = parts[0].removeprefix(prefix)
+    fields = dict(part.split("=", 1) for part in parts[1:] if "=" in part)
+    if "=" in head:
+        key, value = head.split("=", 1)
+        fields[key] = value
+    return tag, fields
+
+
+def economic_snapshot() -> dict:
+    state = saved_state()
+    result = {key: state.get(key) for key in ("rpgMeta", "progress")}
+    if not all(isinstance(value, dict) for value in result.values()):
+        raise RuntimeError("Actual saved economy/progress record is missing")
+    return result
+
+
+def settled_economic_snapshot() -> dict:
+    previous = economic_snapshot()
+    for _ in range(6):
+        time.sleep(.3)
+        current = economic_snapshot()
+        if current == previous:
+            return current
+        previous = current
+    raise RuntimeError("Normal portal progress did not settle before practice")
+
+
+def snapshot_digest(value: dict) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+class SurvivorWorldSmoke(StorybookSmoke):
+    def boss(self, root, boss_id: str):
+        tag, fields = tagged_state(root, "survivor_boss:" + boss_id + ";")
+        if number(fields.get("hp", "")) <= 0:
+            raise RuntimeError("The selected practice boss is not alive: " + boss_id)
+        if number(fields.get("maxHp", "")) < number(fields["hp"]):
+            raise RuntimeError("Practice boss HP exceeds its actual maximum")
+        if fields.get("phase") not in {"1", "2", "3"} or number(fields.get("clock", "")) < 0:
+            raise RuntimeError("Actual boss phase/clock is missing")
+        if (fields.get("practice") != "true" or fields.get("god") != "false"
+                or fields.get("testLab") != "false"):
+            raise RuntimeError("Boss proof must use public practice with invulnerability disabled")
+        return tag, fields
+
+    def pause(self):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(.25)
+        root = self.tree()
+        if self.exact_id("survivor_resume", root) is None:
+            raise RuntimeError("Native Back did not pause the actual guardian practice")
+        return root
+
+    def live_sample(self, name: str):
+        # Avoid asking accessibility to wait for idle while live combat advances.
+        time.sleep(1.1)
+        self.capture(name, hierarchy=False)
+        return self.pause()
+
+    def select_boss(self, boss_id: str):
+        resource = "survivor_practice_boss_" + boss_id
+        root = self.tree()
+        node = self.exact_id(resource, root)
+        if node is not None and center_in_scroll_viewport(root, node, self.width, self.height,
+                                                         require_scroll_clearance=True):
+            self.click(node, settle=.4)
+            return
+        # The roster is recreated on return from a duel. Reset its real scroll
+        # position before searching downward; do not assume the last row is visible.
+        for _ in range(2):
+            self.scroll(top=True)
+        for attempt in range(9):
+            root = self.tree()
+            node = self.exact_id(resource, root)
+            if node is not None and center_in_scroll_viewport(root, node, self.width, self.height,
+                                                             require_scroll_clearance=True):
+                self.click(node, settle=.4)
+                return
+            if attempt < 8:
+                self.scroll(root=root)
+        raise RuntimeError("The complete guardian choice is not reachable: " + boss_id)
+
+    def start_practice(self):
+        for attempt in range(10):
+            root = self.tree()
+            node = self.exact_id("survivor_practice_start", root)
+            if node is not None and center_in_scroll_viewport(root, node, self.width, self.height,
+                                                             require_scroll_clearance=True):
+                self.click(node, settle=.2)
+                return
+            if attempt < 9:
+                self.scroll(root=root)
+        raise RuntimeError("The complete practice start action is not reachable")
+
+    def practice(self, boss_id: str, ordinal: int, before: dict):
+        self.select_boss(boss_id)
+        self.start_practice()
+        self.activity(PORTAL)
+        root = self.live_sample(f"guardian-{ordinal:02d}-{boss_id.lower()}-live")
+        tag, fields = self.boss(root, boss_id)
+        _, objects = tagged_state(root, "survivor_arena_objects:")
+        if number(objects.get("count", "")) <= 0 or number(objects.get("visible", "")) <= 0:
+            raise RuntimeError("Actual new arena objects are not visible in guardian practice")
+        warnings = number(fields.get("telegraphs", "0"))
+        casts = number(fields.get("casts", "0"))
+        for attempt in range(3):
+            if warnings > 0 or casts > 0:
+                break
+            self.click(self.exact_id("survivor_resume", root), settle=0)
+            root = self.live_sample(f"guardian-{ordinal:02d}-{boss_id.lower()}-attack-{attempt + 1}")
+            tag, fields = self.boss(root, boss_id)
+            warnings = number(fields.get("telegraphs", "0"))
+            casts = number(fields.get("casts", "0"))
+        if warnings <= 0 and casts <= 0:
+            raise RuntimeError("No actual warning/skill was observed for guardian " + boss_id)
+        self.capture(f"guardian-{ordinal:02d}-{boss_id.lower()}-paused")
+        time.sleep(1.2)
+        frozen, _ = self.boss(self.tree(), boss_id)
+        if frozen != tag:
+            raise RuntimeError("Paused guardian HP/phase/clock continued to advance: " + boss_id)
+        paused_clock = number(fields["clock"])
+        root = self.tree()
+        self.click(self.exact_id("survivor_resume", root), settle=0)
+        time.sleep(.8)
+        root = self.pause()
+        _, resumed = self.boss(root, boss_id)
+        if number(resumed["clock"]) <= paused_clock:
+            raise RuntimeError("Guardian practice did not resume its actual simulation clock")
+        self.step("guardian-practice-" + boss_id.lower(), json.dumps({"boss": boss_id,
+                  "hp": fields["hp"], "max_hp": fields["maxHp"], "phase": fields["phase"],
+                  "clock_paused": paused_clock, "clock_resumed": number(resumed["clock"]),
+                  "warnings": warnings, "casts": casts, "objects": objects,
+                  "invulnerability": False, "fixture": False}))
+        back = self.exact_id("survivor_practice_back", root)
+        if back is None:
+            raise RuntimeError("The public guardian-practice return action is missing")
+        self.click(back, settle=.6)
+        self.page("survivor_practice_roster")
+        after = economic_snapshot()
+        if after != before:
+            changed = [key for key in before if before[key] != after[key]]
+            raise RuntimeError("Practice changed saved rewards/inventory/progress: " + ", ".join(changed))
+
+    def run(self):
+        if adb("shell", "getprop", "ro.kernel.qemu").strip() != "1":
+            raise RuntimeError("Guardian UI smoke may run only on its isolated emulator")
+        self.home()
+        self.nav(("главная", "home"))
+        entry_snapshot = economic_snapshot()
+        if not self.click_label(("разлом эха", "echo rift"), scrolls=5):
+            raise RuntimeError("Actual survivor portal entry is not reachable from Home")
+        self.activity(PORTAL)
+        self.tap_id("survivor_practice_open")
+        self.capture("guardians-00-public-roster")
+        # Portal entry may settle an earlier normal run. The no-reward boundary
+        # starts at the public practice roster, before selecting or starting a duel.
+        before = settled_economic_snapshot()
+        self.step("practice-roster-economic-boundary", json.dumps({
+            "home_sha256": snapshot_digest(entry_snapshot), "roster_sha256": snapshot_digest(before),
+            "normal_portal_entry_settled_before_practice": True, "state_written_by_test": False}))
+        for ordinal, boss_id in enumerate(BOSSES, 1):
+            self.practice(boss_id, ordinal, before)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(.5)
+        self.activity(PORTAL)
+        self.find_id("survivor_practice_open", top=True)
+        if economic_snapshot() != before:
+            raise RuntimeError("Leaving the guardian roster changed saved inventory/progress")
+        self.step("practice-no-economic-effects", json.dumps({"bosses": list(BOSSES),
+                  "before_sha256": snapshot_digest(before), "after_sha256": snapshot_digest(economic_snapshot()),
+                  "no_rewards_or_potion_consumption": True, "state_written_by_test": False}))
+        self.assert_no_crash()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    result = {"success": False, "package": PACKAGE, "steps": [],
+              "scope": "Actual public six-guardian practice, live art/objects, HP/phase/warnings, pause freeze and resume. Saved RPG economy/progress is read only to verify no rewards or potion consumption. No injected health/progress, hidden test lab, invulnerability, paid AI, physical integrations, FPS or long-run balance proof."}
+    smoke = None
+    try:
+        smoke = SurvivorWorldSmoke(args.output)
+        smoke.run()
+        result["success"] = True
+    except Exception as error:
+        result["error"] = str(error)
+        result["traceback"] = traceback.format_exc()
+        print(result["traceback"], file=sys.stderr)
+        if smoke is not None:
+            try:
+                smoke.capture("failure")
+            except Exception:
+                pass
+    finally:
+        if smoke is not None:
+            result["steps"] = smoke.steps
+            smoke.diagnostics()
+        (args.output / "report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+    return 0 if result["success"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

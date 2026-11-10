@@ -51,9 +51,13 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -535,6 +539,7 @@ private data class Enemy(
     var moveSpeedBuffTimer: Float = 0f,
     var contactRootCooldown: Float = 0f,
     var bossCastCounterA: Int = 0,
+    var visualSkillCasts: Int = 0,
     var basicAttackCounter: Int = 0,
     var summonOwnerBossId: BossId? = null,
     var specialScoutActive: Boolean = false,
@@ -929,6 +934,7 @@ private fun RunBackgroundMusic() {
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SpiritSurvivorScreen(
     engineResult: EngineResult,
@@ -942,7 +948,16 @@ fun SpiritSurvivorScreen(
     selectedMap: RpgMapSelection = RpgMapSelection.AUTO,
     riftPactId: String = "druid_guidance",
     testLabMode: Boolean = false,
+    practiceBossId: String? = null,
 ) {
+    val practiceBoss = BossId.entries.firstOrNull { it.name == practiceBossId }
+    if (practiceBossId != null && practiceBoss == null) {
+        StoryPanel(Modifier.fillMaxSize().padding(24.dp)) {
+            Text("Неизвестный страж", color = StoryPalette.Cream)
+            StoryActionButton("К стражам", { onRunActiveChange(false) })
+        }
+        return
+    }
     // The persisted preparation is immutable for this run, even if inventory changes.
     val workshopBonuses = workshopPreparation?.bonuses ?: WorkshopRules.equipmentBonuses(meta)
     val workshopModifiers = remember(workshopBonuses) { SurvivorWorkshopModifiers.from(workshopBonuses) }
@@ -958,7 +973,7 @@ fun SpiritSurvivorScreen(
             )
         }
     }
-    val workshopSummary = survivorWorkshopSummary(workshopPreparation, meta)
+    val workshopSummary = if (practiceBoss != null) "Тренировка · экипировка героя · без зелий" else survivorWorkshopSummary(workshopPreparation, meta)
     var seed by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var inRun by remember { mutableStateOf(startInRun) }
     var lastSummary by remember { mutableStateOf<String?>(null) }
@@ -997,6 +1012,7 @@ fun SpiritSurvivorScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF050A12))
+            .semantics { testTagsAsResourceId = true }
     ) {
         if (!inRun) {
             SpiritLobby(
@@ -1051,10 +1067,13 @@ fun SpiritSurvivorScreen(
                 hunterTrainingLevel = meta.hunterTrainingLevel,
                 hunterScoutBuffActive = meta.hunterScoutBuffActive,
                 craftedForgeItemIds = meta.craftedForgeItemIds.filterNot { id -> WorkshopRules.gear.any { it.id == id } },
-                testLabMode = testLabMode,
+                testLabMode = testLabMode && practiceBoss == null,
+                practiceBossId = practiceBoss,
                 onCompleted = { summary, fallenHero ->
-                    onSaveRun(summary.bestTimeSeconds, summary.kills, summary.crystals, summary.wave, summary.resources,
-                        summary.ratLordDefeated, summary.moonfangHunterDefeated, consumedPotionIds, summary.defeatedEchoId, fallenHero)
+                    if (SurvivorWorldRules.rewardsAllowed(practiceBossId)) {
+                        onSaveRun(summary.bestTimeSeconds, summary.kills, summary.crystals, summary.wave, summary.resources,
+                            summary.ratLordDefeated, summary.moonfangHunterDefeated, consumedPotionIds, summary.defeatedEchoId, fallenHero)
+                    } else true
                 },
                 onExit = { summary: RunSummary ->
                     if (startInRun) {
@@ -1067,7 +1086,7 @@ fun SpiritSurvivorScreen(
                     }
                 },
                 onBackToLobby = {
-                    onAbandonRun()
+                    if (practiceBoss == null) onAbandonRun()
                     if (startInRun) onRunActiveChange(false) else inRun = false
                 }
             )
@@ -1682,13 +1701,14 @@ private fun SpiritRunView(
     hunterScoutBuffActive: Boolean,
     craftedForgeItemIds: List<String>,
     testLabMode: Boolean,
+    practiceBossId: BossId?,
     onCompleted: suspend (RunSummary, FallenHeroSnapshot) -> Boolean,
     onExit: (RunSummary) -> Unit,
     onBackToLobby: () -> Unit,
 ) {
     val legacyContext = LocalContext.current
     val legacyStore = remember { SurvivorLegacyStore(legacyContext) }
-    val previousHero = remember(seed) { legacyStore.load() }
+    val previousHero = remember(seed, practiceBossId) { if (practiceBossId == null) legacyStore.load() else null }
     var previousHeroSpawned by remember(seed) { mutableStateOf(false) }
     val runLifecycle = LocalLifecycleOwner.current
     var lifecycleActive by remember { mutableStateOf(runLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -1752,13 +1772,19 @@ private fun SpiritRunView(
     val moonEnemyAtlas = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_enemy_atlas) }
     val moonHeroActions = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_hero_action_motion) }
     val moonEnemyCombat = remember(context) { ImageBitmap.imageResource(context.resources, R.drawable.moon_enemy_combat_atlas) }
+    val worldArt = rememberSurvivorWorldArt()
     val decorSprites = remember(theme.type) {
         loadDecorSprites(context, if (theme.type == BiomeType.DEAD_LAKE) "decor/dead_lake" else "decor/items")
     }
     val obstacleSprites = remember { loadObstacleSprites(context) }
     val terrainSprites = remember { loadTerrainSprites(context) }
     val sanctuarySprites = remember { loadSanctuarySprites(context) }
-    val obstacles = remember(seed, theme.type) { generateObstacles(seed, worldWidth, worldHeight, theme) }
+    val obstacles = remember(seed, theme.type, practiceBossId) {
+        if (practiceBossId == null) generateObstacles(seed, worldWidth, worldHeight, theme)
+        else SurvivorWorldRules.practiceProps(worldWidth * .5f, worldHeight * .5f).map {
+            ObstacleRect(it.x, it.y, it.width, it.height, ObstacleKind.valueOf(it.kind))
+        }
+    }
     val terrainZones = remember(seed, theme.type) { generateTerrainZones(seed, worldWidth, worldHeight, theme, obstacles) }
     val hazards = remember(seed, theme.type) { generateHazards(seed, worldWidth, worldHeight, theme) }
     val shrines = remember(seed, theme.type, sanctuarySprites.size) { generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size) }
@@ -1813,6 +1839,9 @@ private fun SpiritRunView(
         onDispose { runLifecycle.lifecycle.removeObserver(observer) }
     }
     var runFinished by remember { mutableStateOf(false) }
+    var practiceInitialized by remember { mutableStateOf(false) }
+    var practiceVictory by remember { mutableStateOf(false) }
+    var practiceOutcome by remember { mutableStateOf<String?>(null) }
     var exitSubmitted by remember { mutableStateOf(false) }
     var deathSummary by remember { mutableStateOf<RunSummary?>(null) }
     var fallenSnapshot by remember { mutableStateOf<FallenHeroSnapshot?>(null) }
@@ -1820,6 +1849,7 @@ private fun SpiritRunView(
     var resultRetry by remember { mutableIntStateOf(0) }
     val latestOnCompleted by rememberUpdatedState(onCompleted)
     LaunchedEffect(deathSummary, resultRetry) {
+        if (practiceBossId != null) return@LaunchedEffect
         val summary = deathSummary ?: return@LaunchedEffect
         val fallen = fallenSnapshot ?: return@LaunchedEffect
         resultSaved = null
@@ -2135,15 +2165,8 @@ private fun SpiritRunView(
     }
 
 
-    fun bossDisplayName(bossId: BossId?): String = when (bossId) {
-        BossId.BANSHI -> "Banshi"
-        BossId.GRAVE_WARDEN -> "Grave Warden"
-        BossId.SWAMP_MATRIARCH -> "Swamp Matriarch"
-        BossId.RAT_LORD -> "Rat Lord"
-        BossId.RUNE_LICH -> "Rune Lich"
-        BossId.MOONFANG_HUNTER -> "Moonfang Hunter"
-        else -> "Boss"
-    }
+    fun bossDisplayName(bossId: BossId?): String = bossId?.let { survivorBossTitle(it.name) } ?: "Страж портала"
+
 
     fun offscreenSpawnPosition(distance: Float = 980f): Vec2 {
         val centerBias = player + Vec2(random.nextFloat() * 900f - 450f, random.nextFloat() * 900f - 450f)
@@ -2912,6 +2935,12 @@ private fun SpiritRunView(
 
     fun finishRunOnce() {
         if (runFinished || deathSummary != null) return
+        if (practiceBossId != null) {
+            runFinished = true
+            practiceOutcome = "Поражение"
+            clearCombatStateAfterRun()
+            return
+        }
         val summary = runSummary()
         fallenSnapshot = EchoRules.normalize(FallenHeroSnapshot(
             id = seed.toString(), name = "Эхо героя · ур. $level", level = level,
@@ -3548,9 +3577,24 @@ private fun SpiritRunView(
     LaunchedEffect(seed, paused, lifecycleActive) {
         val stepClock = SurvivorStepClock()
         if (exitSubmitted || runFinished) return@LaunchedEffect
-        if (enemies.isEmpty()) repeat(18) { spawnEnemy() }
+        if (practiceBossId != null && !practiceInitialized) {
+            practiceInitialized = true
+            val position = clampInsideWorld(player + Vec2(0f, -310f), worldWidth, worldHeight)
+            val boss = createBoss(practiceBossId, position)
+            val duelHp = SurvivorWorldRules.practiceBossHp(boss.maxHp)
+            enemies += boss.copy(hp = duelHp, maxHp = duelHp, visualLastHp = duelHp)
+            bossBanner = "${bossDisplayName(practiceBossId)} · тренировка без наград"
+            bossBannerTimer = 4f
+        }
+        if (practiceBossId == null && enemies.isEmpty()) repeat(18) { spawnEnemy() }
         if (testLabMode && !testChainInitialized) switchTestBoss(0, resetChain = true)
         while (!runFinished && !exitSubmitted) {
+            if (practiceVictory) {
+                runFinished = true
+                practiceOutcome = "Победа"
+                clearCombatStateAfterRun()
+                return@LaunchedEffect
+            }
             if (hp <= 0f) {
                 if (testLabMode && testGodMode) {
                     hp = stats.maxHp + bonusHp
@@ -3582,11 +3626,11 @@ private fun SpiritRunView(
                 defeated.age += dt
                 if (defeated.age >= .36f) defeatedIterator.remove()
             }
-            wave = 1 + (elapsed / 22f).toInt()
+            wave = if (practiceBossId != null) 1 else 1 + (elapsed / 22f).toInt()
             bossBannerTimer = max(0f, bossBannerTimer - dt)
             rpgToastTimer = max(0f, rpgToastTimer - dt)
             if (rpgToastTimer <= 0f) rpgToast = null
-            if (!testLabMode) {
+            if (!testLabMode && practiceBossId == null) {
                 if (previousHero != null && EchoRules.shouldSpawn(elapsed, previousHeroSpawned, activeBossExists())) {
                     previousHeroSpawned = true
                     val echoCombat = EchoRules.combatFor(previousHero)
@@ -3759,7 +3803,7 @@ private fun SpiritRunView(
             playerVisualSpeed = actualPlayerDistance / dt
 
             val bossSpawnPressure = if (activeBossExists()) 0.35f else 1f
-            if (random.nextFloat() < (0.014f * theme.enemySpeedFactor + wave * 0.0007f) * 1.5f * bossSpawnPressure * pactSpawnPressureMul) spawnEnemy()
+            if (practiceBossId == null && random.nextFloat() < (0.014f * theme.enemySpeedFactor + wave * 0.0007f) * 1.5f * bossSpawnPressure * pactSpawnPressureMul) spawnEnemy()
 
             hazards.forEach { zone: HazardZone ->
                 val d = (player - zone.center).length()
@@ -4419,7 +4463,13 @@ private fun SpiritRunView(
                 }
 
                 if (enemy.kind == EnemyKind.BOSS && enemy.stunTimer <= 0f) {
+                    val previousSkills = floatArrayOf(enemy.skillACooldown, enemy.skillBCooldown, enemy.skillCCooldown, enemy.skillDCooldown)
                     updateBossSkills(enemy, dir, dt)
+                    val currentSkills = floatArrayOf(enemy.skillACooldown, enemy.skillBCooldown, enemy.skillCCooldown, enemy.skillDCooldown)
+                    if (currentSkills.indices.any { currentSkills[it] > previousSkills[it] + .05f }) {
+                        enemy.visualSkillCasts += 1
+                        enemy.visualAttackAge = 0f
+                    }
                 }
 
                 val distance = (enemy.position - player).length()
@@ -4478,6 +4528,11 @@ private fun SpiritRunView(
                 }
                 if (enemy.attackCooldown > previousAttackCooldown + .05f) enemy.visualAttackAge = 0f
                 if (enemy.hp <= 0f) {
+                    if (practiceBossId != null) {
+                        if (enemy.kind == EnemyKind.BOSS && enemy.bossId == practiceBossId) practiceVictory = true
+                        enemyIterator.remove()
+                        continue
+                    }
                     if (enemy.specialScoutActive && enemy.summonOwnerBossId == BossId.RAT_LORD) {
                         enemies.firstOrNull {
                             it.kind == EnemyKind.BOSS && it.bossId == BossId.RAT_LORD && it.hp > 0f
@@ -4738,12 +4793,14 @@ private fun SpiritRunView(
         }
     }
 
+    var objectsSemanticTag by remember { mutableStateOf("survivor_arena_objects:count=${obstacles.size};visible=0") }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF050A12))
             .statusBarsPadding()
             .navigationBarsPadding()
+            .testTag(objectsSemanticTag)
     ) {
         val screenWidth = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val screenHeight = constraints.maxHeight.toFloat().coerceAtLeast(1f)
@@ -4766,9 +4823,25 @@ private fun SpiritRunView(
 
         val latestCamera by rememberUpdatedState(camera)
 
+        val activeGuardian = enemies.firstOrNull { it.kind == EnemyKind.BOSS && it.bossId != null }
+        val bossStateTag = activeGuardian?.let { enemy ->
+            val fraction = enemy.hp / enemy.maxHp.coerceAtLeast(1f)
+            val phase = if (fraction <= .25f) 3 else if (fraction <= .5f) 2 else 1
+            "survivor_boss:${enemy.bossId!!.name};hp=${enemy.hp};maxHp=${enemy.maxHp};phase=$phase;clock=${(elapsed * 1000).toLong()};telegraphs=${bossTelegraphs.size + bossLineTelegraphs.size + bossArcWaves.size + bossGroundWaves.size};casts=${enemy.visualSkillCasts};practice=${practiceBossId != null};testLab=$testLabMode;god=$testGodMode;heroHp=$hp"
+        } ?: "survivor_arena"
+        val visibleProps = obstacles.count {
+            val g = SurvivorWorldRules.objectGeometry(it.kind.name, it.x, it.y, it.width, it.height)
+            val p = toScreen(Vec2(g.left, g.top))
+            p.x + g.width > 0 && p.x < screenWidth && p.y + g.height > 0 && p.y < screenHeight
+        }
+        SideEffect {
+            objectsSemanticTag = "survivor_arena_objects:count=${obstacles.size};visible=$visibleProps;kinds=${obstacles.map { it.kind.name }.distinct().joinToString(",")}"
+        }
+
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
+                .testTag(bossStateTag)
                 .pointerInput(fireballAimMode, isMageCaster) {
                     if (fireballAimMode && !isMageCaster) {
                         detectTapGestures { offset ->
@@ -4816,17 +4889,9 @@ private fun SpiritRunView(
                         drawCircle(MoonInk.copy(alpha = 0.09f), 17f, anchor)
                         drawDiamond(anchor + Offset(0f, -10f), 8f, MoonInk.copy(alpha = 0.85f))
                     } else {
-                        // Low, dark storybook foliage replaces the mixed pixel-art props.
-                        val h = (node.worldHeight * 0.36f).coerceIn(20f, 72f)
-                        val w = (node.worldWidth * 0.35f).coerceIn(14f, 48f)
-                        val foliage = Path().apply {
-                            moveTo(anchor.x - w, anchor.y)
-                            quadraticBezierTo(anchor.x - w * 0.8f, anchor.y - h, anchor.x - w * 0.12f, anchor.y - h * 0.74f)
-                            quadraticBezierTo(anchor.x + w * 0.40f, anchor.y - h * 1.2f, anchor.x + w, anchor.y)
-                            close()
-                        }
-                        drawPath(foliage, Color(0xFF273445).copy(alpha = node.alpha * 0.80f))
-                        drawLine(Color(0xFF75958D).copy(alpha = 0.34f), anchor, anchor + Offset(-w * 0.1f, -h * 0.68f), 2f)
+                        val side = (node.worldHeight * .75f).coerceIn(38f, 96f)
+                        val kind = when (index % 7) { 0 -> "CRYSTAL_CLUSTER"; 1 -> "SUPPLY_CRATE"; else -> "HERB_PATCH" }
+                        drawSurvivorPropArt(worldArt, kind, Rect(anchor - Offset(side * .5f, side * .88f), Size(side, side)), node.alpha)
                     }
                 }
             }
@@ -4853,13 +4918,13 @@ private fun SpiritRunView(
             }
 
             obstacles.forEach { obstacle ->
-                val topLeft = toScreen(Vec2(obstacle.x, obstacle.y))
-                val rect = Rect(topLeft, Size(obstacle.width, obstacle.height))
+                val visual = SurvivorWorldRules.objectGeometry(obstacle.kind.name, obstacle.x, obstacle.y, obstacle.width, obstacle.height)
+                val topLeft = toScreen(Vec2(visual.left, visual.top))
+                val rect = Rect(topLeft, Size(visual.width, visual.height))
                 if (rect.right > -80f && rect.left < size.width + 80f && rect.bottom > -80f && rect.top < size.height + 80f) {
-                    // The visible stone follows the existing collision footprint.
-                    drawRoundRect(Color(0xFF263047).copy(alpha = 0.94f), topLeft, rect.size, CornerRadius(28f, 28f))
-                    drawRoundRect(Color(0xFF8B93AA).copy(alpha = 0.40f), topLeft + Offset(5f, 4f), Size((obstacle.width - 10f).coerceAtLeast(1f), (obstacle.height - 8f).coerceAtLeast(1f)), CornerRadius(24f, 24f), style = Stroke(2f))
-                    drawLine(Color(0xFF9CA5B7).copy(alpha = 0.25f), rect.center - Offset(obstacle.width * 0.20f, 8f), rect.center + Offset(obstacle.width * 0.16f, 7f), 2f)
+                    val geometry = SurvivorWorldRules.objectGeometry(obstacle.kind.name, obstacle.x, obstacle.y, obstacle.width, obstacle.height)
+                    val visualTop = toScreen(Vec2(geometry.left, geometry.top))
+                    drawSurvivorPropArt(worldArt, obstacle.kind.name, Rect(visualTop, Size(geometry.width, geometry.height)))
                 }
             }
 
@@ -5007,7 +5072,7 @@ private fun SpiritRunView(
             defeatedEnemyVisuals.forEach { defeated ->
                 val p = toScreen(defeated.position)
                 if (p.x > -180f && p.x < size.width + 180f && p.y > -180f && p.y < size.height + 180f) {
-                    drawDefeatedEnemy(defeated, p, moonEnemyCombat, moonHeroActions)
+                    drawDefeatedEnemy(defeated, p, moonEnemyCombat, moonHeroActions, worldArt)
                 }
             }
             enemies.forEach { enemy: Enemy ->
@@ -5016,7 +5081,7 @@ private fun SpiritRunView(
                     if (enemy.banshiSoulWailCastTimer > 0f || enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f) {
                         drawCircle(MoonCoral.copy(alpha = 0.70f), enemy.radius + 12f, p, style = Stroke(2.5f))
                     }
-                    drawEnemy(enemy, p, elapsed, moonEnemyAtlas, moonEnemyCombat, moonHeroAtlas, moonHeroActions)
+                    drawEnemy(enemy, p, elapsed, moonEnemyAtlas, moonEnemyCombat, moonHeroAtlas, moonHeroActions, worldArt)
                 }
             }
 
@@ -5151,6 +5216,7 @@ private fun SpiritRunView(
             fireballAimMode = fireballAimMode,
             isMageCaster = isMageCaster,
             statusText = when {
+                practiceBossId != null -> "${survivorBossTitle(practiceBossId.name)} · ${activeGuardian?.hp?.toInt() ?: 0}/${activeGuardian?.maxHp?.toInt() ?: 0} HP · тренировка без наград"
                 rpgToastTimer > 0f -> rpgToast
                 bossBannerTimer > 0f -> bossBanner
                 playerStunTimer > 0f -> "Оглушение"
@@ -5169,7 +5235,7 @@ private fun SpiritRunView(
                 else -> null
             },
             onPause = { paused = !paused },
-            onExit = { showAbandonConfirmation = true },
+            onExit = { if (practiceBossId != null) { exitSubmitted = true; onBackToLobby() } else showAbandonConfirmation = true },
             skill1Title = skill1Title,
             skill2Title = skill2Title,
             skill3Title = skill3Title,
@@ -5183,6 +5249,7 @@ private fun SpiritRunView(
             },
             onPulse = { if (isMageCaster) castMageSpell() else castRepulse() },
             paused = paused,
+            practiceMode = practiceBossId != null,
             player = player,
             worldWidth = worldWidth,
             worldHeight = worldHeight,
@@ -5363,6 +5430,16 @@ private fun SpiritRunView(
                 }) { Text("Вернуться к порталу") } },
                 dismissButton = { TextButton(onClick = { showAbandonConfirmation = false }) { Text("Остаться") } },
             )
+        }
+        practiceOutcome?.let { outcome ->
+            Box(Modifier.fillMaxSize().background(Color(0xCC101525)), contentAlignment = Alignment.Center) {
+                StoryPanel(Modifier.fillMaxWidth().padding(24.dp), contentPadding = PaddingValues(22.dp)) {
+                    Text(outcome, fontSize = 26.sp, lineHeight = 32.sp, color = StoryPalette.Gold, fontWeight = FontWeight.Bold)
+                    Text(practiceBossId?.let { survivorBossTitle(it.name) }.orEmpty(), color = StoryPalette.Cream, fontSize = 18.sp, lineHeight = 24.sp)
+                    Text("Тренировочный бой завершён. Прогресс и инвентарь не изменены.", color = StoryPalette.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+                    StoryActionButton("К стражам", { exitSubmitted = true; onBackToLobby() }, Modifier.fillMaxWidth().testTag("survivor_practice_back"))
+                }
+            }
         }
         deathSummary?.let { summary ->
             RunFinishedOverlay(
@@ -5618,6 +5695,7 @@ private fun InGameHudOverlay(
     onFireball: () -> Unit,
     onPulse: () -> Unit,
     paused: Boolean,
+    practiceMode: Boolean,
     player: Vec2,
     worldWidth: Float,
     worldHeight: Float,
@@ -5650,7 +5728,7 @@ private fun InGameHudOverlay(
                         Text("${timeSeconds / 60}:${(timeSeconds % 60).toString().padStart(2, '0')}", color = MoonInk.copy(alpha = 0.65f), fontSize = 12.sp)
                     }
                     StoryGameSurface(
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = if (paused) "Продолжить забег" else "Пауза" }.clickable(onClick = onPause),
+                        modifier = Modifier.size(48.dp).testTag(if (paused) "survivor_resume" else "survivor_pause").semantics { contentDescription = if (paused) "Продолжить забег" else "Пауза" }.clickable(onClick = onPause),
                         shape = CircleShape,
                     ) {
                         Canvas(Modifier.fillMaxSize().padding(16.dp)) {
@@ -5703,11 +5781,11 @@ private fun InGameHudOverlay(
                     Text("Связь с духом: $petBondScore / 100", color = MoonInk.copy(alpha = 0.60f), fontSize = 12.sp)
                     Text(workshopSummary, color = MoonAmber.copy(alpha = .90f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     MiniMap(Modifier, player, worldWidth, worldHeight, hazards, shrines, enemies, theme)
-                    StoryActionButton(text = "Продолжить", onClick = onPause, modifier = Modifier.fillMaxWidth())
-                    StoryGameSurface(Modifier.fillMaxWidth().clickable(onClick = onExit), shape = RoundedCornerShape(15.dp)) {
+                    StoryActionButton(text = "Продолжить", onClick = onPause, modifier = Modifier.fillMaxWidth().testTag("survivor_resume"))
+                    StoryGameSurface(Modifier.fillMaxWidth().testTag(if (practiceMode) "survivor_practice_back" else "survivor_exit").clickable(onClick = onExit), shape = RoundedCornerShape(15.dp)) {
                         Text("Вернуться к порталу", color = MoonInk.copy(alpha = 0.72f), textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(14.dp))
                     }
-                    Text("Награды сохраняются после завершения забега.", color = MoonInk.copy(alpha = 0.45f), fontSize = 10.sp, textAlign = TextAlign.Center)
+                    Text(if (practiceMode) "Тренировка без наград. Зелья и прогресс сохранены." else "Награды сохраняются после завершения забега.", color = MoonInk.copy(alpha = 0.45f), fontSize = 10.sp, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -6757,10 +6835,11 @@ private val SurvivorBossCaptionPaint by lazy {
 private fun DrawScope.drawEnemy(
     enemy: Enemy, center: Offset, elapsed: Float,
     enemyAtlas: ImageBitmap, combatAtlas: ImageBitmap, heroAtlas: ImageBitmap, heroActions: ImageBitmap,
+    worldArt: SurvivorWorldArt,
 ) {
     val boss = enemy.kind == EnemyKind.BOSS
     val echo = enemy.legacyHero != null
-    val height = survivorEnemyHeight(enemy.kind) * density.coerceIn(1f, 1.35f)
+    val height = survivorEnemyHeight(enemy.kind) * density.coerceIn(1f, 1.35f) * if (enemy.bossId != null && !echo) 1.22f else 1f
     val phaseOffset = (System.identityHashCode(enemy) and 1023) * .013f
     val moving = enemy.visualSpeed > 1f && enemy.stunTimer <= 0f
     val walkPhase = enemy.visualTravel / 25f
@@ -6811,6 +6890,10 @@ private fun DrawScope.drawEnemy(
         drawMoonHero(heroAtlas, center + offset, height, moonDirection(enemy.visualDirection),
             if (moving) PresentationMotion.distanceWalkFrame(enemy.visualTravel, 224f) else 0, echo = true, columns = 8,
             scaleX = sx, scaleY = sy, rotationDegrees = lean)
+    } else if (enemy.bossId != null) {
+        val pose = when { impact > 0f -> 3; combatPose || enemy.visualAttackAge < .55f -> 2; moving -> (enemy.visualTravel / 32f).toInt() % 2; else -> 0 }
+        drawSurvivorBossArt(worldArt, enemy.bossId.name, center + offset, height, pose,
+            flipX = enemy.visualFacingLeft, scaleX = sx, scaleY = sy, rotationDegrees = lean, flash = impact * .70f)
     } else {
         drawMoonEnemy(if (combatPose) combatAtlas else enemyAtlas, center + offset, height,
             survivorEnemyKind(enemy.kind, enemy.bossId),
@@ -6825,17 +6908,17 @@ private fun DrawScope.drawEnemy(
         drawRoundRect(color, origin, Size(width * (enemy.hp / enemy.maxHp).coerceIn(0f, 1f), 5f), CornerRadius(5f, 5f))
     }
     if (boss) {
-        drawContext.canvas.nativeCanvas.drawText(if (echo) "ТВОЁ ЭХО" else "СТРАЖ ПОРТАЛА",
+        drawContext.canvas.nativeCanvas.drawText(if (echo) "ТВОЁ ЭХО" else enemy.bossId?.let { survivorBossTitle(it.name) } ?: "СТРАЖ ПОРТАЛА",
             center.x, center.y - height * .58f - 8f, SurvivorBossCaptionPaint)
     }
 }
 
 private fun DrawScope.drawDefeatedEnemy(
-    defeated: DefeatedEnemyVisual, center: Offset, combatAtlas: ImageBitmap, heroActions: ImageBitmap,
+    defeated: DefeatedEnemyVisual, center: Offset, combatAtlas: ImageBitmap, heroActions: ImageBitmap, worldArt: SurvivorWorldArt,
 ) {
     val progress = if (defeated.age.isFinite()) (defeated.age / .36f).coerceIn(0f, 1f) else 1f
     val alpha = (1f - progress) * (1f - progress)
-    val height = survivorEnemyHeight(defeated.kind) * density.coerceIn(1f, 1.35f)
+    val height = survivorEnemyHeight(defeated.kind) * density.coerceIn(1f, 1.35f) * if (defeated.bossId != null && !defeated.echo) 1.22f else 1f
     val collapse = 1f - progress * .26f
     val lean = (if (defeated.facingLeft) 1f else -1f) * progress * 19f
     val offset = Offset(0f, -height * progress * .025f)
@@ -6844,6 +6927,9 @@ private fun DrawScope.drawDefeatedEnemy(
             PresentationMotion.actionFrame(progress), echo = true, alpha = alpha, columns = 8,
             flipX = defeated.facingLeft, scaleX = 1f + progress * .07f, scaleY = collapse,
             rotationDegrees = lean)
+    } else if (defeated.bossId != null) {
+        drawSurvivorBossArt(worldArt, defeated.bossId.name, center + offset, height, 3,
+            flipX = defeated.facingLeft, scaleX = 1f + progress * .07f, scaleY = collapse, rotationDegrees = lean, alpha = alpha)
     } else {
         drawMoonEnemy(combatAtlas, center + offset, height, survivorEnemyKind(defeated.kind, defeated.bossId),
             7, alpha = alpha, columns = 8, flipX = defeated.facingLeft,
@@ -6999,9 +7085,12 @@ private fun generateObstacles(seed: Long, width: Float, height: Float, theme: Bi
     }
     repeat(count) {
         val kind = when (random.nextInt(100)) {
-            in 0..22 -> ObstacleKind.CRYPT
-            in 23..58 -> ObstacleKind.RUINS
-            else -> ObstacleKind.STAKE
+            in 0..18 -> ObstacleKind.CRYPT
+            in 19..42 -> ObstacleKind.RUINS
+            in 43..57 -> ObstacleKind.STAKE
+            in 58..76 -> ObstacleKind.DEAD_TREE_LANTERN
+            in 77..88 -> ObstacleKind.DEATH_STATUE
+            else -> ObstacleKind.ANGEL_STATUE
         }
         val w = when (kind) {
             ObstacleKind.CRYPT -> 210f + random.nextFloat() * 90f
@@ -7398,12 +7487,8 @@ private fun loadTerrainSprites(context: Context): Map<TerrainKind, TerrainSprite
 }
 
 private fun obstacleVisualRect(obstacle: ObstacleRect, sprite: ObstacleSprite?): Rect {
-    if (sprite == null) return Rect(Offset(obstacle.x, obstacle.y), Size(obstacle.width, obstacle.height))
-    val visualHeight = obstacle.height * obstacleVisualHeightMultiplier(obstacle.kind)
-    val visualWidth = visualHeight * (sprite.pixelWidth.toFloat() / sprite.pixelHeight.toFloat())
-    val bottom = obstacle.y + obstacle.height
-    val centerX = obstacle.x + obstacle.width * 0.5f
-    return Rect(Offset(centerX - visualWidth * 0.5f, bottom - visualHeight), Size(visualWidth, visualHeight))
+    val g = SurvivorWorldRules.objectGeometry(obstacle.kind.name, obstacle.x, obstacle.y, obstacle.width, obstacle.height)
+    return Rect(Offset(g.left, g.top), Size(g.width, g.height))
 }
 
 private fun terrainVisualRect(zone: TerrainZone, sprite: TerrainSprite?): Rect {
@@ -7428,13 +7513,8 @@ private fun isInsideBlockingObstacleByMask(position: Vec2, obstacles: List<Obsta
         Vec2(position.x, position.y + sampleRadius * 0.6f),
     )
     return obstacles.any { obstacle ->
-        val sprite = sprites[obstacle.kind]
-        val rect = obstacleVisualRect(obstacle, sprite)
-        if (sprite != null) {
-            samples.any { sprite.mask.containsWorldPoint(it, rect) }
-        } else {
-            samples.any { it.x in rect.left..rect.right && it.y in rect.top..rect.bottom }
-        }
+        val footprint = SurvivorWorldRules.objectGeometry(obstacle.kind.name, obstacle.x, obstacle.y, obstacle.width, obstacle.height)
+        samples.any { footprint.contains(it.x, it.y) }
     }
 }
 
