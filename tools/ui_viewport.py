@@ -4,7 +4,14 @@ import re
 import xml.etree.ElementTree as ET
 
 
-def center_in_scroll_viewport(tree: ET.Element, node: ET.Element, width: int, height: int) -> bool:
+def center_in_scroll_viewport(tree: ET.Element, node: ET.Element, width: int, height: int,
+                              *, require_scroll_clearance: bool = False) -> bool:
+    """Check the tap center; optionally reject bounds touching a scroll clip edge.
+
+    UIAutomator can report only the clipped sliver of a Compose control. For an
+    action that must be fully revealed, require its reported rectangle to clear
+    every visible scroll ancestor by more than one pixel before using its center.
+    """
     values = re.findall(r"-?\d+", node.get("bounds", ""))
     if len(values) != 4:
         return False
@@ -20,6 +27,10 @@ def center_in_scroll_viewport(tree: ET.Element, node: ET.Element, width: int, he
             if len(bounds) == 4:
                 left, top, right, bottom = map(int, bounds)
                 if not (left + 2 < cx < right - 2 and top + 2 < cy < bottom - 2):
+                    return False
+                if require_scroll_clearance and not (
+                        max(0, left) + 1 < x1 and max(0, top) + 1 < y1 and
+                        x2 < min(width, right) - 1 and y2 < min(height, bottom) - 1):
                     return False
         parent = parents.get(parent)
     return True

@@ -716,11 +716,13 @@ class Smoke:
             raise RuntimeError("Rog resume action missing after attack presentation check")
         self.optional_rog_clip(resume)
 
-    def scroll_find(self, terms: tuple[str, ...], *, toward_top: bool = False, attempts: int = 6) -> tuple[ET.Element, ET.Element]:
+    def scroll_find(self, terms: tuple[str, ...], *, toward_top: bool = False, attempts: int = 6,
+                    require_scroll_clearance: bool = False) -> tuple[ET.Element, ET.Element]:
         for attempt in range(attempts + 1):
             root = self.tree()
             node = self.find(terms, root)
-            if node is not None:
+            if node is not None and (not require_scroll_clearance or center_in_scroll_viewport(
+                    root, node, self.width, self.height, require_scroll_clearance=True)):
                 return node, root
             if attempt < attempts:
                 gesture = scroll_gesture(root, self.width, self.height, toward_top)
@@ -755,7 +757,9 @@ class Smoke:
             raise RuntimeError(f"Manual water entry did not add exactly 250 ml: {before}/{old_goal} -> {amount}/{current_goal}")
         self.capture("product-01-water-added")
 
-        settings, _ = self.scroll_find(("product_settings_open",), toward_top=True)
+        settings, _ = self.scroll_find(("product_settings_open",), toward_top=True,
+                                       require_scroll_clearance=True)
+        self.capture("product-settings-ready")
         self.click(settings, settle=.6)
         root = self.tree()
         if self.find(("product_settings_screen",), root) is None:

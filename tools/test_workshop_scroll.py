@@ -1,5 +1,6 @@
 """Native interaction geometry regressions; no Android device is accessed."""
 import unittest
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
 from workshop_smoke import center_in_scroll_viewport, scroll_gesture
@@ -7,6 +8,43 @@ from android_smoke import Smoke
 
 
 class WorkshopScrollTest(unittest.TestCase):
+    def test_captured_settings_sliver_keeps_scrolling_until_the_button_is_revealed(self):
+        # Reduced ancestor chain from run 42747236397 baseline/failure.xml.
+        # UIAutomator clipped the 126px settings button to this 22px sliver.
+        clipped = ET.fromstring('<hierarchy><node bounds="[0,0][1080,1794]"><node bounds="[0,63][1080,1794]"><node resource-id="storybook_home" scrollable="true" bounds="[0,63][1080,1558]"><node resource-id="product_settings_open" enabled="true" clickable="true" bounds="[918,63][1044,85]" /></node></node></node></hierarchy>')
+        revealed = ET.fromstring(ET.tostring(clipped))
+        button = next(n for n in revealed.iter('node') if n.get('resource-id') == 'product_settings_open')
+        button.set('bounds', '[918,94][1044,220]')
+        smoke = Smoke.__new__(Smoke)
+        smoke.width, smoke.height = 1080, 1920
+        # Existing callers keep their center-based behavior.
+        smoke.tree = Mock(return_value=clipped)
+        with patch('android_smoke.adb') as device, patch('android_smoke.time.sleep'):
+            legacy, _ = smoke.scroll_find(('product_settings_open',), toward_top=True)
+            self.assertEqual('[918,63][1044,85]', legacy.get('bounds'))
+            device.assert_not_called()
+        smoke.tree = Mock(side_effect=[clipped, revealed])
+        with patch('android_smoke.adb') as device, patch('android_smoke.time.sleep'):
+            ready, tree = smoke.scroll_find(('product_settings_open',), toward_top=True,
+                                             require_scroll_clearance=True)
+            self.assertIs(ready, button)
+            self.assertIs(tree, revealed)
+            self.assertEqual(2, smoke.tree.call_count)
+            device.assert_called_once()
+            self.assertEqual(('shell', 'input', 'swipe'), device.call_args.args[:3])
+
+    def test_full_settings_control_requires_more_than_one_pixel_scroll_clearance(self):
+        tree = ET.fromstring('<hierarchy><node scrollable="true" bounds="[0,63][1080,1558]"><node bounds="[918,94][1044,220]" /></node></hierarchy>')
+        button = next(n for n in tree.iter('node') if n.get('scrollable') is None)
+        self.assertTrue(center_in_scroll_viewport(tree, button, 1080, 1920,
+                                                  require_scroll_clearance=True))
+        button.set('bounds', '[918,64][1044,190]')
+        self.assertFalse(center_in_scroll_viewport(tree, button, 1080, 1920,
+                                                   require_scroll_clearance=True))
+        button.set('bounds', '[918,65][1044,191]')
+        self.assertTrue(center_in_scroll_viewport(tree, button, 1080, 1920,
+                                                  require_scroll_clearance=True))
+
     def test_baseline_does_not_tap_home_water_action_hidden_behind_navigation(self):
         tree = ET.fromstring('<hierarchy><node scrollable="true" bounds="[0,63][1080,1558]"><node resource-id="product_water_value" bounds="[593,1482][772,1558]" /><node resource-id="product_water_add_250" bounds="[794,1577][807,1621]" /></node></hierarchy>')
         smoke = Smoke.__new__(Smoke)
