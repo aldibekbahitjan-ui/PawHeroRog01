@@ -348,23 +348,17 @@ internal fun LivingMoonVillage(
     }
 
     Column(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }.padding(top = 94.dp, bottom = 96.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                VillageText(if (ru) "Лунное убежище" else "Moonlit sanctuary", color = VillageInk, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                val hint = when {
-                    noRoute -> if (ru) "Здесь не пройти — выбери дорожку или мост." else "Choose a path or the bridge."
-                    moving && selected != null -> if (ru) "Идём: ${selected.title}" else "Walking to ${selected.title}"
-                    moving && pendingResidentId != null -> if (ru) "Идём поговорить…" else "Walking over to chat…"
-                    moving -> if (ru) "По лунной тропе…" else "Along the moonlit path…"
-                    selected != null -> "${selected.title} · ${selected.status}"
-                    else -> if (ru) "Исследуй убежище · заговори с жителями" else "Explore the haven · meet its residents"
-                }
-                VillageText(hint, color = VillageInk.copy(alpha = .65f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            IconButton(onClick = { walkController.cancel(); refreshResidentSemantics(); showDestinations = true }) {
-                Icon(Icons.Outlined.Apps, contentDescription = if (ru) "Все места деревни" else "Village destinations", tint = VillageAmber)
-            }
+        val hint = when {
+            noRoute -> if (ru) "Здесь не пройти — выбери дорожку или мост." else "Choose a path or the bridge."
+            moving && selected != null -> if (ru) "Идём: ${selected.title}" else "Walking to ${selected.title}"
+            moving && pendingResidentId != null -> if (ru) "Идём поговорить…" else "Walking over to chat…"
+            moving -> if (ru) "По лунной тропе…" else "Along the moonlit path…"
+            selected != null -> "${selected.title} · ${selected.status}"
+            else -> if (ru) "Исследуй убежище · заговори с жителями" else "Explore the haven · meet its residents"
         }
+        WorldSceneHeading(hint, ru, onDestinations = {
+            walkController.cancel(); refreshResidentSemantics(); showDestinations = true
+        })
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             val width = maxWidth
             val height = maxHeight
@@ -550,10 +544,10 @@ internal fun LivingMoonVillage(
                     val label = screen(VillagePoint(place.x, place.foot + 28f))
                     if (named && label.x in 0f..widthPx && label.y in (markerHeightPx / 2)..(heightPx - markerHeightPx / 2)) {
                         Surface(onClick = { visit(destination) },
-                            modifier = Modifier.offset { IntOffset((label.x - markerWidthPx / 2).coerceIn(0f, (widthPx - markerWidthPx).coerceAtLeast(0f)).roundToInt(), (label.y - markerHeightPx / 2).roundToInt()) }.width(markerWidth),
-                            shape = RoundedCornerShape(12.dp), color = VillagePanel.copy(alpha = .89f),
-                            border = BorderStroke(1.dp, VillageAmber.copy(alpha = .35f))) {
-                            VillageText(destination.title, color = VillageInk, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.offset { IntOffset((label.x - markerWidthPx / 2).coerceIn(0f, (widthPx - markerWidthPx).coerceAtLeast(0f)).roundToInt(), (label.y - markerHeightPx / 2).roundToInt()) }.width(markerWidth).storyFrame(),
+                            shape = RoundedCornerShape(12.dp), color = Color.Transparent,
+                            border = BorderStroke(1.dp, StoryPalette.Gold.copy(alpha = .6f))) {
+                            VillageText(destination.title, color = StoryPalette.Cream, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
                         }
                     }
@@ -582,70 +576,59 @@ internal fun LivingMoonVillage(
             }
             val speaking = residents.actors.firstOrNull { it.id == selectedResidentId }
             if (speaking != null) {
-                Surface(modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 52.dp)
-                    .fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp), color = VillagePanel.copy(alpha = .97f),
-                    border = BorderStroke(1.dp, VillageAmber.copy(alpha = .55f))) {
-                    Column(Modifier.padding(start = 16.dp, end = 8.dp, bottom = 10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            VillageText(if (ru) speaking.titleRu else speaking.titleEn, modifier = Modifier.weight(1f).testTag("haven_npc_dialogue"),
-                                color = VillageAmber, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            IconButton(onClick = { dismissResident() }, modifier = Modifier.testTag("haven_npc_dialogue_close")) {
-                                Icon(Icons.Outlined.Close, contentDescription = if (ru) "Закончить разговор" else "End conversation", tint = VillageInk)
-                            }
-                        }
-                        VillageText(if (ru) speaking.speechRu else speaking.speechEn, color = VillageInk, fontSize = 12.sp)
-                        val homeId = MoonHavenLayout.residentPatrols.firstOrNull { it.id == speaking.id }?.homeId
-                        val home = destinations.firstOrNull { it.id == homeId }
-                        if (home != null) TextButton(onClick = { dismissResident(); visit(home) }) {
-                            VillageText(if (ru) "${home.title} →" else "Visit ${home.title} →", color = VillageAmber, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                val homeId = MoonHavenLayout.residentPatrols.firstOrNull { it.id == speaking.id }?.homeId
+                val home = destinations.firstOrNull { it.id == homeId }
+                WorldSceneDialogue(
+                    title = if (ru) speaking.titleRu else speaking.titleEn,
+                    speech = if (ru) speaking.speechRu else speaking.speechEn,
+                    visitLabel = home?.let { if (ru) "${it.title} →" else "Visit ${it.title} →" },
+                    ru = ru,
+                    onVisit = { if (home != null) { dismissResident(); visit(home) } },
+                    onDismiss = { dismissResident() },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 56.dp)
+                        .fillMaxWidth(),
+                )
             }
-            Row(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Surface(onClick = { zoom = (zoom + .25f).coerceAtMost(1.8f) }, modifier = Modifier.testTag("haven_clock:t=$semanticTime"), shape = CircleShape, color = VillagePanel.copy(alpha = .92f)) {
-                    Icon(Icons.Outlined.ZoomIn, contentDescription = if (ru) "Приблизить деревню" else "Zoom in", tint = VillageInk, modifier = Modifier.size(42.dp).padding(10.dp))
+            Row(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.testTag("haven_clock:t=$semanticTime")) {
+                    WorldSceneToolButton(Icons.Outlined.ZoomIn,
+                        if (ru) "Приблизить деревню" else "Zoom in",
+                        onClick = { zoom = (zoom + .25f).coerceAtMost(1.8f) },
+                        modifier = Modifier.testTag("world_zoom"))
                 }
-                Surface(onClick = { followHero = false; zoom = overviewZoom; cameraX = 500f; cameraY = 700f; updateCameraBounds() }, modifier = Modifier.testTag("haven_view:scale=$transformScale;cx=${cameraX.roundToInt()};cy=${cameraY.roundToInt()}"), shape = CircleShape, color = VillagePanel.copy(alpha = .92f)) {
-                    Icon(Icons.Outlined.CenterFocusWeak, contentDescription = if (ru) "Показать всю деревню" else "Show village", tint = VillageInk, modifier = Modifier.size(42.dp).padding(10.dp))
+                Box(Modifier.testTag("haven_view:scale=$transformScale;cx=${cameraX.roundToInt()};cy=${cameraY.roundToInt()}")) {
+                    WorldSceneToolButton(Icons.Outlined.CenterFocusWeak,
+                        if (ru) "Показать всю деревню" else "Show village",
+                        onClick = { followHero = false; zoom = overviewZoom; cameraX = 500f; cameraY = 700f; updateCameraBounds() },
+                        modifier = Modifier.testTag("world_overview"))
                 }
             }
         }
     }
     if (showDestinations) {
-        ModalBottomSheet(onDismissRequest = { showDestinations = false }, containerColor = VillagePanel) {
+        ModalBottomSheet(onDismissRequest = { showDestinations = false },
+            containerColor = StoryPalette.Ink, contentColor = StoryPalette.Cream,
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("world_destinations_sheet")) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).semantics { testTagsAsResourceId = true }.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 item {
                     val paused = buildString {
                         append("haven_paused_state:t=").append(semanticTime)
                         residents.actors.forEach { append(';').append(it.id).append('=').append(it.x.roundToInt()).append(',').append(it.y.roundToInt()) }
                     }
-                    VillageText(if (ru) "Места убежища" else "Village destinations", color = VillageInk, fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 14.dp).testTag(paused))
+                    WorldSceneSheetTitle(if (ru) "Места убежища" else "Village destinations",
+                        modifier = Modifier.testTag(paused))
                 }
                 items(destinations.size) { index ->
                     val destination = destinations[index]
-                    Surface(onClick = { visit(destination) }, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                VillageText(destination.title, color = VillageInk, fontWeight = FontWeight.Bold)
-                                VillageText(destination.status, color = VillageInk.copy(alpha = .62f), fontSize = 12.sp)
-                            }
-                            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = VillageAmber)
-                        }
-                    }
+                    WorldSceneDestinationRow(destination, onClick = { visit(destination) })
                 }
-                item { VillageText(if (ru) "Жители убежища" else "Haven residents", color = VillageAmber, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+                item { WorldSceneSheetTitle(if (ru) "Жители убежища" else "Haven residents",
+                    modifier = Modifier.padding(top = 10.dp).testTag("world_residents_title")) }
                 items(residents.actors.size) { index ->
                     val actor = residents.actors[index]
-                    Surface(onClick = { talkTo(actor.id) }, color = Color.Transparent,
-                        modifier = Modifier.fillMaxWidth().testTag("haven_resident_list_${actor.id}")) {
-                        Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            VillageText(if (ru) actor.titleRu else actor.titleEn, modifier = Modifier.weight(1f), color = VillageInk)
-                            Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = VillageAmber)
-                        }
-                    }
+                    WorldSceneResidentRow(actor.id, if (ru) actor.titleRu else actor.titleEn,
+                        onClick = { talkTo(actor.id) })
                 }
                 item { Spacer(Modifier.height(28.dp)) }
             }

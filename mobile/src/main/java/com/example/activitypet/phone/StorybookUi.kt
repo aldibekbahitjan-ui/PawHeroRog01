@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Kept false around the existing world page: its art, controls and layout are unchanged. */
+/** Shared presentation flag; world chrome uses the same style as the other tabs. */
 val LocalStoryEnabled = staticCompositionLocalOf { true }
 
 object StoryPalette {

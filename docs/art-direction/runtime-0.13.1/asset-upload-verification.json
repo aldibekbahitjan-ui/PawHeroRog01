@@ -1,0 +1,30 @@
+[
+  {
+    "name": "PawHero-0.13.1-world-ui.apk",
+    "size": 389328228,
+    "sha256": "88e6e699ce88ef641a366ef443ac5c93f1e6428a0cfa990fbe850f6a77fd11f1",
+    "asset_id": 732266744,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-Wear-0.13.1.apk",
+    "size": 32587762,
+    "sha256": "828721410993fc392098cc38b2c2bcf08d2d1f0736c41022b78048691b763c20",
+    "asset_id": 732267461,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-AndroidStudio-0.13.1-world-ui.zip",
+    "size": 355690010,
+    "sha256": "f12ea745bf6b18c35f4b30ca2ce53151a5b5b3a058f67064cab0adb430331135",
+    "asset_id": 732267592,
+    "status": "uploaded"
+  },
+  {
+    "name": "SHA256SUMS.txt",
+    "size": 292,
+    "sha256": "6a3e493cc13db0d0a0605b70198a38a540b877fa123ae43031ba66420cc33002",
+    "asset_id": 732268697,
+    "status": "uploaded"
+  }
+]

@@ -1,0 +1,419 @@
+{
+  "success": true,
+  "scope": "Independent read-only visual and XML-bounds review of the final fresh native Android evidence.",
+  "source_commit": "1d94f1ffc68a3d59c54012656931ab135352d55a",
+  "archive_commit": "fcfc212b2f978fe97fbd15af61779b308e6d7872",
+  "phone_apk_sha256": "88e6e699ce88ef641a366ef443ac5c93f1e6428a0cfa990fbe850f6a77fd11f1",
+  "native_run_id": 42859360957,
+  "apk_build_run_id": 42853094624,
+  "full_native_success": true,
+  "all_native_suites_passed": true,
+  "actualfilesreviewed": [
+    {
+      "filename": "world/world-01-new-interface.png",
+      "path": "/workspace/work/world-ui-native-final/world/world-01-new-interface.png",
+      "sha256": "578b916bc251934086038f0e9c46a8900f2fd2db33286a87efe9bde3b8698cb0",
+      "bytes": 1945199
+    },
+    {
+      "filename": "world/world-01-new-interface.xml",
+      "path": "/workspace/work/world-ui-native-final/world/world-01-new-interface.xml",
+      "sha256": "9f9ed1e3d454450af6b6ecdf7920911045e4368d31a34e5579791706c19f170a",
+      "bytes": 18171
+    },
+    {
+      "filename": "world/world-02-overview.png",
+      "path": "/workspace/work/world-ui-native-final/world/world-02-overview.png",
+      "sha256": "4813e09dd2378c24fda8c00e5a25aa3121425e59d19a41aebd3f43b644950c87",
+      "bytes": 1492483
+    },
+    {
+      "filename": "world/world-02-overview.xml",
+      "path": "/workspace/work/world-ui-native-final/world/world-02-overview.xml",
+      "sha256": "8052f12ffd458f6c11646f0a6a7e03d9a5289f2963b5916077c5763e7ac5d96a",
+      "bytes": 20478
+    },
+    {
+      "filename": "world/world-03-destinations.png",
+      "path": "/workspace/work/world-ui-native-final/world/world-03-destinations.png",
+      "sha256": "add7fdb01080099228213c3b95f3f7413241d329bbb05e8ba9d30d8ee8b507dd",
+      "bytes": 919375
+    },
+    {
+      "filename": "world/world-03-destinations.xml",
+      "path": "/workspace/work/world-ui-native-final/world/world-03-destinations.xml",
+      "sha256": "f7c475d36b096ae8251a698b4250459b53667cb85ae923b7e648717edbaaab44",
+      "bytes": 7143
+    },
+    {
+      "filename": "world/world-04-zoom.png",
+      "path": "/workspace/work/world-ui-native-final/world/world-04-zoom.png",
+      "sha256": "3fe57e518159bf38b03c5459fb1211a6a1f95b34f1f2c0aece215baf8755acab",
+      "bytes": 1843758
+    },
+    {
+      "filename": "world/world-04-zoom.xml",
+      "path": "/workspace/work/world-ui-native-final/world/world-04-zoom.xml",
+      "sha256": "55f7a9ae6c9bfd717c6318cca3022e34c462e309c2f1dd9e79a8d0f81e0db7a2",
+      "bytes": 18934
+    },
+    {
+      "filename": "baseline/haven-03-resident-dialogue.png",
+      "path": "/workspace/work/world-ui-native-final/baseline/haven-03-resident-dialogue.png",
+      "sha256": "3efefb5612bceab0efb12e7839e874f14c840ec1b41774dc9e5bbe675d0c90bf",
+      "bytes": 915656
+    },
+    {
+      "filename": "baseline/haven-03-resident-dialogue.xml",
+      "path": "/workspace/work/world-ui-native-final/baseline/haven-03-resident-dialogue.xml",
+      "sha256": "8029f74e7878b0d514445aba274aee0fec5ae453115c515d2fc6f710ee6fcb3a",
+      "bytes": 23346
+    },
+    {
+      "filename": "baseline/village-03-forge-open.png",
+      "path": "/workspace/work/world-ui-native-final/baseline/village-03-forge-open.png",
+      "sha256": "0b36be44cbd3e7e751df9dbf0e4018cd7e09053264ecddbff2b2ef0b68982ed5",
+      "bytes": 421445
+    },
+    {
+      "filename": "baseline/village-03-forge-open.xml",
+      "path": "/workspace/work/world-ui-native-final/baseline/village-03-forge-open.xml",
+      "sha256": "80390630a0582cce28ffd2f001064f4367bdbe980ce17f0eed4670a8e8d679ff",
+      "bytes": 13840
+    }
+  ],
+  "checks": {
+    "world/world-01-new-interface": {
+      "bounds": {
+        "world_resources": [
+          32,
+          89,
+          1048,
+          279
+        ],
+        "world_title": [
+          32,
+          310,
+          1048,
+          488
+        ],
+        "pawhero_village_scene": [
+          0,
+          488,
+          1080,
+          1306
+        ],
+        "world_adventure": [
+          32,
+          1338,
+          1048,
+          1532
+        ],
+        "world_zoom": [
+          32,
+          1175,
+          158,
+          1301
+        ],
+        "world_overview": [
+          174,
+          1175,
+          300,
+          1301
+        ],
+        "world_begin": [
+          744,
+          1370,
+          1022,
+          1501
+        ]
+      },
+      "resource_values": [
+        {
+          "text": "1",
+          "bounds": [
+            255,
+            197,
+            279,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            444,
+            197,
+            468,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            666,
+            197,
+            690,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            898,
+            197,
+            922,
+            245
+          ]
+        }
+      ],
+      "resource_value_bottom_clearance_px": 34,
+      "visual": "Complete resource digits, title, adventure label and button; readable decorative frames and clear navigation. Camera buttons stay inside the map viewport."
+    },
+    "world/world-02-overview": {
+      "bounds": {
+        "world_resources": [
+          32,
+          89,
+          1048,
+          279
+        ],
+        "world_title": [
+          32,
+          310,
+          1048,
+          488
+        ],
+        "pawhero_village_scene": [
+          0,
+          488,
+          1080,
+          1306
+        ],
+        "world_adventure": [
+          32,
+          1338,
+          1048,
+          1532
+        ],
+        "world_zoom": [
+          32,
+          1175,
+          158,
+          1301
+        ],
+        "world_overview": [
+          174,
+          1175,
+          300,
+          1301
+        ],
+        "world_begin": [
+          744,
+          1370,
+          1022,
+          1501
+        ]
+      },
+      "resource_values": [
+        {
+          "text": "1",
+          "bounds": [
+            255,
+            197,
+            279,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            444,
+            197,
+            468,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            666,
+            197,
+            690,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            898,
+            197,
+            922,
+            245
+          ]
+        }
+      ],
+      "resource_value_bottom_clearance_px": 34,
+      "visual": "Complete resource digits, title, adventure label and button; readable decorative frames and clear navigation. Camera buttons stay inside the map viewport."
+    },
+    "world/world-04-zoom": {
+      "bounds": {
+        "world_resources": [
+          32,
+          89,
+          1048,
+          279
+        ],
+        "world_title": [
+          32,
+          310,
+          1048,
+          488
+        ],
+        "pawhero_village_scene": [
+          0,
+          488,
+          1080,
+          1306
+        ],
+        "world_adventure": [
+          32,
+          1338,
+          1048,
+          1532
+        ],
+        "world_zoom": [
+          32,
+          1175,
+          158,
+          1301
+        ],
+        "world_overview": [
+          174,
+          1175,
+          300,
+          1301
+        ],
+        "world_begin": [
+          744,
+          1370,
+          1022,
+          1501
+        ]
+      },
+      "resource_values": [
+        {
+          "text": "1",
+          "bounds": [
+            255,
+            197,
+            279,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            444,
+            197,
+            468,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            666,
+            197,
+            690,
+            245
+          ]
+        },
+        {
+          "text": "0",
+          "bounds": [
+            898,
+            197,
+            922,
+            245
+          ]
+        }
+      ],
+      "resource_value_bottom_clearance_px": 34,
+      "visual": "Complete resource digits, title, adventure label and button; readable decorative frames and clear navigation. Camera buttons stay inside the map viewport."
+    },
+    "destinations": {
+      "forge_row_bounds": [
+        53,
+        1304,
+        1027,
+        1467
+      ],
+      "scroll_viewport": [
+        0,
+        1087,
+        1080,
+        1794
+      ],
+      "visual": "Illustrated destinations title and Forge/Alchemy rows are readable. Forge target is fully inside the actual scroll viewport; later rows continue below it normally."
+    },
+    "resident_dialogue": {
+      "panel_bounds": [
+        37,
+        718,
+        1043,
+        1159
+      ],
+      "camera_clearance_px": 16,
+      "visual": "Complete resident name and two-line speech, close control and visit button; high-contrast parchment. No overlap with camera controls or adventure card."
+    },
+    "forge": {
+      "viewport": [
+        0,
+        63,
+        1080,
+        1558
+      ],
+      "cost_bounds": [
+        92,
+        529,
+        641,
+        571
+      ],
+      "current_bonus_bounds": [
+        92,
+        1327,
+        386,
+        1390
+      ],
+      "visual": "Actual Forge screen is readable with title, build cost, equipment slots and current bonus. Remaining inventory content scrolls above navigation."
+    }
+  },
+  "camera": {
+    "hero_world_positions": [
+      [
+        500.0,
+        1080.0
+      ],
+      [
+        500.0,
+        1080.0
+      ],
+      [
+        500.0,
+        1080.0
+      ]
+    ],
+    "model_tags": [
+      "haven_view:scale=0.9504;cx=500;cy=850",
+      "haven_view:scale=0.5843;cx=500;cy=700",
+      "haven_view:scale=0.8543;cx=500;cy=700"
+    ],
+    "overview_scale": 0.5843,
+    "zoomed_scale": 0.8543,
+    "hero_unchanged": true,
+    "visual": "Overview fits the existing full landscape; zoom enlarges the same map. Headers, action bar and navigation remain fixed and readable."
+  },
+  "limitations": [
+    "Actual 1080×1920 emulator screenshots at the smoke default font scale; no physical-device font-scale or FPS certification."
+  ]
+}
