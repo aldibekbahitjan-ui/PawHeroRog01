@@ -641,11 +641,8 @@ class Smoke:
         self.activity(ROG)
         self.assert_no_crash()
 
-    def rog_animation(self, *, checkpoint: bool = False):
-        """Reach a real automatic battle through skill selection and dice, then pause it."""
-        self.activity(ROG)
-        rolls = 0
-        root = self.tree()
+    def reach_paused_rog_combat(self, root: ET.Element, rolls: int) -> tuple[ET.Element, int]:
+        """Use normal board decisions, sharing one twelve-roll bound across encounters."""
         for _ in range(36):
             if self.find(("rog_combat_arena",), root) is not None:
                 resume = self.find(("rog_combat_resume",), root)
@@ -653,9 +650,13 @@ class Smoke:
                     pause = self.find(("rog_combat_pause",), root)
                     if pause is None:
                         raise RuntimeError("Rog combat has no reachable pause control")
-                    self.click(pause, settle=.3)
+                    self.click(pause, settle=0)
                     root = self.tree()
-                break
+                if self.find(("rog_combat_resume",), root) is not None:
+                    return root, rolls
+                # A short encounter may have reached its real victory screen
+                # before the pause control could be delivered; inspect that UI.
+                continue
             if self.handle_rog_optional(root):
                 root = self.tree()
                 continue
@@ -675,8 +676,12 @@ class Smoke:
                 adb("shell", "input", "keyevent", "KEYCODE_P")
                 time.sleep(.15)
             root = self.tree()
-        else:
-            raise RuntimeError("Rog navigation did not reach combat within the bounded UI decisions")
+        raise RuntimeError("Rog navigation did not reach combat within the bounded UI decisions")
+
+    def rog_animation(self, *, checkpoint: bool = False):
+        """Require real opposing actors, persistence, a frozen event and an attack/cast."""
+        self.activity(ROG)
+        root, rolls = self.reach_paused_rog_combat(self.tree(), 0)
 
         if self.find(("rog_combat_resume",), root) is None:
             raise RuntimeError("Rog keyboard pause did not expose the resume control")
@@ -711,19 +716,52 @@ class Smoke:
         root = self.tree()
         if self.rog_event(root) != frozen:
             raise RuntimeError("Paused Rog combat kept advancing its visual event timeline")
-        # Resume in small real UI intervals until an attack/cast pose is paused for inspection.
-        for _ in range(12):
-            event = self.rog_event(root)
-            if re.search(r"action=(?:ATTACK|CAST)(?:;|$)", event, re.IGNORECASE):
+        # A checkpoint can be in the final HIT of a short legitimate battle.
+        # A victory is not an attack sample: continue through normal UI and try
+        # another real encounter, while still requiring ATTACK/CAST to pass.
+        attack_observed = False
+        for encounter in range(1, 4):
+            for sample in range(24):
+                event_present = any(node.get("resource-id", "").startswith("rog_combat_event:")
+                                    for node in root.iter("node"))
+                if not event_present:
+                    titles = {re.sub(r"^[^\w]+", "", n.get("text", "").strip().casefold()).rstrip("! .")
+                              for n in root.iter("node")}
+                    if "победа" not in titles:
+                        raise RuntimeError("Rog attack probe lost combat without a normal victory screen")
+                    self.capture(f"rog-attack-victory-{encounter}")
+                    self.step("rog-attack-probe-victory", json.dumps({"encounter": encounter,
+                              "board_rolls": rolls, "attack_observed": False,
+                              "details": "Real victory will be continued normally; it does not satisfy the attack check"}))
+                    if encounter == 3:
+                        raise RuntimeError("No attack/cast observed in three normal Rog encounters")
+                    # The same helper clicks actual Victory Continue / skill
+                    # choices and the dice. It never creates a run or checkpoint.
+                    root, rolls = self.reach_paused_rog_combat(root, rolls)
+                    assert_opposing_rog_facings(rog_actor_facings(root))
+                    self.capture(f"rog-probe-encounter-{encounter + 1}")
+                    break
+                event = self.rog_event(root)
+                if re.search(r"action=(?:ATTACK|CAST)(?:;|$)", event, re.IGNORECASE):
+                    attack_observed = True
+                    break
+                resume = self.find(("rog_combat_resume",), root)
+                if resume is None:
+                    raise RuntimeError("Rog resume action is not reachable between attack samples")
+                # Pause immediately after the actual resume tap. A .22s settle
+                # plus adb latency can consume the entire remainder of an event.
+                # An IDLE turn has a normal 180ms resolution delay, which
+                # restarts if paused too early; let that delay complete once.
+                settle = .20 if re.search(r"action=IDLE(?:;|$)", event, re.IGNORECASE) else 0
+                self.click(resume, settle=settle)
+                adb("shell", "input", "keyevent", "KEYCODE_P")
+                time.sleep(.05)
+                root = self.tree()
+            else:
+                raise RuntimeError("No attack/cast presentation observed in 24 real Rog samples")
+            if attack_observed:
                 break
-            resume = self.find(("rog_combat_resume",), root)
-            if resume is None:
-                raise RuntimeError("Rog resume action is not reachable between attack samples")
-            self.click(resume, settle=.22)
-            adb("shell", "input", "keyevent", "KEYCODE_P")
-            time.sleep(.3)
-            root = self.tree()
-        else:
+        if not attack_observed:
             raise RuntimeError("No attack/cast presentation was observed in real Rog combat")
         assert_opposing_rog_facings(rog_actor_facings(root))
         self.step("rog-attack-presentation", self.rog_event(root))

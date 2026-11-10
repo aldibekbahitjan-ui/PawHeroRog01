@@ -26,15 +26,25 @@ def main() -> int:
     combined = {"success": False, "baseline_reused": False, "phone_apk_sha256": sha,
                 "apk_build_run": os.environ.get("SOURCE_RUN_ID"),
                 "verification_run": os.environ.get("GITHUB_RUN_ID")}
+    commands = (
+        ("baseline", [sys.executable, "tools/android_smoke.py", "--apk", str(args.apk),
+                       "--output", str(args.output / "baseline"), "--expected-version-code", "131",
+                       "--expected-version-name", "0.13.1-world-ui", "--village", "--animation", "--product", "--haven"]),
+        ("storybook", [sys.executable, "tools/storybook_smoke.py", "--output", str(args.output / "storybook")]),
+        ("world", [sys.executable, "tools/world_ui_smoke.py", "--output", str(args.output / "world")]),
+    )
+    errors = []
     try:
-        subprocess.run([sys.executable, "tools/android_smoke.py", "--apk", str(args.apk),
-                        "--output", str(args.output / "baseline"), "--expected-version-code", "131",
-                        "--expected-version-name", "0.13.1-world-ui", "--village", "--animation", "--product", "--haven"], check=True)
-        subprocess.run([sys.executable, "tools/storybook_smoke.py", "--output", str(args.output / "storybook")], check=True)
-        subprocess.run([sys.executable, "tools/world_ui_smoke.py", "--output", str(args.output / "world")], check=True)
-        combined["success"] = True
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        combined["error"] = str(error)
+        # Collect each actual UI suite even if an earlier suite fails. Delivery
+        # still requires every suite below; a failure never becomes a waiver.
+        for suite, command in commands:
+            try:
+                subprocess.run(command, check=True)
+            except (ValueError, OSError, subprocess.SubprocessError) as error:
+                errors.append({"suite": suite, "error": str(error)})
+        combined["success"] = not errors
+        if errors:
+            combined["errors"] = errors
     finally:
         combined["full_baseline_success"] = report(args.output / "baseline/report.json").get("success") is True
         combined["fresh_storybook_success"] = report(args.output / "storybook/report.json").get("success") is True
