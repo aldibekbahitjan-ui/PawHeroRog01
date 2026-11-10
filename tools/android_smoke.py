@@ -492,22 +492,39 @@ class Smoke:
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1)
         root = self.wait_village()
-        forge = self.find(("village_destination:forge",), root)
-        if forge is None:
-            # Following even a short interrupted walk can move the Forge above the
-            # clipped viewport. Use the same overview control available to a player.
-            overview = self.find(("показать всю деревню", "show village"), root)
-            if overview is None:
-                raise RuntimeError("Village overview is not reachable after cancelling a route")
-            before_overview = self.hero_status(root)
-            self.click(overview, settle=.6)
-            root = self.wait_village()
-            if self.moved(before_overview, self.hero_status(root)):
-                raise RuntimeError("Village overview unexpectedly moved the hero")
+        if any(node.get("resource-id") == "world_destinations" for node in root.iter("node")):
+            # A wandering resident can overlap the house's Canvas touch target.
+            # The real destinations row invokes the same walk/arrival action.
+            second_start = self.hero_status(root)
+            destinations = self.find(("world_destinations",), root)
+            if (destinations is None or destinations.get("resource-id") != "world_destinations"
+                    or destinations.get("clickable") != "true"):
+                raise RuntimeError("World destinations control is not reachable before the Forge route")
+            self.click(destinations, settle=.5)
+            root = self.tree()
+            forge = self.find(("world_destination_list_forge",), root)
+            if (forge is None or forge.get("resource-id") != "world_destination_list_forge"
+                    or forge.get("clickable") != "true"):
+                raise RuntimeError("The exact Forge destinations row is not reachable")
+            self.capture("village-forge-route-selection")
+        else:
+            # Keep the original house-marker route for earlier app versions.
             forge = self.find(("village_destination:forge",), root)
-        if forge is None:
-            raise RuntimeError("The Forge marker did not return after closing village destinations")
-        second_start = self.hero_status(root)
+            if forge is None:
+                # Following even a short interrupted walk can move the Forge above
+                # the clip. The player overview control changes only the camera.
+                overview = self.find(("показать всю деревню", "show village"), root)
+                if overview is None:
+                    raise RuntimeError("Village overview is not reachable after cancelling a route")
+                before_overview = self.hero_status(root)
+                self.click(overview, settle=.6)
+                root = self.wait_village()
+                if self.moved(before_overview, self.hero_status(root)):
+                    raise RuntimeError("Village overview unexpectedly moved the hero")
+                forge = self.find(("village_destination:forge",), root)
+            if forge is None:
+                raise RuntimeError("The Forge marker did not return after closing village destinations")
+            second_start = self.hero_status(root)
         self.click(forge, settle=.6)
         self.capture("village-02-walking-to-forge", hierarchy=False)
         time.sleep(5)

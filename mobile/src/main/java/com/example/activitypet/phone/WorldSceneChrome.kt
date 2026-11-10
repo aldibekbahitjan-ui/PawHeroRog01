@@ -38,7 +38,7 @@ private fun WorldSceneText(
     val language = LocalAppLanguage.current
     // The live scene recomposes with its clock; do not translate again every frame.
     val translated = remember(language, text) { uiTranslate(language, text) }
-    MaterialText(translated, modifier, color = color, fontSize = fontSize,
+    MaterialText(translated, modifier, color = color, fontSize = fontSize, lineHeight = fontSize * 1.35f,
         fontWeight = fontWeight, fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
         maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }

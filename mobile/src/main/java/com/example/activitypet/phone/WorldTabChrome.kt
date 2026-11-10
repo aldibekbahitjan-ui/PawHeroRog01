@@ -54,9 +54,9 @@ private fun WorldResource(label: String, value: String, icon: StoryIconKind, mod
 
 @Composable
 private fun WorldResourceText(label: String, value: String) {
-    Text(label, color = StoryPalette.Muted, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Text(label, color = StoryPalette.Muted, fontSize = 8.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     Text(value, color = StoryPalette.Gold, fontFamily = FontFamily.Serif, fontSize = 15.sp,
-        fontWeight = FontWeight.Bold, maxLines = 1)
+        lineHeight = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -73,8 +73,8 @@ internal fun StoryWorldAdventureBar(stage: Int, onEnter: () -> Unit, modifier: M
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(if (ru) "Лес шёпотов" else "Whispering woods", color = StoryPalette.Cream,
-                    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2)
-                Text(if (ru) "Этап $stage / 10" else "Stage $stage / 10", color = StoryPalette.Muted, fontSize = 10.sp)
+                    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2)
+                Text(if (ru) "Этап $stage / 10" else "Stage $stage / 10", color = StoryPalette.Muted, fontSize = 10.sp, lineHeight = 13.sp)
             }
             StoryActionButton(if (ru) "В путь →" else "Begin →", onEnter,
                 Modifier.widthIn(min = 98.dp).testTag("world_begin"))
