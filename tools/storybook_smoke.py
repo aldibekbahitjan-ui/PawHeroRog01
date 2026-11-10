@@ -149,7 +149,7 @@ class StorybookSmoke(Smoke):
         self.step("coach-actions", "Technique/workout controls opened real training; photo action returned without granting camera or starting an AI request")
 
     def journal(self):
-        self.nav(("дневник", "journal", "diary"))
+        self.nav(("дневник", "journal", "diary", "stats"))
         self.page("journal_page")
         self.capture("journal-01-overview")
         before = saved_state()
@@ -204,7 +204,7 @@ class StorybookSmoke(Smoke):
         self.capture("journal-05b-back-to-today")
         adb("shell", "am", "force-stop", PACKAGE)
         self.home()
-        self.nav(("дневник", "journal", "diary"))
+        self.nav(("дневник", "journal", "diary", "stats"))
         self.page("journal_page")
         state = saved_state()
         if (state["stats"]["waterMl"] != before_water + 250

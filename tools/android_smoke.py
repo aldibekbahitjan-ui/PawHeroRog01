@@ -16,6 +16,10 @@ import time
 import traceback
 import xml.etree.ElementTree as ET
 from ui_viewport import center_in_scroll_viewport, scroll_gesture
+
+# Prefer the stable native control ID; retain labels for earlier app versions.
+JOURNEY_ACTIONS = ("storybook_home_journey", "продолжить путь", "continue your journey",
+                   "начать путь", "begin your journey", "в поход")
 from pathlib import Path
 
 PACKAGE = "com.pawhero.rog"
@@ -671,7 +675,7 @@ class Smoke:
             time.sleep(1)
             adb("shell", "am", "force-stop", PACKAGE)
             self.home()
-            if not self.click_label(("начать путь", "begin your journey", "в поход"), scrolls=2):
+            if not self.click_label(JOURNEY_ACTIONS, scrolls=5):
                 raise RuntimeError("Home journey action is not reachable after the Rog process restart")
             time.sleep(1)
             self.activity(ROG)
@@ -812,7 +816,7 @@ class Smoke:
         if village or haven:
             self.village(haven=haven)
 
-        if not self.click_label(("начать путь", "begin your journey", "в поход"), scrolls=2):
+        if not self.click_label(JOURNEY_ACTIONS, scrolls=5):
             raise RuntimeError("Home journey action is not reachable")
         time.sleep(2)
         self.activity(ROG)
