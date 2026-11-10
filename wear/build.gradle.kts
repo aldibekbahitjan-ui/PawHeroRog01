@@ -12,8 +12,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 30
         targetSdk = 35
-        versionCode = 130
-        versionName = "0.13.0-storybook"
+        versionCode = 131
+        versionName = "0.13.1-world-ui"
     }
 
     buildFeatures {

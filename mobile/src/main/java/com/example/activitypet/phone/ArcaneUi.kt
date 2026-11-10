@@ -189,43 +189,7 @@ fun ArcaneBottomNavigation(
     language: AppLanguage = AppLanguage.EN,
     themeMode: SpiritPawThemeMode = SpiritPawThemeMode.LIGHT
 ) {
-    // The approved world page retains its original navigation and scene framing.
-    if (selectedTab != PhoneTab.CONQUEST) {
-        StoryBottomNavigation(selectedTab, onTabSelected, modifier) { shortTabLabel(it, language) }
-        return
-    }
-    val shape = RoundedCornerShape(20.dp)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(ArcaneColors.Void)
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().height(76.dp),
-            shape = shape,
-            color = Color(0xFF1C2035),
-            border = BorderStroke(1.dp, ArcaneColors.Outline)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(PhoneTab.HOME, PhoneTab.AI_ASSISTANT, PhoneTab.CONQUEST, PhoneTab.CALENDAR).forEach { tab ->
-                    SpiritPawNavTabItem(
-                        tab = tab,
-                        selected = selectedTab == tab,
-                        onClick = { onTabSelected(tab) },
-                        modifier = Modifier.weight(1f),
-                        language = language,
-                        themeMode = themeMode
-                    )
-                }
-            }
-        }
-    }
+    StoryBottomNavigation(selectedTab, onTabSelected, modifier) { shortTabLabel(it, language) }
 }
 
 @Composable

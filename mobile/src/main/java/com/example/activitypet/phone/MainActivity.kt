@@ -468,7 +468,7 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
 
     CompositionLocalProvider(
         LocalAppLanguage provides lang,
-        LocalStoryEnabled provides (selectedTab != PhoneTab.CONQUEST || showSettings || showPawHealthDashboard),
+        LocalStoryEnabled provides true,
     ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -12025,24 +12025,11 @@ private fun FriendlyRpgVillageHeader(
     highestWave: Int,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = Color(0xFF1B2033).copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, Color(0xFFDAB6D2).copy(alpha = 0.28f)),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(74.dp).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            MoonFoxArt(modifier = Modifier.size(48.dp), animated = false)
-            FriendlyRpgResourceValue(label = "УР.", value = (1 + highestWave / 5).coerceAtLeast(1).toString(), modifier = Modifier.weight(0.65f))
-            FriendlyRpgResourceValue(label = "ВОЛНА", value = highestWave.coerceAtLeast(0).toString(), modifier = Modifier.weight(0.9f))
-            FriendlyRpgResourceValue(label = "КРИСТ.", value = formatCompactNumber(crystals), modifier = Modifier.weight(1f))
-            FriendlyRpgResourceValue(label = "МАТЕР.", value = formatCompactNumber(materials), modifier = Modifier.weight(1f))
-        }
-    }
+    StoryWorldResourcesHeader(
+        level = (1 + highestWave / 5).coerceAtLeast(1).toString(),
+        wave = highestWave.coerceAtLeast(0).toString(),
+        crystals = formatCompactNumber(crystals), materials = formatCompactNumber(materials), modifier = modifier,
+    )
 }
 
 @Composable
@@ -12067,31 +12054,7 @@ private fun FriendlyRpgAdventureBar(
     onEnterRiftGate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val stage = highestWave.coerceAtLeast(1).coerceAtMost(10)
-    val ru = LocalAppLanguage.current == AppLanguage.RU
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = Color(0xFF1B2033).copy(alpha = 0.98f),
-        border = BorderStroke(1.dp, Color(0xFFE7A05A).copy(alpha = 0.30f)),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Image(painter = painterResource(R.drawable.moon_world), contentDescription = null, modifier = Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(if (ru) "Лес шёпотов" else "Whispering woods", color = Color(0xFFE8E3D4), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (ru) "Этап $stage / 10" else "Stage $stage / 10", color = Color(0xFFBDB7CA), fontSize = 10.sp)
-            }
-            Button(onClick = onEnterRiftGate, modifier = Modifier.height(48.dp), shape = RoundedCornerShape(17.dp), contentPadding = PaddingValues(horizontal = 15.dp)) {
-                Text(if (ru) "В путь" else "Begin", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(5.dp))
-                Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(17.dp))
-            }
-        }
-    }
+    StoryWorldAdventureBar(highestWave.coerceAtLeast(1).coerceAtMost(10), onEnterRiftGate, modifier)
 }
 
 @Composable
@@ -12343,13 +12306,9 @@ private fun VillageBuildingDialogFrame(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .heightIn(max = maxHeight),
+        StoryGameSurface(
+            modifier = Modifier.fillMaxWidth(0.92f).heightIn(max = maxHeight),
             shape = RoundedCornerShape(24.dp),
-            color = FriendlyUi.SurfaceWarm,
-            shadowElevation = 12.dp
         ) {
             Column(
                 modifier = Modifier
