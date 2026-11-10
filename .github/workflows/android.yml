@@ -180,7 +180,7 @@ jobs:
           path: build/device-smoke/
 
   publish-assets:
-    if: ${{ github.ref_name != 'codex/pawhero-storybook-0.13' && github.ref_name != 'codex/pawhero-workshop-0.12' && github.ref_name != 'codex/pawhero-haven-0.11' && github.ref_name != 'codex/pawhero-product-0.10' && github.ref_name != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-animation-0.9' && github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
+    if: ${{ github.ref_name != 'codex/pawhero-world-ui-0.13.1' && github.ref_name != 'codex/pawhero-storybook-0.13' && github.ref_name != 'codex/pawhero-workshop-0.12' && github.ref_name != 'codex/pawhero-haven-0.11' && github.ref_name != 'codex/pawhero-product-0.10' && github.ref_name != 'codex/pawhero-living-village-0.8' && github.ref_name != 'codex/pawhero-animation-0.9' && github.event_name == 'workflow_dispatch' && (inputs.artifact_run_id != '' || inputs.retest_native) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
