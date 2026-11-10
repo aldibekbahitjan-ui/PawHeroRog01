@@ -1785,9 +1785,9 @@ private fun SpiritRunView(
             ObstacleRect(it.x, it.y, it.width, it.height, ObstacleKind.valueOf(it.kind))
         }
     }
-    val terrainZones = remember(seed, theme.type) { generateTerrainZones(seed, worldWidth, worldHeight, theme, obstacles) }
-    val hazards = remember(seed, theme.type) { generateHazards(seed, worldWidth, worldHeight, theme) }
-    val shrines = remember(seed, theme.type, sanctuarySprites.size) { generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size) }
+    val terrainZones = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null) generateTerrainZones(seed, worldWidth, worldHeight, theme, obstacles) else emptyList() }
+    val hazards = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null) generateHazards(seed, worldWidth, worldHeight, theme) else emptyList() }
+    val shrines = remember(seed, theme.type, sanctuarySprites.size, practiceBossId) { if (practiceBossId == null) generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size) else emptyList() }
     val decor = remember(seed, theme.type, decorSprites.size) {
         generateDecor(seed, worldWidth, worldHeight, theme, decorSprites, obstacles, hazards, shrines)
     }
