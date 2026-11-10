@@ -1,0 +1,41 @@
+{
+  "private_repository": true,
+  "release_id": 439781226,
+  "draft": false,
+  "prerelease": true,
+  "tag_name": "v0.13.0-storybook",
+  "tag_sha": "bb457f5f69c186e1838f54c4e125c5f872b34e78",
+  "html_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/tag/v0.13.0-storybook",
+  "native_run": 42736834828,
+  "native_conclusion": "success",
+  "assets": [
+    {
+      "id": 729715454,
+      "name": "PawHero-0.13.0-storybook.apk",
+      "size": 389311844,
+      "digest": "sha256:fae5f8927d304c35d5658d431fe9edf2033559f6802c565ed9159ed8e5ff6a68",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.13.0-storybook/PawHero-0.13.0-storybook.apk"
+    },
+    {
+      "id": 729716123,
+      "name": "PawHero-AndroidStudio-0.13.0-storybook.zip",
+      "size": 334788133,
+      "digest": "sha256:7a45d4fbc4f32079506db1268d946c2be561932a32c1588fe8fe03562b391b2d",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.13.0-storybook/PawHero-AndroidStudio-0.13.0-storybook.zip"
+    },
+    {
+      "id": 729716020,
+      "name": "PawHero-Wear-0.13.0.apk",
+      "size": 32587762,
+      "digest": "sha256:343bb3d72bfe259a7365c4e1f7af2408f0bd5019846defe2d717989b1106f410",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.13.0-storybook/PawHero-Wear-0.13.0.apk"
+    },
+    {
+      "id": 729716562,
+      "name": "SHA256SUMS.txt",
+      "size": 294,
+      "digest": "sha256:abec3c05f718667d79faa8a5af2513edaab0c5480497adff029dbc4b8576a1db",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.13.0-storybook/SHA256SUMS.txt"
+    }
+  ]
+}

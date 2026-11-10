@@ -1,0 +1,12 @@
+{
+  "base": "b41b278",
+  "app_head": "810c21b218dbf03e350f6ce2afd477393acb8aff",
+  "checks": {
+    "MoonVillageScene.kt": "bd5a8f41d20c929cb781e43b9ff17a2e32e7468cd09cd4f2166e0837354b82e0",
+    "MoonHavenAtmosphere.kt": "ea8f57d8f3697159ed56b203f7a082e4cae3031ca83a30c5b6d37f72980aab92",
+    "world_hub_and_dialog_source_span": "byte-identical",
+    "rog_arena_facing_animation_source_span": "byte-identical",
+    "survivor_gameplay_before_overlays": "identical excluding imports and whitespace",
+    "shared_engine_gameplay": "all unchanged"
+  }
+}

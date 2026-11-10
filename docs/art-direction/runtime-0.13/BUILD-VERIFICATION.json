@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "project_source_commit": "bb457f5f69c186e1838f54c4e125c5f872b34e78",
+  "apk_build_run": "42724068489",
+  "verification_run": "42736834828",
+  "phone_apk_sha256": "fae5f8927d304c35d5658d431fe9edf2033559f6802c565ed9159ed8e5ff6a68",
+  "native_report": {
+    "success": true,
+    "baseline_reused": false,
+    "phone_apk_sha256": "fae5f8927d304c35d5658d431fe9edf2033559f6802c565ed9159ed8e5ff6a68",
+    "full_baseline_success": true,
+    "fresh_storybook_success": true
+  },
+  "prior_native_verified_by_job_guard": false,
+  "scope": "Generated build evidence; application sources in this archive match project_source_commit."
+}
