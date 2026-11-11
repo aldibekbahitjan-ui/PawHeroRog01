@@ -1,0 +1,9 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "version_code": 140,
+  "version_name": "0.14.0-survivor-world",
+  "min_sdk": 26,
+  "signature_verified": true,
+  "certificate_sha256": "de5d478317666f0e14500aed768de471e272a0e0246a629ed0735507f4ab06f9"
+}

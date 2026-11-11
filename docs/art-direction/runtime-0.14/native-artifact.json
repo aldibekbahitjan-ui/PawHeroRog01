@@ -1,0 +1,22 @@
+{
+  "id": 13830002754,
+  "name": "PawHero-survivor-world-native-42913039065",
+  "size_in_bytes": 64394377,
+  "url": "https://api.github.com/repos/aldibekbahitjan-ui/PawHeroRog22/actions/artifacts/13830002754",
+  "archive_download_url": "https://api.github.com/repos/aldibekbahitjan-ui/PawHeroRog22/actions/artifacts/13830002754/zip",
+  "expired": false,
+  "created_at": "2026-11-11T04:58:56Z",
+  "expires_at": "2026-11-18T04:58:53Z",
+  "updated_at": "2026-11-11T04:58:56Z",
+  "digest": "sha256:d8efefa68c1a25d672baac8da58ecec6b5c7249a55918ec2434bdddc4518e6a8",
+  "workflow_run": {
+    "id": 42960458439,
+    "repository_id": 1444182260,
+    "head_repository_id": 1444182260,
+    "head_branch": "codex/pawhero-survivor-world-0.14",
+    "head_sha": "fa5b43337451df57016f657bdc3be07d08508756"
+  },
+  "local_download_verified": true,
+  "local_extraction": "/workspace/work/survivor-world-native-final",
+  "duplicate_zip_removed_after_crc": true
+}

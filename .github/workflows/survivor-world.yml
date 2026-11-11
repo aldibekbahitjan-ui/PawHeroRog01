@@ -1,0 +1,290 @@
+name: Survivor objects and bosses Android build, lint and native check
+
+on:
+  workflow_call:
+    inputs:
+      artifact_run_id:
+        required: false
+        default: ''
+        type: string
+      retest_native:
+        required: false
+        default: true
+        type: boolean
+      release_id:
+        required: false
+        default: ''
+        type: string
+      practice_diagnostic:
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: [codex/pawhero-survivor-world-0.14]
+    paths-ignore:
+      - '**.md'
+      - 'docs/art-direction/**'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/art-direction/**'
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: 'Completed 0.14.0 workflow run whose built APKs should be reused; empty rebuilds'
+        required: false
+        default: ''
+        type: string
+      retest_native:
+        description: 'Run native checks on a fresh runner when reusing APKs'
+        required: false
+        default: true
+        type: boolean
+      release_id:
+        description: 'Optional existing private DRAFT v0.14.0-survivor-world release ID; empty validates only'
+        required: false
+        default: ''
+        type: string
+      practice_diagnostic:
+        description: 'Run only public guardian diagnostics, without delivery eligibility'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: survivor-world-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ inputs.practice_diagnostic && 'practice' || 'full' }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: ${{ (github.head_ref == 'codex/pawhero-survivor-world-0.14' || github.ref_name == 'codex/pawhero-survivor-world-0.14') && (github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # This workflow is limited to the owner's private working branch.
+          cache-read-only: false
+      - name: Install build SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Test AI gateway
+        run: python3 -m unittest discover -s backend/ai_gateway -p 'test_*.py' -v
+      - name: Build phone, Wear and engine tests
+        run: chmod +x gradlew && ./gradlew :shared:testDebugUnitTest :mobile:testDebugUnitTest :mobile:assembleDebug :wear:assembleDebug :mobile:bundleRelease --stacktrace --max-workers=2
+      - name: Save APKs and unit test report
+        uses: actions/upload-artifact@v4
+        with:
+          name: PawHero-survivor-world-debug
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            mobile/build/outputs/apk/debug/*.apk
+            wear/build/outputs/apk/debug/*.apk
+            shared/build/reports/tests/testDebugUnitTest/
+            mobile/build/reports/tests/testDebugUnitTest/
+      - name: Save unsigned release bundle for owner signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: PawHero-survivor-world-release-bundle
+          retention-days: 7
+          if-no-files-found: error
+          path: mobile/build/outputs/bundle/release/*.aab
+      - name: Lint phone and Wear
+        run: ./gradlew :mobile:lintDebug :wear:lintDebug --stacktrace --max-workers=2
+      - name: Save lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PawHero-survivor-world-lint
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            mobile/build/reports/lint-results-debug.*
+            wear/build/reports/lint-results-debug.*
+
+  native-and-attach:
+    needs: build
+    if: ${{ always() && !cancelled() && (github.head_ref == 'codex/pawhero-survivor-world-0.14' || github.ref_name == 'codex/pawhero-survivor-world-0.14') && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN_ID: ${{ inputs.artifact_run_id || github.run_id }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      RUN_NATIVE: ${{ github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == '' || inputs.retest_native }}
+      PRACTICE_DIAGNOSTIC: ${{ inputs.practice_diagnostic }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify built source and optional private draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PRACTICE_DIAGNOSTIC" == "true" ]]; then
+            [[ "$RUN_NATIVE" == "true" && -z "$RELEASE_ID" ]] || { echo 'Practice diagnostics require fresh execution and cannot attach release files'; exit 1; }
+          fi
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'Source run ID must be numeric'; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" > "$RUNNER_TEMP/survivor-world-source-run.json"
+          jq -e --arg repository "$GITHUB_REPOSITORY" '
+            .head_branch == "codex/pawhero-survivor-world-0.14" and
+            .head_repository.full_name == $repository and
+            (.path == ".github/workflows/survivor-world.yml" or .path == ".github/workflows/android.yml")
+          ' "$RUNNER_TEMP/survivor-world-source-run.json" > /dev/null
+          if [[ "$SOURCE_RUN_ID" != "$GITHUB_RUN_ID" ]]; then
+            jq -e '.status == "completed"' "$RUNNER_TEMP/survivor-world-source-run.json" > /dev/null
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/survivor-world-source-jobs.json"
+            jq -e '
+              [.jobs[] | select(.name == "build" or (.name | endswith(" / build"))) |
+                select(any(.steps[]; .name == "Test AI gateway" and .conclusion == "success")) |
+                select(any(.steps[]; .name == "Build phone, Wear and engine tests" and .conclusion == "success")) |
+                select(any(.steps[]; .name == "Save APKs and unit test report" and .conclusion == "success")) |
+                select(any(.steps[]; .name == "Lint phone and Wear" and .conclusion == "success"))
+              ] | length == 1
+            ' "$RUNNER_TEMP/survivor-world-source-jobs.json" > /dev/null
+            if [[ "$RUN_NATIVE" != "true" ]]; then
+              # Skipping fresh checks is allowed only after an earlier successful native run.
+              jq -e '.conclusion == "success"' "$RUNNER_TEMP/survivor-world-source-run.json" > /dev/null
+              jq -e 'any(.jobs[]; (.name == "native-and-attach" or (.name | endswith(" / native-and-attach"))) and .conclusion == "success" and any(.steps[]; .name == "Check native survivor, world UI, storybook and baseline flows" and .conclusion == "success"))' "$RUNNER_TEMP/survivor-world-source-jobs.json" > /dev/null
+            fi
+          fi
+          VERIFIED_HEAD_SHA=$(jq -r '.head_sha' "$RUNNER_TEMP/survivor-world-source-run.json")
+          git diff --exit-code "$VERIFIED_HEAD_SHA" HEAD -- mobile shared wear backend gradle gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties
+          if [[ -n "$RELEASE_ID" ]]; then
+            [[ "$RELEASE_ID" =~ ^[0-9]+$ ]] || { echo 'release_id must be numeric'; exit 1; }
+            gh api "repos/${GITHUB_REPOSITORY}" --jq '.private' | grep -qx true
+            gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "$RUNNER_TEMP/survivor-world-draft.json"
+            jq -e --argjson release_id "$RELEASE_ID" '.id == $release_id and .tag_name == "v0.14.0-survivor-world" and .draft == true' "$RUNNER_TEMP/survivor-world-draft.json" > /dev/null
+          fi
+      - name: Download built APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PawHero-survivor-world-debug
+          path: downloaded
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Select phone APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t PHONE_APKS < <(find downloaded -type f -name mobile-debug.apk)
+          [[ ${#PHONE_APKS[@]} -eq 1 ]] || { echo 'Expected exactly one phone APK'; exit 1; }
+          mkdir -p native-apk
+          cp "${PHONE_APKS[0]}" native-apk/mobile-debug.apk
+      - name: Verify smoke tooling syntax
+        run: |
+          python3 -m py_compile tools/run_survivor_world_native.py tools/survivor_world_smoke.py tools/world_ui_smoke.py tools/storybook_smoke.py tools/attach_release_assets_survivor_world.py tools/ui_viewport.py
+          python3 -m unittest discover -s tools -p 'test_workshop_scroll.py' -v
+          python3 -m unittest discover -s tools -p 'test_survivor_world_smoke.py' -v
+      - name: Set up Java for native check
+        if: ${{ env.RUN_NATIVE == 'true' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up platform tools for native check
+        if: ${{ env.RUN_NATIVE == 'true' }}
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Free unused native toolchains
+        if: ${{ env.RUN_NATIVE == 'true' }}
+        shell: bash
+        run: |
+          rm -rf "${ANDROID_HOME:?}/ndk" "${ANDROID_HOME:?}/cmake"
+          df -h "$ANDROID_HOME"
+      - name: Enable KVM
+        if: ${{ env.RUN_NATIVE == 'true' }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check native survivor, world UI, storybook and baseline flows
+        if: ${{ env.RUN_NATIVE == 'true' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 2048M
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048 -partition-size 2048
+          script: python3 tools/run_survivor_world_native.py --apk native-apk/mobile-debug.apk --output build/device-smoke-survivor-world ${{ inputs.practice_diagnostic && '--practice-diagnostic-only' || '' }}
+      - name: Save native evidence
+        if: ${{ always() && env.RUN_NATIVE == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: PawHero-survivor-world-native-${{ env.SOURCE_RUN_ID }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: build/device-smoke-survivor-world/
+      - name: Restore successful native report for packaging-only reuse
+        if: ${{ env.RUN_NATIVE != 'true' && env.RELEASE_ID != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: PawHero-survivor-world-native-${{ env.SOURCE_RUN_ID }}
+          path: build/device-smoke-survivor-world
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Prepare Android Studio source, APKs and checksums
+        if: ${{ success() && env.RELEASE_ID != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          mapfile -t PHONE_APKS < <(find downloaded -type f -name mobile-debug.apk)
+          mapfile -t WEAR_APKS < <(find downloaded -type f -name wear-debug.apk)
+          [[ ${#PHONE_APKS[@]} -eq 1 && ${#WEAR_APKS[@]} -eq 1 ]] || { echo 'Expected one phone and one Wear APK'; exit 1; }
+          cp "${PHONE_APKS[0]}" release-assets/PawHero-0.14.0-survivor-world.apk
+          cp "${WEAR_APKS[0]}" release-assets/PawHero-Wear-0.14.0.apk
+          git archive --format=zip --prefix=PawHero/ --output=release-assets/PawHero-AndroidStudio-0.14.0-survivor-world.zip HEAD
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, os, subprocess, zipfile
+          evidence = Path('build/device-smoke-survivor-world/combined-report.json')
+          native = json.loads(evidence.read_text()) if evidence.is_file() else None
+          assert native is not None and native.get('success') is True, 'Complete native evidence is required for delivery'
+          if os.environ.get('RUN_NATIVE') == 'true':
+              assert native is not None and native.get('success') is True
+          phone = Path('release-assets/PawHero-0.14.0-survivor-world.apk')
+          with phone.open('rb') as stream:
+              phone_sha = hashlib.file_digest(stream, 'sha256').hexdigest()
+          if native is not None:
+              assert native['phone_apk_sha256'] == phone_sha
+              assert native['full_baseline_success'] is True
+              assert native['fresh_storybook_success'] is True
+              assert native['fresh_world_chrome_success'] is True
+              assert native['fresh_survivor_world_success'] is True
+              assert native['baseline_reused'] is False
+          verification = {'success': True, 'project_source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'apk_build_run': os.environ['SOURCE_RUN_ID'], 'verification_run': os.environ['GITHUB_RUN_ID'], 'phone_apk_sha256': phone_sha, 'native_report': native, 'prior_native_verified_by_job_guard': native is None, 'scope': 'Generated build evidence; application sources in this archive match project_source_commit.'}
+          with zipfile.ZipFile('release-assets/PawHero-AndroidStudio-0.14.0-survivor-world.zip', 'a', compression=zipfile.ZIP_DEFLATED) as archive:
+              archive.writestr('PawHero/BUILD-VERIFICATION.json', json.dumps(verification, indent=2) + '\n')
+          PY
+          (
+            cd release-assets
+            sha256sum PawHero-0.14.0-survivor-world.apk PawHero-Wear-0.14.0.apk PawHero-AndroidStudio-0.14.0-survivor-world.zip > SHA256SUMS.txt
+          )
+      - name: Attach files to the existing private draft
+        if: ${{ success() && env.RELEASE_ID != '' }}
+        run: python3 tools/attach_release_assets_survivor_world.py --directory release-assets --release-id "$RELEASE_ID"

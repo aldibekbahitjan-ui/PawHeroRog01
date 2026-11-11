@@ -1,0 +1,179 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "01-onboarding",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "02-home",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "product-01-water-added",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "product-settings-ready",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "product-02-settings-saved",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "product-03-goal-on-home",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "product-04-restarted-progress",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "product-water-persistence",
+      "details": "{\"before_ml\": 0, \"after_ml\": 250, \"old_goal_ml\": 1900, \"saved_goal_ml\": 2250}"
+    },
+    {
+      "step": "haven-resident-movement",
+      "details": "{\"raccoon\": {\"from\": {\"x\": 565.0, \"y\": 410.0, \"state\": \"idle\"}, \"to\": {\"x\": 456.0, \"y\": 454.0, \"state\": \"walk\"}}, \"rabbit\": {\"from\": {\"x\": 725.0, \"y\": 1210.0, \"state\": \"idle\"}, \"to\": {\"x\": 705.0, \"y\": 1115.0, \"state\": \"idle\"}}, \"badger\": {\"from\": {\"x\": 295.0, \"y\": 785.0, \"state\": \"idle\"}, \"to\": {\"x\": 390.0, \"y\": 765.0, \"state\": \"idle\"}}, \"owl\": {\"from\": {\"x\": 765.0, \"y\": 565.0, \"state\": \"idle\"}, \"to\": {\"x\": 704.0, \"y\": 582.0, \"state\": \"walk\"}}}"
+    },
+    {
+      "step": "haven-01-living-overview",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "haven-02-world-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "haven-world-pause",
+      "details": "Actual world clock and all resident positions stayed unchanged behind destinations"
+    },
+    {
+      "step": "haven-03-resident-dialogue",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "haven-03b-resident-approach",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "haven-resident-dialogue",
+      "details": "Normal resident tap, hero approach and dialogue close succeeded without a reward action"
+    },
+    {
+      "step": "haven-04-water-bank",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "haven-water-snap",
+      "details": "{\"x\": 115.0, \"y\": 800.0, \"state\": \"idle\"}"
+    },
+    {
+      "step": "haven-05-lower-courtyard",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "haven-native-clip",
+      "details": "8-second native living-world recording saved; no FPS claim"
+    },
+    {
+      "step": "village-01-idle",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-interrupted",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-route-interruption",
+      "details": "Destinations sheet stayed open past the cancelled Forge arrival"
+    },
+    {
+      "step": "village-forge-route-selection",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-02-walking-to-forge",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "village-03-forge-open",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-forge-arrival",
+      "details": "{\"from\": {\"x\": 500.0, \"y\": 1080.0, \"state\": \"idle\"}, \"to\": {\"x\": 295.0, \"y\": 785.0, \"state\": \"idle\"}}"
+    },
+    {
+      "step": "village-04-return-from-forge",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "village-05-ground-walk",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "village-ground-arrival",
+      "details": "{\"from\": {\"x\": 295.0, \"y\": 785.0, \"state\": \"idle\"}, \"to\": {\"x\": 500.0, \"y\": 1080.0, \"state\": \"idle\"}}"
+    },
+    {
+      "step": "village-06-ground-arrival",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "03-rog-entry",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "android-fullscreen-tip",
+      "details": "Acknowledged the system fullscreen education overlay"
+    },
+    {
+      "step": "rog-board-walking",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "rog-facing",
+      "details": "{\"board_rolls\": 3, \"actors\": {\"hero\": {\"facing\": \"right\", \"bounds\": [44, 617, 510, 1562]}, \"enemy_1\": {\"facing\": \"left\", \"bounds\": [571, 617, 1037, 1562]}}}"
+    },
+    {
+      "step": "rog-combat-facing",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "rog-checkpoint-restored",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "rog-process-persistence",
+      "details": "Normal Home re-entry restored the same paused event and actors after force-stop"
+    },
+    {
+      "step": "rog-attack-presentation",
+      "details": "rog_combat_event:action=ATTACK;actor=ENEMY;token=7"
+    },
+    {
+      "step": "rog-combat-attack",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "rog-animation-clip",
+      "details": "12-second native screen recording saved; no FPS claim"
+    },
+    {
+      "step": "04-portal-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "05-survivor",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "06-survivor-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    }
+  ],
+  "scope": "Native launch, normal default onboarding, home, Rog entry, survivor entry and pause. No physical integrations or gameplay balance coverage. Live village: walking screenshots, hero displacement, cancellation by destinations sheet, Forge sheet on a later arrival, return and ground-tap movement; no purchase or upgrade is performed. Animation: normal Rog skill/dice navigation into combat, opposing sprite facing, paused event freeze, attack/cast presentation and optional native recording. No frame-rate or AAA-quality certification. Product: actual version 140 / 0.14.0-survivor-world, manual +250 ml water entry, editable daily hydration goal, Home update and persistence after force-stop/restart; no health provider data is fabricated. With --animation, the same paused Rog combat event and actors must also restore after normal Home re-entry following process death. Haven: actual NPC displacement, world freeze in destinations, resident conversation, blocked water tap and safe bank-to-bank bridge walking; optional original Android village clip, no FPS claim."
+}

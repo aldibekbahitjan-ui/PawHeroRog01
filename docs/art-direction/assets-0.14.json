@@ -1,0 +1,67 @@
+{
+  "scope": "Original isolated game sprites; six boss rows with four poses and twelve environment objects; village and existing art unchanged",
+  "assets": [
+    {
+      "resource": "survivor_bosses_014.webp",
+      "generated_source": "exec-1f22c6d6-790b-4aa8-aee0-d2f166323d8f.png",
+      "source_sha256": "57714b4c5dd6cce90ce3052cf7ae3cec6f10170f8b4714cc6cd2f3edd3c35c2f",
+      "sha256": "fa81c5126c890c67dda91dac53c1e2dae9cabe790904e64c7797943b7396423c",
+      "bytes": 1925108,
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        253
+      ],
+      "columns": 4,
+      "rows": 6,
+      "ids": [
+        "BANSHI",
+        "GRAVE_WARDEN",
+        "SWAMP_MATRIARCH",
+        "RAT_LORD",
+        "RUNE_LICH",
+        "MOONFANG_HUNTER"
+      ],
+      "cell_order": "row per boss; columns idle/step/attack/hurt",
+      "encoding": "Lossless exact WebP; dimensions and decoded RGBA pixels unchanged from generated source"
+    },
+    {
+      "resource": "survivor_props_014.webp",
+      "generated_source": "exec-8aad1cda-b9e2-4e03-8038-936ab1ee800f.png",
+      "source_sha256": "3d76a248aee368f952d647d8856f9e3c97949868e41226fc079eab4fcb7ac6dc",
+      "sha256": "04463308846668ad4152ff8ad302acce5684296d9ba261a6d9c4e0febd1affa7",
+      "bytes": 1475226,
+      "dimensions": [
+        1448,
+        1086
+      ],
+      "mode": "RGBA",
+      "alpha_range": [
+        0,
+        255
+      ],
+      "columns": 4,
+      "rows": 3,
+      "ids": [
+        "CRYPT",
+        "RUINS",
+        "STAKE",
+        "DEAD_TREE_LANTERN",
+        "DEATH_STATUE",
+        "ANGEL_STATUE",
+        "DEAD_LAKE_1",
+        "DEAD_LAKE_2",
+        "DEAD_LAKE_3",
+        "CRYSTAL_CLUSTER",
+        "HERB_PATCH",
+        "SUPPLY_CRATE"
+      ],
+      "cell_order": "row-major props",
+      "encoding": "Lossless exact WebP; dimensions and decoded RGBA pixels unchanged from generated source"
+    }
+  ]
+}

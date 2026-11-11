@@ -1,0 +1,67 @@
+{
+  "base": "c3248e699df331d00ac6a6fa44e8ae281158580f",
+  "checks": {
+    "mobile/src/main/java/com/example/activitypet/phone/MoonVillageScene.kt": {
+      "unchanged": true,
+      "sha256": "e715a868d91819b6755c4777f9fddbbb7a7dd5826e7737ea79f38fcb3fa5f0d1",
+      "bytes": 37215
+    },
+    "mobile/src/main/java/com/example/activitypet/phone/MoonHavenAtmosphere.kt": {
+      "unchanged": true,
+      "sha256": "ea8f57d8f3697159ed56b203f7a082e4cae3031ca83a30c5b6d37f72980aab92",
+      "bytes": 10689
+    },
+    "mobile/src/main/java/com/example/activitypet/phone/MoonlitArt.kt": {
+      "unchanged": true,
+      "sha256": "69ed52a5763043fabc39786bb8b5e53c91c2133cea8a4845cde4bf30b22af8b1",
+      "bytes": 7540
+    },
+    "mobile/src/main/java/com/example/activitypet/phone/MainActivity.kt": {
+      "unchanged": true,
+      "sha256": "c695426f982b7a58d9a1320fe0b85a00f787df50c376010640d3786ba3605820",
+      "bytes": 1047518
+    },
+    "mobile/src/main/java/com/example/activitypet/phone/WorldSceneChrome.kt": {
+      "unchanged": true,
+      "sha256": "7f69561b74b6a03a246770f8ffb01fde0588d2f815bf4665f81c8e459c14f49f",
+      "bytes": 8398
+    },
+    "mobile/src/main/java/com/example/activitypet/phone/WorldTabChrome.kt": {
+      "unchanged": true,
+      "sha256": "47780e6984ea7de8f05047cded9a4ed9a4e5c940faa6e2c5046ad55c15d4b4bd",
+      "bytes": 4426
+    },
+    "shared/src/main/java/com/example/activitypet/engine/MoonHavenLayout.kt": {
+      "unchanged": true,
+      "sha256": "ecb7fe891b48c1ba35f76f9a65d41019a3d1de5798c358f457b7784c59c2d0f1",
+      "bytes": 3757
+    },
+    "shared/src/main/java/com/example/activitypet/engine/VillageNavigation.kt": {
+      "unchanged": true,
+      "sha256": "2950de597cde1b52e2364017e2a75eef2a2f9889c1fba3575d8da56116cb8e5d",
+      "bytes": 8450
+    },
+    "mobile/src/main/res/drawable-nodpi/moon_haven_ground.png": {
+      "unchanged": true,
+      "sha256": "937a2187a52489a94f3aad32aed2784fbaa2b6bcd9084a504f141483bea61622",
+      "bytes": 3157145
+    },
+    "mobile/src/main/res/drawable-nodpi/moon_village_buildings.png": {
+      "unchanged": true,
+      "sha256": "5f47228c4100146b871fb791ff1d11631a8352538f62626388a25945b05e7357",
+      "bytes": 2603830
+    },
+    "mobile/src/main/res/drawable-nodpi/moon_hero_motion.png": {
+      "unchanged": true,
+      "sha256": "fa0fec0e65eff2ffca9d5971651226fc4abc80101de902369815d56576725cdc",
+      "bytes": 2334821
+    },
+    "mobile/src/main/res/drawable-nodpi/moon_village_residents.png": {
+      "unchanged": true,
+      "sha256": "f93db63dcf5b25744adf7a47067c5af427e2aeeec3d0b4f8af5f2155c95d171d",
+      "bytes": 1813893
+    }
+  },
+  "shared_engine_unchanged": true,
+  "scope": "Survivor arena props, dedicated bosses and public reward-free practice only; village map/chrome and shared engine preserved"
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "PawHero-0.14.0-survivor-world.apk",
+    "size": 392761987,
+    "sha256": "bbdaa4fc02635ba0617c61185e722a180ccce82e32ff3e3cff3f3e9e59693044",
+    "asset_id": 734197732,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-Wear-0.14.0.apk",
+    "size": 32587766,
+    "sha256": "96bcb5f7374aa0f20a1c16cabfdb6829dc78b6790e3a90cf7f35ca3176e996c3",
+    "asset_id": 734198395,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-AndroidStudio-0.14.0-survivor-world.zip",
+    "size": 376171259,
+    "sha256": "7f4d2c01035e48657bbdc402da2e72218b0e23980834564ad866e32b015d183d",
+    "asset_id": 734198473,
+    "status": "uploaded"
+  },
+  {
+    "name": "SHA256SUMS.txt",
+    "size": 304,
+    "sha256": "2a94d615030bf9619bef029bd9dcfc382fded2f292e0ff9d71372bc4c7efc02b",
+    "asset_id": 734198881,
+    "status": "uploaded"
+  }
+]

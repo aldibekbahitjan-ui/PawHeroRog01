@@ -26,8 +26,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 131
-        versionName = "0.13.1-world-ui"
+        versionCode = 140
+        versionName = "0.14.0-survivor-world"
         
         // Kept empty for source compatibility. Provider credentials belong on the server.
         buildConfigField("String", "GEMINI_API_KEY", "\"\"")

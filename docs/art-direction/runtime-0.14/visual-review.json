@@ -1,0 +1,68 @@
+{
+  "success": true,
+  "source_commit": "bf5c00effc12a86f6e815dc7fe0f3daf1a76946f",
+  "archive_source_commit": "fa5b43337451df57016f657bdc3be07d08508756",
+  "phone_apk_sha256": "bbdaa4fc02635ba0617c61185e722a180ccce82e32ff3e3cff3f3e9e59693044",
+  "native_run_id": 42960458439,
+  "boss_ids": [
+    "BANSHI",
+    "GRAVE_WARDEN",
+    "SWAMP_MATRIARCH",
+    "RAT_LORD",
+    "RUNE_LICH",
+    "MOONFANG_HUNTER"
+  ],
+  "files": [
+    {
+      "path": "survivor/guardian-01-banshi-attack-1.png",
+      "sha256": "cc00a4ed7d52e0e1a1aab7a763a4c3fdc36e07ad380a07aa0a38c0209ff038f8",
+      "findings": "Actual live Banshi moth sorceress,260/285HP and hero93/93; distinct hood/wings/orb silhouette, coral attack arc visible; transparent edges, grounded shadow, legible local name/HP and HUD. Fox and separated boss face toward the confrontation."
+    },
+    {
+      "path": "survivor/guardian-02-grave_warden-attack-1.png",
+      "sha256": "d359b3857de1c1b370ea4f5c4d4cbf447eb395a5a04e36bc405a3aad8f2d7215",
+      "findings": "Actual live Grave Warden,238/276HP and hero81/93; antlers/stone armour/hammer silhouette distinct, transient white hit flash visible; shadow/feet and local name/HP align. No opaque atlas plate or neighboring cell bleed."
+    },
+    {
+      "path": "survivor/guardian-03-swamp_matriarch-attack-1.png",
+      "sha256": "29b486bd1bb218b31d7ff67abc9e7a91d701b177437d8e72daceafa5a774355c",
+      "findings": "Actual live Swamp Matriarch,402/440HP and hero84/93; frog witch hat/staff/cloak clearly distinct, circular warning visible; name/HP and ground shadow align; no matte/atlas bleed."
+    },
+    {
+      "path": "survivor/guardian-04-rat_lord-attack-1.png",
+      "sha256": "52938823aac8060ae7a142cc139155d2a1154bb949fc8fbe74672919a630a5da",
+      "findings": "Actual live Rat Lord,391/401HP and hero93/93; crown/flail/fur cape clearly distinguish boss from three smaller hedgehog minions. Local name briefly overlaps a minion in combat, while top boss name and HP remain readable. No sprite cell bleed or opaque background."
+    },
+    {
+      "path": "survivor/guardian-05-rune_lich-attack-1.png",
+      "sha256": "a735d76d4d79e8cbe73d28a0ce845ad18358d7a231c7b5ecc862a152b403da34",
+      "findings": "Actual live Rune Lich,486/511HP and hero82/93; owl face, long purple robe, staff and floating cyan runes form a distinct silhouette. Ground shadow and local HP/name align; readable HUD and clean alpha."
+    },
+    {
+      "path": "survivor/guardian-06-moonfang_hunter-attack-1.png",
+      "sha256": "dc50856462de683e094389c72420ce07c6257bba5ac47fd86befdfe3a52a3c41",
+      "findings": "Actual live Moonfang Hunter,639/664HP and hero76/93; wolf ears, crescent bow and dark armour remain distinct. Hero hit flash and close overlap obscure part of the torso in this instant, so exact relative facing is not judged from this frame. Local name/HP, ground shadow and HUD are visible; no cell bleed."
+    },
+    {
+      "path": "survivor/guardians-00-public-roster.png",
+      "sha256": "81f522dccd3868a38693ff59854b9f5a4a158663e7726de5c7a42bd27efbdbd2",
+      "findings": "Actual public roster shows six separate portraits in consistent humanized dark-fairytale chibi style and clear selection border. Lower row is at the scroll viewport edge as expected; Matriarch title touches leaf decoration but remains legible."
+    },
+    {
+      "path": "baseline/05-survivor.png",
+      "sha256": "e6294a97a3a8677ea8556cece43e2e222e24aec153f76bcae562534914effbe8",
+      "findings": "Actual normal survivor arena displays large painted crypt, ruined arches and raven statue, plus small crystal/herb/supply accents and normal warning circles. Objects have clean alpha against the blue arena; viewport clipping is normal camera clipping, not atlas bleed."
+    }
+  ],
+  "blockers": [],
+  "observations": [
+    "All six reviewed attack images are actual live arenas with positive hero and boss HP, not transitional roster captures.",
+    "Displayed props retain painted moonlit purple/amber style and genuine transparent edges.",
+    "Close melee, hit flashes and minions cause momentary overlaps; persistent top boss names and HP remain readable."
+  ],
+  "limits": [
+    "Static PNG review does not establish FPS, animation smoothness, every pose, every attack phase, exact facing in overlapping frames, victory/death animation quality, physical device performance or balance.",
+    "Live evidence covers the displayed practice and normal-arena props; it does not separately prove all twelve prop IDs rendered in this set of screenshots.",
+    "No claim that the user has downloaded or received the release is made."
+  ]
+}

@@ -12,8 +12,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 30
         targetSdk = 35
-        versionCode = 131
-        versionName = "0.13.1-world-ui"
+        versionCode = 140
+        versionName = "0.14.0-survivor-world"
     }
 
     buildFeatures {

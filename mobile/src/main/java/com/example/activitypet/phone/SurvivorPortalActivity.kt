@@ -18,6 +18,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +55,7 @@ class SurvivorPortalActivity : ComponentActivity() {
         if (PhoneRepository.get(this).progressGeneration != generation) finish()
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val repository = PhoneRepository.get(this)
@@ -91,11 +96,15 @@ class SurvivorPortalActivity : ComponentActivity() {
                     surface = Color(0xFF1C2035), onBackground = Color(0xFFE8E3D4),
                     onSurface = Color(0xFFE8E3D4), onPrimary = Color(0xFF101525),
                 )) {
-                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Surface(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
                         val engine = remember(state.profile, state.stats, state.progress) {
                             PetGameEngine.evaluateDay(state.profile, state.stats, state.progress)
                         }
                         var running by remember { mutableStateOf(false) }
+                        var showPractice by rememberSaveable { mutableStateOf(false) }
+                        var selectedPracticeBoss by rememberSaveable { mutableStateOf(SurvivorWorldRules.bossIds.first()) }
+                        var practiceRunning by rememberSaveable { mutableStateOf(false) }
+                        var practiceAttempt by rememberSaveable { mutableIntStateOf(0) }
                         var runPreparation by remember { mutableStateOf<WorkshopRunPreparation?>(null) }
                         var runMetaSnapshot by remember { mutableStateOf<RpgMetaState?>(null) }
                         var runEngineSnapshot by remember { mutableStateOf<EngineResult?>(null) }
@@ -115,7 +124,40 @@ class SurvivorPortalActivity : ComponentActivity() {
                             saveMessage = if (success) "Результат предыдущего путешествия сохранён." else "Не удалось сохранить результат. Освободи место и повтори попытку."
                             stored = runCatching { resultStore.load() }
                         }
-                        if (running && runPreparation != null) {
+                        if (practiceRunning) {
+                            // This public training route never creates a result marker or
+                            // prepares/charges a potion. Normal equipped gear is retained.
+                            key(practiceAttempt) {
+                                val practiceEngine = remember { engine }
+                                val practiceMeta = remember { WorkshopRules.normalize(state.rpgMeta) }
+                                SpiritSurvivorScreen(
+                                    engineResult = practiceEngine,
+                                    meta = practiceMeta,
+                                    workshopPreparation = null,
+                                    onSelectSpirit = {},
+                                    onSaveRun = { _, _, _, _, _, _, _, _, _, _ -> false },
+                                    onAbandonRun = {},
+                                    onRunActiveChange = { active -> if (!active) practiceRunning = false },
+                                    startInRun = true,
+                                    selectedMap = when (selectedPracticeBoss) {
+                                        "BANSHI", "RUNE_LICH" -> RpgMapSelection.DEAD_LAKE
+                                        "SWAMP_MATRIARCH" -> RpgMapSelection.SWAMP
+                                        "RAT_LORD" -> RpgMapSelection.NIGHTMARE
+                                        "GRAVE_WARDEN" -> RpgMapSelection.HOLLOW
+                                        else -> RpgMapSelection.BALANCED
+                                    },
+                                    testLabMode = false,
+                                    practiceBossId = selectedPracticeBoss,
+                                )
+                            }
+                        } else if (showPractice) {
+                            SurvivorPracticeRoster(
+                                selectedBoss = selectedPracticeBoss,
+                                onSelect = { selectedPracticeBoss = it },
+                                onStart = { practiceAttempt += 1; practiceRunning = true },
+                                onBack = { showPractice = false },
+                            )
+                        } else if (running && runPreparation != null) {
                             SpiritSurvivorScreen(
                                 engineResult = runEngineSnapshot ?: engine,
                                 meta = runMetaSnapshot ?: state.rpgMeta,
@@ -164,6 +206,7 @@ class SurvivorPortalActivity : ComponentActivity() {
                                     selectedMap = selectedMap,
                                     workshopPreview = survivorWorkshopPreview(state.rpgMeta),
                                     onMapSelected = { selectedMapName = it.name },
+                                    onPractice = { showPractice = true },
                                     onStart = {
                                         if (!saving && stored.getOrNull()?.activeRunId == null && stored.isSuccess) {
                                             saving = true
@@ -298,6 +341,7 @@ private fun MoonPortalLobby(
     selectedMap: RpgMapSelection,
     workshopPreview: String,
     onMapSelected: (RpgMapSelection) -> Unit,
+    onPractice: () -> Unit,
     onStart: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -322,6 +366,16 @@ private fun MoonPortalLobby(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 12.dp)) { Text("‹  Святилище", color = ink.copy(alpha = 0.78f)) }
             Text("PAWHERO", color = amber, fontFamily = FontFamily.Serif, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+        StoryGameSurface(Modifier.fillMaxWidth().testTag("survivor_practice_open").clickable(onClick = onPractice), shape = RoundedCornerShape(20.dp)) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SurvivorBossPortrait("GRAVE_WARDEN", Modifier.size(62.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Стражи порталов", color = ink, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp)
+                    Text("Шесть учебных дуэлей · без наград и расхода зелий", color = ink.copy(alpha = .67f), fontSize = 11.sp, lineHeight = 16.sp)
+                }
+                Text("›", color = amber, fontSize = 28.sp)
+            }
         }
         StoryGameSurface(shape = RoundedCornerShape(24.dp)) {
             Box(Modifier.fillMaxWidth().height(276.dp)) {
@@ -412,5 +466,51 @@ private fun MoonPortalLobby(
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SurvivorPracticeRoster(
+    selectedBoss: String,
+    onSelect: (String) -> Unit,
+    onStart: () -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().background(StoryPalette.Ink).statusBarsPadding().navigationBarsPadding()
+        .verticalScroll(rememberScrollState()).padding(16.dp).testTag("survivor_practice_roster"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = onBack, modifier = Modifier.testTag("survivor_practice_roster_back")) {
+            Text("‹ К порталам", color = StoryPalette.Cream)
+        }
+        StoryTitle("Стражи порталов", "Учись читать атаки и выбирать момент для рывка")
+        StoryPanel(contentPadding = PaddingValues(13.dp)) {
+            Text("Короткие учебные дуэли: у стража меньше здоровья, но те же атаки. Здоровье героя и экипировка — твои. Зелья не расходуются, добыча и прогресс не меняются.",
+                color = StoryPalette.Muted, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+        SurvivorWorldRules.bossIds.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { id ->
+                    val selected = id == selectedBoss
+                    Surface(onClick = { onSelect(id) }, modifier = Modifier.weight(1f)
+                        .testTag("survivor_practice_boss_$id").storyFrame(highlighted = selected),
+                        color = Color.Transparent, shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(9.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            SurvivorBossPortrait(id, Modifier.size(86.dp))
+                            Text(survivorBossTitle(id), color = if (selected) StoryPalette.Gold else StoryPalette.Cream,
+                                fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+        StoryPanel(contentPadding = PaddingValues(13.dp)) {
+            Text(survivorBossTitle(selectedBoss), color = StoryPalette.Gold, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+            Text(survivorBossHint(selectedBoss), color = StoryPalette.Cream, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        StoryActionButton("Начать тренировку", onStart, Modifier.fillMaxWidth().testTag("survivor_practice_start"))
+        Spacer(Modifier.height(12.dp))
     }
 }
