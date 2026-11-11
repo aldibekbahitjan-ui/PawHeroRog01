@@ -108,6 +108,7 @@ def verify_dash_block(before: dict[str, str], after: dict[str, str], shapes: lis
     crossed = [solid for solid in shapes if solid["kind"] == after.get("lastKind")
                and segment_hits_footprint(points["From"], points["Desired"], solid, radius)
                and not in_body_footprint(points["Desired"], solid, radius)
+               and math.dist(points["Resolved"], points["Desired"]) > 1
                and not in_body_footprint(points["Resolved"], solid, radius, tolerance=.002)]
     if not crossed:
         raise RuntimeError("No actual dash crossed a solid toward a free endpoint while resolving outside it")

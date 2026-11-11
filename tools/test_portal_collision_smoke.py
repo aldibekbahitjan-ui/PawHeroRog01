@@ -26,7 +26,7 @@ class CollisionEvidenceTest(unittest.TestCase):
     def test_counter_without_crossing_or_clear_resolution_cannot_prove_a_solid_dash(self):
         variants = ({"lastFromY": "200", "lastDesiredY": "200", "lastResolvedY": "200"},
                     {"lastDesiredX": "110"}, {"lastResolvedX": "100"},
-                    {"lastKind": "RUINS"})
+                    {"lastKind": "RUINS"}, {"lastResolvedX": "270"})
         for fields in variants:
             with self.subTest(fields=fields), self.assertRaisesRegex(RuntimeError, "No actual dash crossed"):
                 verify_dash_block(self.before, dict(self.after, **fields), [self.solid])
