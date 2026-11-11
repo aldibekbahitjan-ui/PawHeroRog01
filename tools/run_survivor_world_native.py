@@ -15,16 +15,78 @@ def report(path: Path) -> dict:
     return json.loads(path.read_text()) if path.is_file() else {"success": False, "error": "Report missing"}
 
 
+def practice_diagnostic(apk: Path, output: Path, sha: str) -> int:
+    """Debug public practices after real onboarding; never produce delivery proof."""
+    import time
+    import traceback
+
+    from android_smoke import PACKAGE, Smoke, adb
+
+    if any(path.exists() for path in (output / "combined-report.json",
+                                      output / "diagnostic-report.json",
+                                      output / "survivor/report.json")):
+        raise RuntimeError("Practice diagnostics require fresh output; delivery reports cannot be reused")
+    result = {"success": False, "diagnostic_only": True, "delivery_eligible": False,
+              "onboarding_success": False, "fresh_survivor_world_success": False,
+              "phone_apk_sha256": sha, "apk_build_run": os.environ.get("SOURCE_RUN_ID"),
+              "verification_run": os.environ.get("GITHUB_RUN_ID"),
+              "scope": "Real default onboarding and public guardian practice only; no baseline, storybook or World UI delivery coverage."}
+    smoke = Smoke(output / "onboarding")
+    try:
+        # Repeat the emulator guard immediately before installing/clearing test
+        # state. This path never launches a private activity or injects a profile.
+        if adb("shell", "getprop", "ro.kernel.qemu").strip() != "1":
+            raise RuntimeError("Practice diagnostics may clear only their isolated emulator")
+        adb("wait-for-device", timeout=90)
+        adb("install", "-r", "-t", str(apk), timeout=180)
+        adb("shell", "am", "force-stop", PACKAGE)
+        adb("shell", "pm", "clear", PACKAGE)
+        adb("logcat", "-b", "all", "-c")
+        smoke.home()
+        time.sleep(2)
+        smoke.capture("01-onboarding")
+        if not smoke.click_label(("продолжить", "continue"), scrolls=2):
+            raise RuntimeError("First-launch profile confirmation is not visible")
+        smoke.deny_permissions()
+        time.sleep(1)
+        if smoke.find(("pawhero",)) is None:
+            raise RuntimeError("Home brand is not visible after onboarding")
+        smoke.capture("02-home")
+        result["onboarding_success"] = True
+        subprocess.run([sys.executable, "tools/survivor_world_smoke.py", "--output",
+                        str(output / "survivor")], check=True)
+        result["fresh_survivor_world_success"] = report(output / "survivor/report.json").get("success") is True
+        smoke.assert_no_crash()
+        result["success"] = result["fresh_survivor_world_success"]
+    except Exception as error:
+        result["error"] = str(error)
+        result["traceback"] = traceback.format_exc()
+        print(result["traceback"], file=sys.stderr)
+        try:
+            smoke.capture("failure")
+        except Exception:
+            pass
+    finally:
+        result["onboarding_steps"] = smoke.steps
+        smoke.diagnostics()
+        (output / "diagnostic-report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+    return 0 if result["success"] else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--practice-diagnostic-only", action="store_true",
+                        help="Debug public practices after real onboarding; never produces combined delivery proof")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if subprocess.check_output(["adb", "shell", "getprop", "ro.kernel.qemu"]).strip() != b"1":
         raise RuntimeError("Fresh native checks may clear only their isolated emulator")
     with args.apk.open("rb") as stream:
         sha = hashlib.file_digest(stream, "sha256").hexdigest()
+    if args.practice_diagnostic_only:
+        return practice_diagnostic(args.apk, args.output, sha)
     combined = {"success": False, "baseline_reused": False, "phone_apk_sha256": sha,
                 "apk_build_run": os.environ.get("SOURCE_RUN_ID"),
                 "verification_run": os.environ.get("GITHUB_RUN_ID")}

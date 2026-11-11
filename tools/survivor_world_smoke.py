@@ -138,6 +138,46 @@ def resumed_practice_defeat(root, boss_id: str, previous: dict, width: int, heig
     return action
 
 
+def guardian_evasion_controls(root, width: int, height: int):
+    """Cache ordinary HUD touch geometry while the actual fight is paused.
+
+    This is the same 108dp joystick and 56dp dash/5dp label gap used by the
+    existing real_survivor_loot smoke. The pause layer clips the dash Surface's
+    semantics bounds, so derive its full center from the visible label instead.
+    """
+    nodes = list(root.iter("node"))
+    sticks = [n for n in nodes if n.get("content-desc", "").strip().casefold() == "джойстик движения"]
+    labels = [n for n in nodes if n.get("text", "").strip().casefold() == "рывок"]
+    if len(sticks) != 1 or len(labels) != 1:
+        raise RuntimeError("Paused guardian needs its unique actual joystick and dash label")
+
+    def bounds(node):
+        values = re.findall(r"-?\d+", node.get("bounds", ""))
+        if len(values) != 4:
+            raise RuntimeError("Actual guardian control bounds are missing")
+        left, top, right, bottom = map(int, values)
+        if not 0 <= left < right <= width or not 0 <= top < bottom <= height:
+            raise RuntimeError("Actual guardian control is clipped outside the viewport")
+        return left, top, right, bottom
+
+    jx1, jy1, jx2, jy2 = bounds(sticks[0])
+    if abs((jx2 - jx1) - (jy2 - jy1)) > 2 or jx2 - jx1 < 40:
+        raise RuntimeError("Actual guardian joystick is not its complete square control")
+    lx1, ly1, lx2, ly2 = bounds(labels[0])
+    density = (jx2 - jx1) / 108
+    if not jy1 < ly1 < ly2 <= jy2 + 2 * density:
+        raise RuntimeError("Actual dash label does not align with the guardian HUD")
+    start = [(jx1 + jx2) // 2, (jy1 + jy2) // 2]
+    dash = [(lx1 + lx2) // 2, round(ly1 - 33 * density)]
+    if not 0 < dash[0] < width or not jy1 < dash[1] < jy2:
+        raise RuntimeError("Derived actual dash center is outside the guardian HUD")
+    end = [round(min(width - 3, start[0] + width * .55)), start[1]]
+    if end[0] - start[0] <= (jx2 - jx1) * .31:
+        raise RuntimeError("Guardian joystick gesture cannot reach ordinary full movement")
+    return {"joystick_bounds": [jx1, jy1, jx2, jy2], "joystick_from": start,
+            "joystick_to": end, "dash_tap": dash, "duration_ms": 1100}
+
+
 class SurvivorWorldSmoke(StorybookSmoke):
     def recover_portal_lobby(self):
         # The baseline deliberately leaves a normal run paused. After process
@@ -184,9 +224,21 @@ class SurvivorWorldSmoke(StorybookSmoke):
             raise RuntimeError("Native Back did not pause the actual guardian practice")
         return root
 
-    def live_sample(self, name: str):
+    def live_sample(self, name: str, *, evasion: dict | None = None):
         # Avoid asking accessibility to wait for idle while live combat advances.
-        time.sleep(1.1)
+        if evasion is None:
+            time.sleep(1.1)
+        else:
+            # A stationary level-one hero can legitimately die to the guardian
+            # before a slow hierarchy dump returns. Use normal dash/movement,
+            # never altered health, invulnerability, app state or a hidden lab.
+            adb("shell", "input", "tap", *(str(value) for value in evasion["dash_tap"]))
+            adb("shell", "input", "swipe",
+                *(str(value) for value in evasion["joystick_from"] + evasion["joystick_to"]),
+                str(evasion["duration_ms"]))
+            self.step(name + "-public-evasion", json.dumps({**evasion,
+                      "dash": "ordinary button tap; cooldown rules unchanged",
+                      "movement": "ordinary touchscreen joystick drag", "fixture": False}))
         self.capture(name, hierarchy=False)
         return self.pause()
 
@@ -239,8 +291,10 @@ class SurvivorWorldSmoke(StorybookSmoke):
         for attempt in range(3):
             if warnings > 0 or casts > 0:
                 break
+            evasion = guardian_evasion_controls(root, self.width, self.height)
             self.click(self.exact_id("survivor_resume", root), settle=0)
-            root = self.live_sample(f"guardian-{ordinal:02d}-{boss_id.lower()}-attack-{attempt + 1}")
+            root = self.live_sample(f"guardian-{ordinal:02d}-{boss_id.lower()}-attack-{attempt + 1}",
+                                    evasion=evasion)
             tag, fields = self.boss(root, boss_id)
             warnings = number(fields.get("telegraphs", "0"))
             casts = number(fields.get("casts", "0"))

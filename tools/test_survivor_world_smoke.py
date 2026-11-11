@@ -1,8 +1,67 @@
 """Captured native outcome regressions; no device or saved app state is used."""
 import unittest
+from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
-from survivor_world_smoke import resumed_practice_defeat
+from survivor_world_smoke import SurvivorWorldSmoke, guardian_evasion_controls, resumed_practice_defeat
+
+
+class GuardianEvasionTest(unittest.TestCase):
+    def setUp(self):
+        # Actual controls from retry 42956612017 survivor/failure.xml. The dash
+        # Surface is clipped by the pause sheet; its ordinary label is complete.
+        self.root = ET.fromstring('''<hierarchy><node bounds="[0,63][1080,1794]">
+          <node content-desc="Джойстик движения" bounds="[32,1442][316,1726]" />
+          <node content-desc="Рывок, восстанавливается" clickable="true" enabled="false" bounds="[581,1593][728,1650]" />
+          <node text="Рывок" bounds="[610,1663][700,1726]" />
+        </node></hierarchy>''')
+
+    def controls(self):
+        return guardian_evasion_controls(self.root, 1080, 1920)
+
+    def test_captured_control_uses_full_joystick_and_dash_label_not_clipped_button(self):
+        action = self.controls()
+        self.assertEqual([174, 1584], action["joystick_from"])
+        self.assertEqual([768, 1584], action["joystick_to"])
+        self.assertEqual([655, 1576], action["dash_tap"])
+        self.assertNotEqual([654, 1621], action["dash_tap"])
+
+    def test_missing_or_ambiguous_joystick_cannot_produce_blind_swipe(self):
+        stick = next(n for n in self.root.iter("node") if n.get("content-desc") == "Джойстик движения")
+        stick.set("content-desc", "Другое")
+        with self.assertRaisesRegex(RuntimeError, "unique actual joystick"):
+            self.controls()
+        stick.set("content-desc", "Джойстик движения")
+        ET.SubElement(self.root, "node", dict(stick.attrib))
+        with self.assertRaisesRegex(RuntimeError, "unique actual joystick"):
+            self.controls()
+
+    def test_clipped_or_partial_joystick_cannot_use_stale_geometry(self):
+        stick = next(n for n in self.root.iter("node") if n.get("content-desc") == "Джойстик движения")
+        stick.set("bounds", "[-10,1442][316,1726]")
+        with self.assertRaisesRegex(RuntimeError, "clipped outside"):
+            self.controls()
+        stick.set("bounds", "[32,1600][316,1726]")
+        with self.assertRaisesRegex(RuntimeError, "complete square"):
+            self.controls()
+
+    def test_unrelated_dash_label_cannot_derive_tap_outside_actual_hud(self):
+        label = next(n for n in self.root.iter("node") if n.get("text") == "Рывок")
+        label.set("bounds", "[610,500][700,563]")
+        with self.assertRaisesRegex(RuntimeError, "does not align"):
+            self.controls()
+
+    def test_evasion_replaces_stationary_wait_and_only_uses_normal_touch_controls(self):
+        smoke = SurvivorWorldSmoke.__new__(SurvivorWorldSmoke)
+        smoke.capture, smoke.pause, smoke.step = Mock(), Mock(), Mock()
+        with patch("survivor_world_smoke.adb") as device, patch("survivor_world_smoke.time.sleep") as wait:
+            smoke.live_sample("attack", evasion=self.controls())
+        self.assertEqual([("shell", "input", "tap", "655", "1576"),
+                          ("shell", "input", "swipe", "174", "1584", "768", "1584", "1100")],
+                         [call.args for call in device.call_args_list])
+        wait.assert_not_called()
+        smoke.capture.assert_called_once_with("attack", hierarchy=False)
+        smoke.pause.assert_called_once_with()
 
 
 class PracticeResumeTest(unittest.TestCase):

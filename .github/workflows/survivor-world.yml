@@ -15,6 +15,10 @@ on:
         required: false
         default: ''
         type: string
+      practice_diagnostic:
+        required: false
+        default: false
+        type: boolean
   push:
     branches: [codex/pawhero-survivor-world-0.14]
     paths-ignore:
@@ -41,6 +45,11 @@ on:
         required: false
         default: ''
         type: string
+      practice_diagnostic:
+        description: 'Run only public guardian diagnostics, without delivery eligibility'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -119,6 +128,7 @@ jobs:
       SOURCE_RUN_ID: ${{ inputs.artifact_run_id || github.run_id }}
       RELEASE_ID: ${{ inputs.release_id }}
       RUN_NATIVE: ${{ github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == '' || inputs.retest_native }}
+      PRACTICE_DIAGNOSTIC: ${{ inputs.practice_diagnostic }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,6 +138,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$PRACTICE_DIAGNOSTIC" == "true" ]]; then
+            [[ "$RUN_NATIVE" == "true" && -z "$RELEASE_ID" ]] || { echo 'Practice diagnostics require fresh execution and cannot attach release files'; exit 1; }
+          fi
           [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'Source run ID must be numeric'; exit 1; }
           gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" > "$RUNNER_TEMP/survivor-world-source-run.json"
           jq -e --arg repository "$GITHUB_REPOSITORY" '
@@ -217,7 +230,7 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048 -partition-size 2048
-          script: python3 tools/run_survivor_world_native.py --apk native-apk/mobile-debug.apk --output build/device-smoke-survivor-world
+          script: python3 tools/run_survivor_world_native.py --apk native-apk/mobile-debug.apk --output build/device-smoke-survivor-world ${{ inputs.practice_diagnostic && '--practice-diagnostic-only' || '' }}
       - name: Save native evidence
         if: ${{ always() && env.RUN_NATIVE == 'true' }}
         uses: actions/upload-artifact@v4
