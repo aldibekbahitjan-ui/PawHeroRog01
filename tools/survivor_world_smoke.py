@@ -239,8 +239,23 @@ class SurvivorWorldSmoke(StorybookSmoke):
             self.step(name + "-public-evasion", json.dumps({**evasion,
                       "dash": "ordinary button tap; cooldown rules unchanged",
                       "movement": "ordinary touchscreen joystick drag", "fixture": False}))
-        self.capture(name, hierarchy=False)
-        return self.pause()
+        # Capture the live pixels, then freeze combat before slow diagnostics.
+        # capture(hierarchy=False) still runs dumpsys/logcat; on a cold emulator
+        # those can take seconds and legitimately kill a stationary hero.
+        png = adb("exec-out", "screencap", "-p", binary=True)
+        try:
+            root = self.pause()
+        finally:
+            # Preserve the actual live image even when the pause guard fails.
+            # All file I/O occurs after Back has been sent, never before it.
+            if png.startswith(b"\x89PNG\r\n\x1a\n"):
+                (self.output / f"{name}.png").write_bytes(png)
+        if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise RuntimeError("Android live guardian screenshot is not a PNG")
+        self.activity(PORTAL)
+        self.assert_no_crash()
+        self.step(name, "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused")
+        return root
 
     def select_boss(self, boss_id: str):
         resource = "survivor_practice_boss_" + boss_id
@@ -280,7 +295,6 @@ class SurvivorWorldSmoke(StorybookSmoke):
     def practice(self, boss_id: str, ordinal: int, before: dict):
         self.select_boss(boss_id)
         self.start_practice()
-        self.activity(PORTAL)
         root = self.live_sample(f"guardian-{ordinal:02d}-{boss_id.lower()}-live")
         tag, fields = self.boss(root, boss_id)
         _, objects = tagged_state(root, "survivor_arena_objects:")
@@ -289,7 +303,7 @@ class SurvivorWorldSmoke(StorybookSmoke):
         warnings = number(fields.get("telegraphs", "0"))
         casts = number(fields.get("casts", "0"))
         for attempt in range(3):
-            if warnings > 0 or casts > 0:
+            if attempt > 0 and (warnings > 0 or casts > 0):
                 break
             evasion = guardian_evasion_controls(root, self.width, self.height)
             self.click(self.exact_id("survivor_resume", root), settle=0)

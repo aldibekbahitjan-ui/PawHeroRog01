@@ -1,5 +1,7 @@
 """Captured native outcome regressions; no device or saved app state is used."""
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 import xml.etree.ElementTree as ET
 
@@ -54,14 +56,57 @@ class GuardianEvasionTest(unittest.TestCase):
     def test_evasion_replaces_stationary_wait_and_only_uses_normal_touch_controls(self):
         smoke = SurvivorWorldSmoke.__new__(SurvivorWorldSmoke)
         smoke.capture, smoke.pause, smoke.step = Mock(), Mock(), Mock()
-        with patch("survivor_world_smoke.adb") as device, patch("survivor_world_smoke.time.sleep") as wait:
+        smoke.activity, smoke.assert_no_crash = Mock(), Mock()
+        with TemporaryDirectory() as output, patch("survivor_world_smoke.adb") as device, patch("survivor_world_smoke.time.sleep") as wait:
+            smoke.output = Path(output)
+            device.return_value = b"\x89PNG\r\n\x1a\nnative pixels"
             smoke.live_sample("attack", evasion=self.controls())
+            self.assertEqual(device.return_value, (smoke.output / "attack.png").read_bytes())
         self.assertEqual([("shell", "input", "tap", "655", "1576"),
-                          ("shell", "input", "swipe", "174", "1584", "768", "1584", "1100")],
+                          ("shell", "input", "swipe", "174", "1584", "768", "1584", "1100"),
+                          ("exec-out", "screencap", "-p")],
                          [call.args for call in device.call_args_list])
         wait.assert_not_called()
-        smoke.capture.assert_called_once_with("attack", hierarchy=False)
+        smoke.capture.assert_not_called()
         smoke.pause.assert_called_once_with()
+
+
+class LiveCaptureOrderTest(unittest.TestCase):
+    def sample(self, output, png):
+        smoke = SurvivorWorldSmoke.__new__(SurvivorWorldSmoke)
+        smoke.output = Path(output)
+        self.events = []
+        paused = ET.fromstring('<hierarchy><node resource-id="survivor_resume" /></hierarchy>')
+        smoke.tree = Mock(side_effect=lambda: self.events.append(("paused-tree",)) or paused)
+        smoke.exact_id = Mock(return_value=object())
+        smoke.activity = Mock(side_effect=lambda *args: self.events.append(("diagnostic-dumpsys",)))
+        smoke.assert_no_crash = Mock(side_effect=lambda: self.events.append(("diagnostic-logcat",)))
+        smoke.step = Mock()
+
+        def device(*args, **kwargs):
+            self.events.append(args)
+            return png if args == ("exec-out", "screencap", "-p") else ""
+
+        with patch("survivor_world_smoke.adb", side_effect=device), patch("survivor_world_smoke.time.sleep"):
+            smoke.live_sample("live")
+        return smoke
+
+    def test_back_freezes_live_pixels_before_any_slow_diagnostic_and_never_resumes(self):
+        png = b"\x89PNG\r\n\x1a\nnative pixels"
+        with TemporaryDirectory() as output:
+            self.sample(output, png)
+            self.assertEqual(png, (Path(output) / "live.png").read_bytes())
+        self.assertEqual([("exec-out", "screencap", "-p"),
+                          ("shell", "input", "keyevent", "KEYCODE_BACK"), ("paused-tree",),
+                          ("diagnostic-dumpsys",), ("diagnostic-logcat",)], self.events)
+
+    def test_invalid_pixels_still_pause_then_fail_without_fake_image_or_diagnostics(self):
+        with TemporaryDirectory() as output:
+            with self.assertRaisesRegex(RuntimeError, "not a PNG"):
+                self.sample(output, b"not an image")
+            self.assertFalse((Path(output) / "live.png").exists())
+        self.assertEqual([("exec-out", "screencap", "-p"),
+                          ("shell", "input", "keyevent", "KEYCODE_BACK"), ("paused-tree",)], self.events)
 
 
 class PracticeResumeTest(unittest.TestCase):
