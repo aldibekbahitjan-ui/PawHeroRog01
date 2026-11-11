@@ -72,7 +72,54 @@ def snapshot_digest(value: dict) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def interrupted_notice_action(root, width: int, height: int):
+    """Recognize only the captured normal interrupted-run notice, never other errors."""
+    nodes = list(root.iter("node"))
+    if not any(n.get("text", "").strip().casefold() == "путешествие прервано" for n in nodes):
+        return None
+    labels = [n for n in nodes if n.get("text", "").strip().casefold() == "понятно"]
+    if len(labels) != 1:
+        raise RuntimeError("The interrupted normal-run notice has no unique acknowledgement")
+    parents = {child: parent for parent in nodes for child in parent}
+    action = labels[0]
+    while action is not None:
+        if action.get("clickable") == "true":
+            bounds = re.findall(r"-?\d+", action.get("bounds", ""))
+            if (action.get("enabled", "true") == "true" and len(bounds) == 4
+                    and center_in_scroll_viewport(root, action, width, height)):
+                left, top, right, bottom = map(int, bounds)
+                if 0 <= left < right <= width and 0 <= top < bottom <= height:
+                    return action
+            break
+        action = parents.get(action)
+    raise RuntimeError("The interrupted normal-run acknowledgement is not actionable")
+
+
 class SurvivorWorldSmoke(StorybookSmoke):
+    def recover_portal_lobby(self):
+        # The baseline deliberately leaves a normal run paused. After process
+        # restart the public portal asks to close that unfinished run's marker.
+        # Acknowledge this exact notice through UI before the practice boundary.
+        deadline = time.monotonic() + 12
+        acknowledged = False
+        while True:
+            root = self.tree()
+            action = interrupted_notice_action(root, self.width, self.height)
+            if action is not None and not acknowledged:
+                self.capture("portal-interrupted-notice")
+                self.click(action, settle=.5)
+                acknowledged = True
+                self.step("portal-normal-run-recovery", json.dumps({
+                    "notice": "interrupted normal run", "action": "Actual Понятно button",
+                    "before_practice": True, "fixture": False}))
+                continue
+            if action is None and any(n.get("resource-id") == "survivor_practice_open" for n in root.iter("node")):
+                self.capture("portal-lobby-after-recovery")
+                return
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Portal lobby did not appear; unexpected recovery/errors were not dismissed")
+            time.sleep(.4)
+
     def boss(self, root, boss_id: str):
         tag, fields = tagged_state(root, "survivor_boss:" + boss_id + ";")
         if number(fields.get("hp", "")) <= 0:
@@ -193,7 +240,8 @@ class SurvivorWorldSmoke(StorybookSmoke):
         if not self.click_label(("разлом эха", "echo rift"), scrolls=5):
             raise RuntimeError("Actual survivor portal entry is not reachable from Home")
         self.activity(PORTAL)
-        self.tap_id("survivor_practice_open")
+        self.recover_portal_lobby()
+        self.tap_id("survivor_practice_open", top=True)
         self.capture("guardians-00-public-roster")
         # Portal entry may settle an earlier normal run. The no-reward boundary
         # starts at the public practice roster, before selecting or starting a duel.
