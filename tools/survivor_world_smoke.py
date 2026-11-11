@@ -22,6 +22,9 @@ from storybook_smoke import StorybookSmoke, saved_state
 from ui_viewport import center_in_scroll_viewport
 
 BOSSES = ("BANSHI", "GRAVE_WARDEN", "SWAMP_MATRIARCH", "RAT_LORD", "RUNE_LICH", "MOONFANG_HUNTER")
+BOSS_TITLES = dict(zip(BOSSES, ("Банши — хранительница душ", "Могильный страж",
+                              "Болотная матриархиня", "Крысиный король",
+                              "Рунический лич", "Лунный охотник")))
 
 
 def number(value: str) -> float:
@@ -93,6 +96,46 @@ def interrupted_notice_action(root, width: int, height: int):
             break
         action = parents.get(action)
     raise RuntimeError("The interrupted normal-run acknowledgement is not actionable")
+
+
+def resumed_practice_defeat(root, boss_id: str, previous: dict, width: int, height: int):
+    """Recognize an actual positive-HP to practice-defeat transition after resume.
+
+    Defeat clears combat entities, so there is legitimately no boss clock tag to
+    sample. It still proves that the frozen simulation resumed. The ordinary
+    pause menu can remain underneath the outcome; only its foreground labelled
+    action may be used to return, never the first duplicate back resource ID.
+    """
+    if (previous.get("practice") != "true" or previous.get("god") != "false"
+            or previous.get("testLab") != "false" or number(previous.get("heroHp", "")) <= 0
+            or number(previous.get("hp", "")) <= 0):
+        raise RuntimeError("Practice defeat needs a previously alive public duel")
+    nodes = list(root.iter("node"))
+    if any(n.get("resource-id", "").startswith("survivor_boss:") for n in nodes):
+        raise RuntimeError("Practice defeat cannot substitute for a present boss clock")
+    texts = [n.get("text", "").strip().casefold() for n in nodes]
+    expected = ("поражение", BOSS_TITLES[boss_id].casefold(),
+                "тренировочный бой завершён. прогресс и инвентарь не изменены.")
+    if any(texts.count(text) != 1 for text in expected) or "победа" in texts:
+        raise RuntimeError("No unique defeat outcome for the selected public practice")
+    hp_values = [re.fullmatch(r"(\d+)\s*/\s*(\d+)", text) for text in texts]
+    hp_values = [match for match in hp_values if match]
+    if len(hp_values) != 1 or int(hp_values[0][1]) != 0 or int(hp_values[0][2]) <= 0:
+        raise RuntimeError("Practice defeat did not show actual zero hero HP")
+    actions = [n for n in nodes if n.get("resource-id") == "survivor_practice_back"
+               and any(child.get("text", "").strip().casefold() == "к стражам"
+                       for child in n.iter("node"))]
+    if len(actions) != 1:
+        raise RuntimeError("Practice defeat has no unique foreground return action")
+    action = actions[0]
+    bounds = re.findall(r"-?\d+", action.get("bounds", ""))
+    if (action.get("clickable") != "true" or action.get("enabled", "true") != "true"
+            or len(bounds) != 4 or not center_in_scroll_viewport(root, action, width, height)):
+        raise RuntimeError("Practice defeat return action is not actionable")
+    left, top, right, bottom = map(int, bounds)
+    if not 0 <= left < right <= width or not 0 <= top < bottom <= height:
+        raise RuntimeError("Practice defeat return action is outside the viewport")
+    return action
 
 
 class SurvivorWorldSmoke(StorybookSmoke):
@@ -213,15 +256,23 @@ class SurvivorWorldSmoke(StorybookSmoke):
         self.click(self.exact_id("survivor_resume", root), settle=0)
         time.sleep(.8)
         root = self.pause()
-        _, resumed = self.boss(root, boss_id)
-        if number(resumed["clock"]) <= paused_clock:
-            raise RuntimeError("Guardian practice did not resume its actual simulation clock")
+        if any(n.get("resource-id", "").startswith("survivor_boss:") for n in root.iter("node")):
+            _, resumed = self.boss(root, boss_id)
+            if number(resumed["clock"]) <= paused_clock:
+                raise RuntimeError("Guardian practice did not resume its actual simulation clock")
+            progression = {"resume_observation": "boss_clock_advanced",
+                           "clock_resumed": number(resumed["clock"])}
+            back = self.exact_id("survivor_practice_back", root)
+        else:
+            back = resumed_practice_defeat(root, boss_id, fields, self.width, self.height)
+            self.capture(f"guardian-{ordinal:02d}-{boss_id.lower()}-resumed-defeat")
+            progression = {"resume_observation": "positive_hero_hp_to_practice_defeat",
+                           "hero_hp_paused": number(fields["heroHp"]), "hero_hp_after": 0}
         self.step("guardian-practice-" + boss_id.lower(), json.dumps({"boss": boss_id,
                   "hp": fields["hp"], "max_hp": fields["maxHp"], "phase": fields["phase"],
-                  "clock_paused": paused_clock, "clock_resumed": number(resumed["clock"]),
+                  "clock_paused": paused_clock, **progression,
                   "warnings": warnings, "casts": casts, "objects": objects,
                   "invulnerability": False, "fixture": False}))
-        back = self.exact_id("survivor_practice_back", root)
         if back is None:
             raise RuntimeError("The public guardian-practice return action is missing")
         self.click(back, settle=.6)

@@ -179,6 +179,7 @@ jobs:
         run: |
           python3 -m py_compile tools/run_survivor_world_native.py tools/survivor_world_smoke.py tools/world_ui_smoke.py tools/storybook_smoke.py tools/attach_release_assets_survivor_world.py tools/ui_viewport.py
           python3 -m unittest discover -s tools -p 'test_workshop_scroll.py' -v
+          python3 -m unittest discover -s tools -p 'test_survivor_world_smoke.py' -v
       - name: Set up Java for native check
         if: ${{ env.RUN_NATIVE == 'true' }}
         uses: actions/setup-java@v4
