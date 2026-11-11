@@ -1,0 +1,159 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "portal-interrupted-notice",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "portal-normal-run-recovery",
+      "details": "{\"notice\": \"interrupted normal run\", \"action\": \"Actual \\u041f\\u043e\\u043d\\u044f\\u0442\\u043d\\u043e button\", \"before_practice\": true, \"fixture\": false}"
+    },
+    {
+      "step": "portal-lobby-after-recovery",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardians-00-public-roster",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "practice-roster-economic-boundary",
+      "details": "{\"home_sha256\": \"e35061074bff227c6683ee2c7a484515cb1119524cea7572148b2ed2d38e7daf\", \"roster_sha256\": \"e35061074bff227c6683ee2c7a484515cb1119524cea7572148b2ed2d38e7daf\", \"normal_portal_entry_settled_before_practice\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "guardian-01-banshi-live",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-01-banshi-attack-1-public-evasion",
+      "details": "{\"joystick_bounds\": [32, 1442, 316, 1726], \"joystick_from\": [174, 1584], \"joystick_to\": [768, 1584], \"dash_tap\": [655, 1576], \"duration_ms\": 1100, \"dash\": \"ordinary button tap; cooldown rules unchanged\", \"movement\": \"ordinary touchscreen joystick drag\", \"fixture\": false}"
+    },
+    {
+      "step": "guardian-01-banshi-attack-1",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-01-banshi-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-practice-banshi",
+      "details": "{\"boss\": \"BANSHI\", \"hp\": \"210.80795\", \"max_hp\": \"285.68796\", \"phase\": \"1\", \"clock_paused\": 7119.0, \"resume_observation\": \"boss_clock_advanced\", \"clock_resumed\": 8495.0, \"warnings\": 0.0, \"casts\": 4.0, \"objects\": {\"visible\": \"6\", \"kinds\": \"CRYPT,RUINS,DEAD_TREE_LANTERN,ANGEL_STATUE,DEAD_LAKE_1,DEATH_STATUE\", \"count\": \"6\"}, \"invulnerability\": false, \"fixture\": false}"
+    },
+    {
+      "step": "guardian-02-grave_warden-live",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-02-grave_warden-attack-1-public-evasion",
+      "details": "{\"joystick_bounds\": [32, 1442, 316, 1726], \"joystick_from\": [174, 1584], \"joystick_to\": [768, 1584], \"dash_tap\": [655, 1576], \"duration_ms\": 1100, \"dash\": \"ordinary button tap; cooldown rules unchanged\", \"movement\": \"ordinary touchscreen joystick drag\", \"fixture\": false}"
+    },
+    {
+      "step": "guardian-02-grave_warden-attack-1",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-02-grave_warden-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-practice-grave_warden",
+      "details": "{\"boss\": \"GRAVE_WARDEN\", \"hp\": \"201.50002\", \"max_hp\": \"276.38\", \"phase\": \"1\", \"clock_paused\": 5823.0, \"resume_observation\": \"boss_clock_advanced\", \"clock_resumed\": 7119.0, \"warnings\": 1.0, \"casts\": 4.0, \"objects\": {\"visible\": \"6\", \"kinds\": \"CRYPT,RUINS,DEAD_TREE_LANTERN,ANGEL_STATUE,DEAD_LAKE_1,DEATH_STATUE\", \"count\": \"6\"}, \"invulnerability\": false, \"fixture\": false}"
+    },
+    {
+      "step": "guardian-03-swamp_matriarch-live",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-03-swamp_matriarch-attack-1-public-evasion",
+      "details": "{\"joystick_bounds\": [32, 1442, 316, 1726], \"joystick_from\": [174, 1584], \"joystick_to\": [768, 1584], \"dash_tap\": [655, 1576], \"duration_ms\": 1100, \"dash\": \"ordinary button tap; cooldown rules unchanged\", \"movement\": \"ordinary touchscreen joystick drag\", \"fixture\": false}"
+    },
+    {
+      "step": "guardian-03-swamp_matriarch-attack-1",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-03-swamp_matriarch-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-03-swamp_matriarch-resumed-defeat",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-practice-swamp_matriarch",
+      "details": "{\"boss\": \"SWAMP_MATRIARCH\", \"hp\": \"353.0799\", \"max_hp\": \"440.43997\", \"phase\": \"1\", \"clock_paused\": 6831.0, \"resume_observation\": \"positive_hero_hp_to_practice_defeat\", \"hero_hp_paused\": 29.549953, \"hero_hp_after\": 0, \"warnings\": 0.0, \"casts\": 4.0, \"objects\": {\"visible\": \"6\", \"kinds\": \"CRYPT,RUINS,DEAD_TREE_LANTERN,ANGEL_STATUE,DEAD_LAKE_1,DEATH_STATUE\", \"count\": \"6\"}, \"invulnerability\": false, \"fixture\": false}"
+    },
+    {
+      "step": "guardian-04-rat_lord-live",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-04-rat_lord-attack-1-public-evasion",
+      "details": "{\"joystick_bounds\": [32, 1442, 316, 1726], \"joystick_from\": [174, 1584], \"joystick_to\": [768, 1584], \"dash_tap\": [655, 1576], \"duration_ms\": 1100, \"dash\": \"ordinary button tap; cooldown rules unchanged\", \"movement\": \"ordinary touchscreen joystick drag\", \"fixture\": false}"
+    },
+    {
+      "step": "guardian-04-rat_lord-attack-1",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-04-rat_lord-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-04-rat_lord-resumed-defeat",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-practice-rat_lord",
+      "details": "{\"boss\": \"RAT_LORD\", \"hp\": \"355.61758\", \"max_hp\": \"401.544\", \"phase\": \"1\", \"clock_paused\": 5903.0, \"resume_observation\": \"positive_hero_hp_to_practice_defeat\", \"hero_hp_paused\": 13.379433, \"hero_hp_after\": 0, \"warnings\": 0.0, \"casts\": 3.0, \"objects\": {\"visible\": \"6\", \"kinds\": \"CRYPT,RUINS,DEAD_TREE_LANTERN,ANGEL_STATUE,DEAD_LAKE_1,DEATH_STATUE\", \"count\": \"6\"}, \"invulnerability\": false, \"fixture\": false}"
+    },
+    {
+      "step": "guardian-05-rune_lich-live",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-05-rune_lich-attack-1-public-evasion",
+      "details": "{\"joystick_bounds\": [32, 1442, 316, 1726], \"joystick_from\": [174, 1584], \"joystick_to\": [768, 1584], \"dash_tap\": [655, 1576], \"duration_ms\": 1100, \"dash\": \"ordinary button tap; cooldown rules unchanged\", \"movement\": \"ordinary touchscreen joystick drag\", \"fixture\": false}"
+    },
+    {
+      "step": "guardian-05-rune_lich-attack-1",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-05-rune_lich-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-practice-rune_lich",
+      "details": "{\"boss\": \"RUNE_LICH\", \"hp\": \"449.4879\", \"max_hp\": \"511.88797\", \"phase\": \"1\", \"clock_paused\": 5567.0, \"resume_observation\": \"boss_clock_advanced\", \"clock_resumed\": 6607.0, \"warnings\": 0.0, \"casts\": 4.0, \"objects\": {\"visible\": \"6\", \"kinds\": \"CRYPT,RUINS,DEAD_TREE_LANTERN,ANGEL_STATUE,DEAD_LAKE_1,DEATH_STATUE\", \"count\": \"6\"}, \"invulnerability\": false, \"fixture\": false}"
+    },
+    {
+      "step": "guardian-06-moonfang_hunter-live",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-06-moonfang_hunter-attack-1-public-evasion",
+      "details": "{\"joystick_bounds\": [32, 1442, 316, 1726], \"joystick_from\": [174, 1584], \"joystick_to\": [768, 1584], \"dash_tap\": [655, 1576], \"duration_ms\": 1100, \"dash\": \"ordinary button tap; cooldown rules unchanged\", \"movement\": \"ordinary touchscreen joystick drag\", \"fixture\": false}"
+    },
+    {
+      "step": "guardian-06-moonfang_hunter-attack-1",
+      "details": "Native PNG recorded before Back; activity/crash diagnostics ran after pausing; hierarchy inspected while paused"
+    },
+    {
+      "step": "guardian-06-moonfang_hunter-paused",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "guardian-practice-moonfang_hunter",
+      "details": "{\"boss\": \"MOONFANG_HUNTER\", \"hp\": \"602.1601\", \"max_hp\": \"664.56\", \"phase\": \"1\", \"clock_paused\": 5135.0, \"resume_observation\": \"boss_clock_advanced\", \"clock_resumed\": 6287.0, \"warnings\": 0.0, \"casts\": 2.0, \"objects\": {\"visible\": \"6\", \"kinds\": \"CRYPT,RUINS,DEAD_TREE_LANTERN,ANGEL_STATUE,DEAD_LAKE_1,DEATH_STATUE\", \"count\": \"6\"}, \"invulnerability\": false, \"fixture\": false}"
+    },
+    {
+      "step": "practice-no-economic-effects",
+      "details": "{\"bosses\": [\"BANSHI\", \"GRAVE_WARDEN\", \"SWAMP_MATRIARCH\", \"RAT_LORD\", \"RUNE_LICH\", \"MOONFANG_HUNTER\"], \"before_sha256\": \"e35061074bff227c6683ee2c7a484515cb1119524cea7572148b2ed2d38e7daf\", \"after_sha256\": \"e35061074bff227c6683ee2c7a484515cb1119524cea7572148b2ed2d38e7daf\", \"no_rewards_or_potion_consumption\": true, \"state_written_by_test\": false}"
+    }
+  ],
+  "scope": "Actual public six-guardian practice, live art/objects, HP/phase/warnings, pause freeze and resume. Saved RPG economy/progress is read only to verify no rewards or potion consumption. No injected health/progress, hidden test lab, invulnerability, paid AI, physical integrations, FPS or long-run balance proof."
+}

@@ -1,0 +1,39 @@
+{
+  "id": 440977545,
+  "tag_name": "v0.14.0-survivor-world",
+  "html_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/tag/v0.14.0-survivor-world",
+  "draft": false,
+  "prerelease": true,
+  "target_commitish": "fa5b43337451df57016f657bdc3be07d08508756",
+  "private_repository": true,
+  "assets": [
+    {
+      "id": 734197732,
+      "name": "PawHero-0.14.0-survivor-world.apk",
+      "size": 392761987,
+      "digest": "sha256:bbdaa4fc02635ba0617c61185e722a180ccce82e32ff3e3cff3f3e9e59693044",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.0-survivor-world/PawHero-0.14.0-survivor-world.apk"
+    },
+    {
+      "id": 734198473,
+      "name": "PawHero-AndroidStudio-0.14.0-survivor-world.zip",
+      "size": 376171259,
+      "digest": "sha256:7f4d2c01035e48657bbdc402da2e72218b0e23980834564ad866e32b015d183d",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.0-survivor-world/PawHero-AndroidStudio-0.14.0-survivor-world.zip"
+    },
+    {
+      "id": 734198395,
+      "name": "PawHero-Wear-0.14.0.apk",
+      "size": 32587766,
+      "digest": "sha256:96bcb5f7374aa0f20a1c16cabfdb6829dc78b6790e3a90cf7f35ca3176e996c3",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.0-survivor-world/PawHero-Wear-0.14.0.apk"
+    },
+    {
+      "id": 734198881,
+      "name": "SHA256SUMS.txt",
+      "size": 304,
+      "digest": "sha256:2a94d615030bf9619bef029bd9dcfc382fded2f292e0ff9d71372bc4c7efc02b",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.0-survivor-world/SHA256SUMS.txt"
+    }
+  ]
+}

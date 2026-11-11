@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "project_source_commit": "fa5b43337451df57016f657bdc3be07d08508756",
+  "apk_build_run": "42913039065",
+  "verification_run": "42960458439",
+  "phone_apk_sha256": "bbdaa4fc02635ba0617c61185e722a180ccce82e32ff3e3cff3f3e9e59693044",
+  "native_report": {
+    "success": true,
+    "baseline_reused": false,
+    "phone_apk_sha256": "bbdaa4fc02635ba0617c61185e722a180ccce82e32ff3e3cff3f3e9e59693044",
+    "apk_build_run": "42913039065",
+    "verification_run": "42960458439",
+    "full_baseline_success": true,
+    "fresh_storybook_success": true,
+    "fresh_world_chrome_success": true,
+    "fresh_survivor_world_success": true
+  },
+  "prior_native_verified_by_job_guard": false,
+  "scope": "Generated build evidence; application sources in this archive match project_source_commit."
+}
