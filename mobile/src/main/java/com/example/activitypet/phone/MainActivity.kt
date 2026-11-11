@@ -11812,7 +11812,7 @@ private fun InteractiveRpgVillageMap(
         MoonVillageDestination("druid", if (ru) "Круг друида" else "Druid circle", if (druidUnlocked) pact.shortLabel else if (ru) "Условия открытия" else "Unlock requirements", onOpenDruid),
         MoonVillageDestination("guild", if (ru) "Гильдия" else "Guild", if (ru) "Зал гильдии" else "Guild hall", onOpenGuild),
         MoonVillageDestination("recruit", if (ru) "Спутники" else "Companions", if (ru) "Лагерь спутников" else "Companion camp", onOpenRecruit),
-        MoonVillageDestination("gate", if (ru) "Врата Разлома" else "Rift gate", if (ru) "Выбери путь" else "Choose a path", onEnterRiftGate),
+        MoonVillageDestination("gate", if (ru) "Портал" else "Portal", if (ru) "Выбери путь" else "Choose a path", onEnterRiftGate),
     ), walkController = walkController)
 }
 
@@ -14848,9 +14848,10 @@ private fun ConquestHubScreen(
     testLabMode: Boolean = false,
 ) {
     val context = LocalContext.current
-    var showRiftMapSelection by remember { mutableStateOf(false) }
+    var showPortalModeSelection by rememberSaveable { mutableStateOf(false) }
+    var showRogPreparation by rememberSaveable { mutableStateOf(false) }
     var showDruidPact by remember { mutableStateOf(false) }
-    var selectedRiftMap by remember { mutableStateOf(RpgMapSelection.NIGHTMARE) }
+    var selectedRiftMap by rememberSaveable { mutableStateOf(RpgMapSelection.NIGHTMARE) }
     var selectedRiftPact by remember { mutableStateOf(RiftPactId.DRUID_GUIDANCE) }
     val druidUnlocked = druidNpcUnlocked(rpgMeta)
     LaunchedEffect(druidUnlocked) {
@@ -14889,7 +14890,7 @@ private fun ConquestHubScreen(
                 selectedRiftPact = effectiveRiftPact,
                 druidUnlocked = druidUnlocked,
                 onOpenDruid = { showDruidPact = true },
-                onStartRun = { showRiftMapSelection = true }
+                onStartRun = { showPortalModeSelection = true }
             )
             if (curseActive) {
                 Surface(
@@ -14909,29 +14910,60 @@ private fun ConquestHubScreen(
                 }
             }
         }
-        if (showRiftMapSelection) {
-            RiftMapSelectionDialog(
-                selected = selectedRiftMap,
-                meta = rpgMeta,
-                selectedPact = effectiveRiftPact,
-                druidUnlocked = druidUnlocked,
-                onOpenDruid = { showDruidPact = true },
-                onDismiss = { showRiftMapSelection = false },
-                onStart = { map ->
-                    selectedRiftMap = map
-                    showRiftMapSelection = false
-                    onRunActiveChange(true)
-                    val rogIntent = Intent(context, PawHeroRogActivity::class.java).apply {
-                        putExtra(PawHeroRogActivity.EXTRA_ACTIVITY_SCORE, engineResult.scores.activityScore)
-                        putExtra(PawHeroRogActivity.EXTRA_HYDRATION_SCORE, engineResult.scores.hydrationScore)
-                        putExtra(PawHeroRogActivity.EXTRA_NUTRITION_SCORE, engineResult.scores.nutritionScore)
-                        putExtra(PawHeroRogActivity.EXTRA_ENERGY_SCORE, engineResult.petState.energy)
-                        putExtra(PawHeroRogActivity.EXTRA_DAMAGE_MULTIPLIER, if (curseActive) 0.90f else 1.0f)
-                        putExtra(PawHeroRogActivity.EXTRA_MAP_LABEL, map.name)
-                        putExtra(PawHeroRogActivity.EXTRA_DRUID_BLESSING, rpgMeta.druidBlessingId)
+        if (showPortalModeSelection) {
+            PortalModeChooserDialog(
+                onRoguelike = {
+                    if (showPortalModeSelection) {
+                        showPortalModeSelection = false
+                        showRogPreparation = true
                     }
-                    context.startActivity(rogIntent)
-                    onRunActiveChange(false)
+                },
+                onSurvivor = {
+                    if (showPortalModeSelection) {
+                        showPortalModeSelection = false
+                        context.startActivity(Intent(context, SurvivorPortalActivity::class.java))
+                    }
+                },
+                onDismiss = { showPortalModeSelection = false },
+            )
+        }
+        if (showRogPreparation) {
+            val ru = LocalAppLanguage.current == AppLanguage.RU
+            PortalRogPreparationDialog(
+                selected = selectedRiftMap,
+                maps = listOf(
+                    PortalJourneyMapOption(RpgMapSelection.NIGHTMARE,
+                        if (ru) "Древний замок" else "Ancient castle",
+                        if (ru) "Тропа испытаний и забытых сокровищ" else "A trail of trials and forgotten treasures",
+                        R.drawable.ph_rog_board_castle_background),
+                    PortalJourneyMapOption(RpgMapSelection.DEAD_LAKE,
+                        if (ru) "Мёртвое озеро" else "Dead Lake",
+                        if (ru) "Сумрачный путь среди древних могил" else "A twilight path through ancient graves",
+                        R.drawable.ph_rog_board_dead_lake_graveyard),
+                ),
+                blessingLabel = uiTranslate(LocalAppLanguage.current, druidRiftPact(effectiveRiftPact).title),
+                onOpenDruid = { showDruidPact = true },
+                onBack = {
+                    showRogPreparation = false
+                    showPortalModeSelection = true
+                },
+                onStart = { map ->
+                    if (showRogPreparation) {
+                        selectedRiftMap = map
+                        showRogPreparation = false
+                        onRunActiveChange(true)
+                        val rogIntent = Intent(context, PawHeroRogActivity::class.java).apply {
+                            putExtra(PawHeroRogActivity.EXTRA_ACTIVITY_SCORE, engineResult.scores.activityScore)
+                            putExtra(PawHeroRogActivity.EXTRA_HYDRATION_SCORE, engineResult.scores.hydrationScore)
+                            putExtra(PawHeroRogActivity.EXTRA_NUTRITION_SCORE, engineResult.scores.nutritionScore)
+                            putExtra(PawHeroRogActivity.EXTRA_ENERGY_SCORE, engineResult.petState.energy)
+                            putExtra(PawHeroRogActivity.EXTRA_DAMAGE_MULTIPLIER, if (curseActive) 0.90f else 1.0f)
+                            putExtra(PawHeroRogActivity.EXTRA_MAP_LABEL, map.name)
+                            putExtra(PawHeroRogActivity.EXTRA_DRUID_BLESSING, rpgMeta.druidBlessingId)
+                        }
+                        context.startActivity(rogIntent)
+                        onRunActiveChange(false)
+                    }
                 }
             )
         }
@@ -16908,97 +16940,6 @@ private fun RiftPreparationFooter(
                 Box(contentAlignment = Alignment.Center) {
                     Text("Start Run", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RiftMapSelectionDialog(
-    selected: RpgMapSelection,
-    meta: RpgMetaState,
-    selectedPact: RiftPactId,
-    druidUnlocked: Boolean,
-    onOpenDruid: () -> Unit,
-    onDismiss: () -> Unit,
-    onStart: (RpgMapSelection) -> Unit,
-) {
-    var previewMap by remember(selected) { mutableStateOf(selected) }
-    val previewOption = riftMapOptions().firstOrNull { it.map == previewMap } ?: riftMapOptions().first()
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .heightIn(max = 740.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = FriendlyUi.SurfaceWarm,
-            border = BorderStroke(1.dp, FriendlyUi.Outline),
-            shadowElevation = 22.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp)
-            ) {
-                FriendlyRiftDialogHeader(
-                    title = "Rift Gate",
-                    subtitle = "Выберите карту для следующего забега",
-                    accent = FriendlyUi.Purple,
-                    onClose = onDismiss
-                )
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 540.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 2.dp)
-                ) {
-                    item {
-                        FriendlyRiftGateHero(
-                            selected = previewMap,
-                            option = previewOption,
-                            meta = meta
-                        )
-                    }
-
-                    item {
-                        FriendlyRiftStatusStrip(
-                            selected = previewMap,
-                            option = previewOption,
-                            meta = meta
-                        )
-                    }
-
-                    item {
-                        FriendlyRiftPactCard(
-                            selectedPact = selectedPact,
-                            druidUnlocked = druidUnlocked,
-                            onClick = onOpenDruid
-                        )
-                    }
-
-                    item {
-                        FriendlyRiftEnemyPreview(selected = previewMap)
-                    }
-
-                    item {
-                        FriendlyRiftMapSelector(
-                            selected = previewMap,
-                            onSelect = { previewMap = it }
-                        )
-                    }
-                }
-
-                FriendlyRiftGateFooter(
-                    option = previewOption,
-                    druidUnlocked = druidUnlocked,
-                    onOpenDruid = onOpenDruid,
-                    onStart = { onStart(previewMap) }
-                )
             }
         }
     }

@@ -1776,7 +1776,6 @@ private fun SpiritRunView(
     val decorSprites = remember(theme.type) {
         loadDecorSprites(context, if (theme.type == BiomeType.DEAD_LAKE) "decor/dead_lake" else "decor/items")
     }
-    val obstacleSprites = remember { loadObstacleSprites(context) }
     val terrainSprites = remember { loadTerrainSprites(context) }
     val sanctuarySprites = remember { loadSanctuarySprites(context) }
     val obstacles = remember(seed, theme.type, practiceBossId) {
@@ -1787,10 +1786,25 @@ private fun SpiritRunView(
     }
     val terrainZones = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null) generateTerrainZones(seed, worldWidth, worldHeight, theme, obstacles) else emptyList() }
     val hazards = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null) generateHazards(seed, worldWidth, worldHeight, theme) else emptyList() }
-    val shrines = remember(seed, theme.type, sanctuarySprites.size, practiceBossId) { if (practiceBossId == null) generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size) else emptyList() }
-    val decor = remember(seed, theme.type, decorSprites.size) {
+    val shrines = remember(seed, theme.type, sanctuarySprites.size, practiceBossId) { if (practiceBossId == null) generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size, obstacles) else emptyList() }
+    val decor = remember(seed, theme.type, decorSprites.size, practiceBossId) {
         generateDecor(seed, worldWidth, worldHeight, theme, decorSprites, obstacles, hazards, shrines)
     }
+
+    // Cache the exact bases once. Healing shrines, loot and visual effects never enter this list.
+    val solidObstacles = remember(obstacles) {
+        obstacles.map { SurvivorSolidObject(it.kind.name,
+            SurvivorWorldRules.objectGeometry(it.kind.name, it.x, it.y, it.width, it.height)) }
+    }
+    val solidDecor = remember(decor, decorSprites) {
+        decor.mapIndexed { index, node ->
+            decorSprites.getOrNull(node.spriteIndex)?.let { sprite ->
+                val kind = SurvivorWorldRules.decorKind(index, sprite.assetName.contains("soul", ignoreCase = true))
+                SurvivorSolidObject(kind, SurvivorWorldRules.decorGeometry(kind, node.anchor.x, node.anchor.y, node.worldHeight), index)
+            }
+        }
+    }
+    val solidObjects = remember(solidObstacles, solidDecor) { solidObstacles + solidDecor.filterNotNull() }
 
     var player by remember { mutableStateOf(Vec2(worldWidth / 2f, worldHeight / 2f)) }
     var dragVector by remember { mutableStateOf(Vec2.Zero) }
@@ -1957,6 +1971,12 @@ private fun SpiritRunView(
     val bossHomingChains = remember { mutableStateListOf<BossHomingChain>() }
     val bossGroundWaves = remember { mutableStateListOf<BossGroundWave>() }
     val destroyedSoulDecorIndices = remember(seed) { mutableStateListOf<Int>() }
+    var walkCollisionBlocks by remember { mutableIntStateOf(0) }
+    var dashCollisionBlocks by remember { mutableIntStateOf(0) }
+    var lastCollisionKind by remember { mutableStateOf("NONE") }
+    var lastCollisionFrom by remember { mutableStateOf(Vec2.Zero) }
+    var lastCollisionDesired by remember { mutableStateOf(Vec2.Zero) }
+    var lastCollisionResolved by remember { mutableStateOf(Vec2.Zero) }
     val playerCastEffects = remember { mutableStateListOf<PlayerCastEffect>() }
 
     // Performance guard: teleporting many enemies in one frame can create a main-thread spike.
@@ -1964,7 +1984,7 @@ private fun SpiritRunView(
     var catchUpTeleportsThisFrame = 0
 
     fun isInsideObstacle(position: Vec2): Boolean {
-        return isInsideBlockingObstacleByMask(position, obstacles, obstacleSprites)
+        return SurvivorCollisionRules.firstBlocking(position.x, position.y, 14f, solidObjects, destroyedSoulDecorIndices) != null
     }
 
     fun terrainAt(position: Vec2): TerrainKind? {
@@ -2096,72 +2116,22 @@ private fun SpiritRunView(
     }
 
     fun pushPlayerOutOfObstacle(position: Vec2): Vec2 {
-        if (!isInsideObstacle(position)) return position
-
-        val radii = floatArrayOf(8f, 14f, 22f, 32f, 46f, 64f, 88f)
-        val directions = arrayOf(
-            Vec2(1f, 0f),
-            Vec2(-1f, 0f),
-            Vec2(0f, 1f),
-            Vec2(0f, -1f),
-            Vec2(0.707f, 0.707f),
-            Vec2(-0.707f, 0.707f),
-            Vec2(0.707f, -0.707f),
-            Vec2(-0.707f, -0.707f),
-        )
-
-        for (radius in radii) {
-            for (direction in directions) {
-                val candidate = clampInsideWorld(position + direction * radius, worldWidth, worldHeight)
-                if (!isInsideObstacle(candidate)) return candidate
-            }
-        }
-
-        return position
+        val resolved = SurvivorCollisionRules.move(position.x, position.y, position.x, position.y,
+            worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices)
+        return Vec2(resolved.x, resolved.y)
     }
 
-
-    fun moveWithCollision(current: Vec2, desired: Vec2): Vec2 {
-        val target = clampInsideWorld(desired, worldWidth, worldHeight)
-        if (!isInsideObstacle(target)) return target
-
-        val movement = target - current
-        val movementLength = movement.length()
-        if (movementLength < 0.001f) return pushPlayerOutOfObstacle(current)
-
-        val dir = movement.normalized()
-        val tangent = Vec2(-dir.y, dir.x)
-
-        // If the player is already inside a blocking mask, first nudge them out.
-        // This prevents getting stuck inside irregular masks after dash/edge cases.
-        val safeCurrent = pushPlayerOutOfObstacle(current)
-
-        // Try axis-based sliding first.
-        val xOnly = Vec2(target.x, safeCurrent.y)
-        if (!isInsideObstacle(xOnly)) return xOnly
-
-        val yOnly = Vec2(safeCurrent.x, target.y)
-        if (!isInsideObstacle(yOnly)) return yOnly
-
-        // Then try tangent sliding along the obstacle surface.
-        val slideDistances = floatArrayOf(
-            movementLength,
-            movementLength * 0.72f,
-            movementLength * 0.48f,
-            movementLength * 0.28f,
-            8f,
-            4f,
-        )
-        for (distance in slideDistances) {
-            val slideA = clampInsideWorld(safeCurrent + tangent * distance, worldWidth, worldHeight)
-            if (!isInsideObstacle(slideA)) return slideA
-
-            val slideB = clampInsideWorld(safeCurrent - tangent * distance, worldWidth, worldHeight)
-            if (!isInsideObstacle(slideB)) return slideB
+    fun moveWithCollision(current: Vec2, desired: Vec2, dash: Boolean = false): Vec2 {
+        val resolved = SurvivorCollisionRules.move(current.x, current.y, desired.x, desired.y,
+            worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices)
+        if (resolved.blockedKind != null && (desired - current).length() > .001f) {
+            if (dash) dashCollisionBlocks++ else walkCollisionBlocks++
+            lastCollisionKind = resolved.blockedKind
+            lastCollisionFrom = current
+            lastCollisionDesired = desired
+            lastCollisionResolved = Vec2(resolved.x, resolved.y)
         }
-
-        // Last resort: stay at a safe non-blocking point instead of trapping the player.
-        return safeCurrent
+        return Vec2(resolved.x, resolved.y)
     }
 
 
@@ -2572,7 +2542,7 @@ private fun SpiritRunView(
         facePlayerAction(dashDir)
         val startPosition = player
         playerTrail += player to 0.35f
-        player = moveWithCollision(player, player + dashDir * dashDistance)
+        player = moveWithCollision(player, player + dashDir * dashDistance, dash = true)
         if (riftLevel >= 2) {
             enemies.forEach { enemy ->
                 if (
@@ -4425,7 +4395,13 @@ private fun SpiritRunView(
                     immediate = isDashing,
                 )
                 val beforeEnemyMove = enemy.position
-                enemy.position = clampInsideWorld(enemy.position + moveDir * moveSpeed * dt, worldWidth, worldHeight)
+                val enemyTarget = clampInsideWorld(enemy.position + moveDir * moveSpeed * dt, worldWidth, worldHeight)
+                // Ground movement and charges share solid scenery. Scripted teleports/attached spirits keep their own abilities.
+                if ((enemyTarget - enemy.position).length() > .001f) {
+                    val resolved = SurvivorCollisionRules.move(enemy.position.x, enemy.position.y, enemyTarget.x, enemyTarget.y,
+                        worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices, (enemy.radius * .6f).coerceIn(10f, 28f))
+                    enemy.position = Vec2(resolved.x, resolved.y)
+                }
                 val actualEnemyDistance = (enemy.position - beforeEnemyMove).length()
                 enemy.visualTravel = (enemy.visualTravel + actualEnemyDistance) % 5600f
                 enemy.visualSpeed = actualEnemyDistance / dt
@@ -4834,9 +4810,29 @@ private fun SpiritRunView(
             val p = toScreen(Vec2(g.left, g.top))
             p.x + g.width > 0 && p.x < screenWidth && p.y + g.height > 0 && p.y < screenHeight
         }
-        SideEffect {
-            objectsSemanticTag = "survivor_arena_objects:count=${obstacles.size};visible=$visibleProps;kinds=${obstacles.map { it.kind.name }.distinct().joinToString(",")}"
-        }
+        val baseObjectsTag = "survivor_arena_objects:count=${obstacles.size};visible=$visibleProps;kinds=${obstacles.map { it.kind.name }.distinct().joinToString(",")}"
+        val actualObjectsTag = if (paused) {
+            // Detailed diagnostic snapshots are formed only after simulation is frozen.
+            val activeSolids = solidObjects.filter { it.decorIndex < 0 || it.decorIndex !in destroyedSoulDecorIndices }
+            val nearestSolids = activeSolids.sortedBy {
+                val dx = it.geometry.centerX - player.x
+                val dy = it.geometry.centerY - player.y
+                dx * dx + dy * dy
+            }.take(12)
+            val solidState = nearestSolids.joinToString("|") { solid ->
+                val id = if (solid.decorIndex >= 0) "d${solid.decorIndex}" else "o${solidObstacles.indexOf(solid)}"
+                val g = solid.geometry
+                "$id,${solid.kind},${g.centerX},${g.centerY},${g.radiusX},${g.radiusY}"
+            }
+            val altarState = shrines.joinToString("|") { "${it.center.x},${it.center.y},${it.radius}" }
+            baseObjectsTag + ";heroX=${player.x};heroY=${player.y};hp=$hp;paused=true;clock=${(elapsed * 1000).toLong()};actorRadius=14" +
+                ";walkBlocks=$walkCollisionBlocks;dashBlocks=$dashCollisionBlocks;lastKind=$lastCollisionKind" +
+                ";lastFromX=${lastCollisionFrom.x};lastFromY=${lastCollisionFrom.y};lastDesiredX=${lastCollisionDesired.x};lastDesiredY=${lastCollisionDesired.y}" +
+                ";lastResolvedX=${lastCollisionResolved.x};lastResolvedY=${lastCollisionResolved.y}" +
+                ";cameraX=${camera.x};cameraY=${camera.y};screenW=$screenWidth;screenH=$screenHeight" +
+                ";solidCount=${activeSolids.size};solidKinds=${activeSolids.map { it.kind }.distinct().joinToString(",")};solids=$solidState;altars=$altarState"
+        } else baseObjectsTag + ";paused=false"
+        SideEffect { objectsSemanticTag = actualObjectsTag }
 
         Canvas(
             modifier = Modifier
@@ -4889,9 +4885,10 @@ private fun SpiritRunView(
                         drawCircle(MoonInk.copy(alpha = 0.09f), 17f, anchor)
                         drawDiamond(anchor + Offset(0f, -10f), 8f, MoonInk.copy(alpha = 0.85f))
                     } else {
-                        val side = (node.worldHeight * .75f).coerceIn(38f, 96f)
-                        val kind = when (index % 7) { 0 -> "CRYSTAL_CLUSTER"; 1 -> "SUPPLY_CRATE"; else -> "HERB_PATCH" }
-                        drawSurvivorPropArt(worldArt, kind, Rect(anchor - Offset(side * .5f, side * .88f), Size(side, side)), node.alpha)
+                        val solid = solidDecor.getOrNull(index) ?: return@forEachIndexed
+                        val g = solid.geometry
+                        val topLeft = toScreen(Vec2(g.left, g.top))
+                        drawSurvivorPropArt(worldArt, solid.kind, Rect(topLeft, Size(g.width, g.height)), node.alpha)
                     }
                 }
             }
@@ -7127,7 +7124,7 @@ private fun generateObstacles(seed: Long, width: Float, height: Float, theme: Bi
 private fun generateTerrainZones(seed: Long, width: Float, height: Float, theme: BiomeTheme, obstacles: List<ObstacleRect>): List<TerrainZone> {
     val random = Random(seed + 245)
     val count = when (theme.type) {
-        BiomeType.DEAD_LAKE -> 0 // Keep the painted Dead Lake map clean; decor is non-colliding.
+        BiomeType.DEAD_LAKE -> 0 // Keep the painted Dead Lake map clean; prop footprints are separate.
         BiomeType.SWAMP -> 11
         BiomeType.NIGHTMARE -> 9
         BiomeType.HOLLOW -> 8
@@ -7191,7 +7188,9 @@ private fun generateHazards(seed: Long, width: Float, height: Float, theme: Biom
     }
 }
 
-private fun generateShrines(seed: Long, width: Float, height: Float, theme: BiomeTheme, sanctuaryCount: Int): List<ShrineZone> {
+private fun generateShrines(
+    seed: Long, width: Float, height: Float, theme: BiomeTheme, sanctuaryCount: Int, obstacles: List<ObstacleRect>,
+): List<ShrineZone> {
     val random = Random(seed + 411)
     val count = when (theme.type) {
         BiomeType.DEAD_LAKE -> 4
@@ -7199,13 +7198,19 @@ private fun generateShrines(seed: Long, width: Float, height: Float, theme: Biom
         BiomeType.HOLLOW -> 5
         else -> 4
     }
-    return List(count) { index ->
-        ShrineZone(
-            center = Vec2(180f + random.nextFloat() * (width - 360f), 220f + random.nextFloat() * (height - 440f)),
-            radius = 74f + random.nextFloat() * 20f,
-            spriteIndex = if (sanctuaryCount > 0) index % sanctuaryCount else 0,
-        )
+    val geometry = obstacles.map { SurvivorWorldRules.objectGeometry(it.kind.name, it.x, it.y, it.width, it.height) }
+    val result = mutableListOf<ShrineZone>()
+    var attempts = 0
+    while (result.size < count && attempts++ < count * 30) {
+        val center = Vec2(180f + random.nextFloat() * (width - 360f), 220f + random.nextFloat() * (height - 440f))
+        val radius = 74f + random.nextFloat() * 20f
+        // A walkable healing altar must not be buried inside a solid pool or building.
+        if (geometry.any { it.blocksActor(center.x, center.y, radius + 14f) }) continue
+        if (result.any { (it.center - center).length() < it.radius + radius + 40f }) continue
+        result += ShrineZone(center = center, radius = radius,
+            spriteIndex = if (sanctuaryCount > 0) result.size % sanctuaryCount else 0)
     }
+    return result
 }
 
 private fun generateDecor(
@@ -7246,6 +7251,9 @@ private fun generateDecor(
             x = 80f + random.nextFloat() * (width - 160f),
             y = 80f + random.nextFloat() * (height - 160f),
         )
+        val kind = SurvivorWorldRules.decorKind(placements.size, sprite.assetName.contains("soul", ignoreCase = true))
+        val geometry = SurvivorWorldRules.decorGeometry(kind, anchor.x, anchor.y, worldHeight)
+        if (!SurvivorWorldRules.decorSpawnClear(geometry, width * .5f, height * .5f)) continue
         if (decorOverlapsGameplay(anchor, worldWidth, worldHeight, obstacles, hazards, shrines)) continue
         val overlayBias = when (theme.type) {
             BiomeType.DEAD_LAKE -> 0.98f
@@ -7501,21 +7509,6 @@ private fun CollisionMask.containsWorldPoint(position: Vec2, worldRect: Rect): B
     val u = ((position.x - worldRect.left) / worldRect.width).coerceIn(0f, 0.9999f)
     val v = ((position.y - worldRect.top) / worldRect.height).coerceIn(0f, 0.9999f)
     return containsPixel((u * width).toInt(), (v * height).toInt())
-}
-
-private fun isInsideBlockingObstacleByMask(position: Vec2, obstacles: List<ObstacleRect>, sprites: Map<ObstacleKind, ObstacleSprite>): Boolean {
-    val sampleRadius = 14f
-    val samples = arrayOf(
-        position,
-        Vec2(position.x - sampleRadius, position.y),
-        Vec2(position.x + sampleRadius, position.y),
-        Vec2(position.x, position.y - sampleRadius * 0.6f),
-        Vec2(position.x, position.y + sampleRadius * 0.6f),
-    )
-    return obstacles.any { obstacle ->
-        val footprint = SurvivorWorldRules.objectGeometry(obstacle.kind.name, obstacle.x, obstacle.y, obstacle.width, obstacle.height)
-        samples.any { footprint.contains(it.x, it.y) }
-    }
 }
 
 private fun isInsideTerrainByMask(position: Vec2, zone: TerrainZone, sprite: TerrainSprite?): Boolean {
