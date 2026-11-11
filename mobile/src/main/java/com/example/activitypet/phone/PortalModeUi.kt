@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.activitypet.engine.AppLanguage
 
 /** A portal chooses an adventure; opening or dismissing it never prepares a run. */
 @OptIn(ExperimentalComposeUiApi::class)
