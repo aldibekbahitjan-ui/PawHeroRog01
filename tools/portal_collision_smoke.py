@@ -3,8 +3,8 @@
 
 Run after normal onboarding on an isolated emulator. The tool never writes app
 state, grants health/resources, launches private activities or enables test mode.
-Screenshots are captured on the device and Back is sent before transferring the
-PNG, so slow diagnostics cannot leave a live duel advancing in the background.
+Back pauses the arena before either screenshot capture or PNG transfer, so slow
+screen compression and diagnostics cannot leave a live duel advancing.
 """
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def verify_dash_block(before: dict[str, str], after: dict[str, str], shapes: lis
 
 
 def capture_device_frame_and_pause(output: Path, name: str, actions: list[str]) -> bytes:
-    """Perform ordinary input, capture, and Back as one ordered device action.
+    """Perform ordinary input, then pause before capturing the actual device frame.
 
     Only controlled integer touch commands constructed by this tool are allowed.
     The remote path belongs to this capture and is never an app/private file.
@@ -129,10 +129,10 @@ def capture_device_frame_and_pause(output: Path, name: str, actions: list[str]) 
         if not re.fullmatch(r"input (?:tap \d+ \d+|swipe \d+ \d+ \d+ \d+ \d+)", action):
             raise RuntimeError("Only ordinary touchscreen actions are allowed")
     remote = f"/sdcard/pawhero-collision-{time.monotonic_ns()}.png"
-    command = "\n".join([*actions, f"screencap -p {remote}", "input keyevent KEYCODE_BACK"])
+    command = "\n".join([*actions, "input keyevent KEYCODE_BACK", f"screencap -p {remote}"])
     try:
-        # Keep Back beside screencap on Android, before any PNG transfer to the
-        # host. A PC round trip while combat is live can take several seconds.
+        # Pause before screencap itself: Android PNG compression can take several
+        # seconds even without a host round trip. Metadata is read only afterward.
         adb("shell", command, timeout=40)
         png = adb("exec-out", "cat", remote, binary=True)
         if not png.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -249,7 +249,7 @@ class PortalCollisionSmoke(SurvivorWorldSmoke):
         if actions:
             self.step(name + "-public-input", json.dumps({"actions": actions,
                       "ordinary_touchscreen": True, "state_written_by_test": False}))
-        self.step(name, "Actual device-local screenshot then Back; PNG transfer and diagnostics only after pause")
+        self.step(name, "Native Back before device-local screenshot; capture, PNG transfer and diagnostics after pause")
         return root
 
     def ordinary_actions(self, root, direction: tuple[float, float], *, duration: int, dash: bool = False):
@@ -311,9 +311,9 @@ class PortalCollisionSmoke(SurvivorWorldSmoke):
         for attempt in range(6):
             hero = finite(fields["heroX"]), finite(fields["heroY"])
             delta = target["cx"] - hero[0], target["cy"] - hero[1]
-            # Longer only while still far away; all inspection happens paused.
-            duration = 800 if math.hypot(*delta) > max(target["rx"], target["ry"]) + 150 else 300
-            actions = self.ordinary_actions(root, delta, duration=duration)
+            # A bounded 800ms gesture reaches nearby scenery at ordinary speed;
+            # screenshot compression and all inspection happen only after pause.
+            actions = self.ordinary_actions(root, delta, duration=800)
             root = self.sample(f"collision-02-walk-{attempt + 1}", actions=actions)
             fields = arena_state(root)
             if finite(fields["walkBlocks"]) > initial_walk_blocks:

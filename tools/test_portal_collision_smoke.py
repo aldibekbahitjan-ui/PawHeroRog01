@@ -72,12 +72,12 @@ class DeviceCaptureOrderTest(unittest.TestCase):
         with patch("portal_collision_smoke.adb", side_effect=device), patch("portal_collision_smoke.time.monotonic_ns", return_value=123):
             return capture_device_frame_and_pause(Path(output), "collision-03-dash", ["input tap 973 189", "input swipe 174 1584 768 1584 90"])
 
-    def test_device_capture_and_back_happen_before_png_transfer_and_cleanup_is_owned(self):
+    def test_native_back_precedes_slow_screenshot_capture_and_transfer_and_cleanup_is_owned(self):
         png = b"\x89PNG\r\n\x1a\nnative pixels"
         with tempfile.TemporaryDirectory() as output:
             self.assertEqual(png, self.run_capture(output, png))
             self.assertEqual(png, (Path(output) / "collision-03-dash.png").read_bytes())
-        self.assertEqual(("shell", "input tap 973 189\ninput swipe 174 1584 768 1584 90\nscreencap -p /sdcard/pawhero-collision-123.png\ninput keyevent KEYCODE_BACK"), self.calls[0])
+        self.assertEqual(("shell", "input tap 973 189\ninput swipe 174 1584 768 1584 90\ninput keyevent KEYCODE_BACK\nscreencap -p /sdcard/pawhero-collision-123.png"), self.calls[0])
         self.assertEqual(("exec-out", "cat", "/sdcard/pawhero-collision-123.png"), self.calls[1])
         self.assertEqual(("shell", "rm", "-f", "/sdcard/pawhero-collision-123.png"), self.calls[2])
 
