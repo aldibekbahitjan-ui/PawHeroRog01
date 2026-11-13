@@ -1,0 +1,578 @@
+{
+  "kind": "private-draft-native-evidence",
+  "source_commit": "ce81bb06eb5e03698703f633c0461e4588190642",
+  "workflow_run_id": "43475091977",
+  "workflow_attempt": "1",
+  "phone_apk_sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+  "diagnostic_only": false,
+  "files": {
+    "baseline/01-onboarding.png": {
+      "size": 398279,
+      "sha256": "3686079e4429f4c45e51bbcd7b19cd7994402831c895c95889fc11e2a046c973"
+    },
+    "baseline/01-onboarding.xml": {
+      "size": 16586,
+      "sha256": "7132969f63aa223cd6ae5b1f406fbb67594e74e7b9a99461c3bad5c7a19781ee"
+    },
+    "baseline/02-home.png": {
+      "size": 1148026,
+      "sha256": "289a4571986739f0462604dbf50236c9c2a0e5952fc52ffe64936609210654f8"
+    },
+    "baseline/02-home.xml": {
+      "size": 15599,
+      "sha256": "463f836863562d22db5b272f3ac9796842f67717bf83445537498f1d31a3306a"
+    },
+    "baseline/03-rog-entry.png": {
+      "size": 204125,
+      "sha256": "4641e7c5209c49274b157a11425db6f60b13ba8690c66e85eec6acf7b7e9b4cc"
+    },
+    "baseline/04-portal-lobby.png": {
+      "size": 1114243,
+      "sha256": "c1fab80b98df2c3e00b8f7da3d4df30dfc3558e3b68206ba0fea744dc005b82b"
+    },
+    "baseline/04-portal-lobby.xml": {
+      "size": 9000,
+      "sha256": "8a45524c260d5063fde649302cfd3c5eee1eb79d8fe4dcfd981695a237bb1605"
+    },
+    "baseline/05-survivor.png": {
+      "size": 1350347,
+      "sha256": "db3876d4ad7984e31e76bfc70b71c8c4a347ef209d20023ba2391eaf5a59c60c"
+    },
+    "baseline/06-survivor-paused.png": {
+      "size": 637231,
+      "sha256": "83c447d2a8f0035103a880836254a89a10590f5748dc2f48c0b7e49ec60c34ed"
+    },
+    "baseline/06-survivor-paused.xml": {
+      "size": 11863,
+      "sha256": "b570a05c62058e21379290a43feccea5b50425f18f8e5408d878b9142d42807e"
+    },
+    "baseline/device-activity.txt": {
+      "size": 13987,
+      "sha256": "4b1547c781b10de6b054bb8e4fddb2c02f65b0f5f7eaf5ddc480928573e897fa"
+    },
+    "baseline/device-crash.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "baseline/device-events.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "baseline/device-logcat.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "baseline/device-window.txt": {
+      "size": 31996,
+      "sha256": "9cff84f2ee4fe7aa822b0f0a4cd69e0e85ae9adccc2885d89bb86d96587ca54b"
+    },
+    "baseline/haven-01-living-overview.png": {
+      "size": 1496379,
+      "sha256": "bd96b0c52aef3c356421c68ceff3d2a9627faee73ef03ed10dade5f73a3d8bce"
+    },
+    "baseline/haven-01-living-overview.xml": {
+      "size": 20465,
+      "sha256": "f22ae13a4a93c69b4776593779a23458ee32ec6742c3e2ff798ac4866fc05a75"
+    },
+    "baseline/haven-02-world-paused.png": {
+      "size": 920145,
+      "sha256": "7f76756eb20cd2b19ecd3a51a3a8d3c050b9376b52d29a0dee99a4d7b3eab0a9"
+    },
+    "baseline/haven-02-world-paused.xml": {
+      "size": 7143,
+      "sha256": "49e0d56fe06a8d5216429554f622efeaa64de67c30cf676c2ebf1131c84e954d"
+    },
+    "baseline/haven-03-resident-dialogue.png": {
+      "size": 919026,
+      "sha256": "0459c1e034d7684642aaf55cc7ef8d6a919318d3b796016b1ec86bce90c4860e"
+    },
+    "baseline/haven-03-resident-dialogue.xml": {
+      "size": 23333,
+      "sha256": "1d0fbdf4383e7f3d9397e5032d016178a99c33c0e3f04ec5b9620099211def75"
+    },
+    "baseline/haven-03b-resident-approach.png": {
+      "size": 1494898,
+      "sha256": "b3a7eae566647f818f83ee41bfb8a0d2902d80bc66de3895a437d7f985d764ca"
+    },
+    "baseline/haven-03b-resident-approach.xml": {
+      "size": 20466,
+      "sha256": "e01a13b203b2869c2c70f00579f8f69e1d23321be07a601e5a64b373552f6d8a"
+    },
+    "baseline/haven-04-water-bank.png": {
+      "size": 1471597,
+      "sha256": "029bdb6e54225c10b03d962f9da70f06f0323ae7e31c5d50ca4ea590116c9e7b"
+    },
+    "baseline/haven-04-water-bank.xml": {
+      "size": 21115,
+      "sha256": "412f072bb96d9e2cc3cf31c3043e27a2cd4df75b7efd9abc593dfe04bcba3749"
+    },
+    "baseline/haven-05-lower-courtyard.png": {
+      "size": 1495792,
+      "sha256": "070e1a4659259dd21ff9d6da6c79fad991d9a84b260ae2ffd84f4aa45015db52"
+    },
+    "baseline/haven-05-lower-courtyard.xml": {
+      "size": 20466,
+      "sha256": "749bed089a4c9ad28768a0596f5c918ef86ded8e476db1ce9ad7ace85bd6c556"
+    },
+    "baseline/haven-living-world.mp4": {
+      "size": 331797,
+      "sha256": "b7351458a14270259c3f98eb6335ddc62cad99d64c95e4af3378775a5287fa44"
+    },
+    "baseline/product-01-water-added.png": {
+      "size": 758227,
+      "sha256": "5d0feb696190fc90024c582e1ecf8e7010edd7b1d103f595744d1a3d9a251d59"
+    },
+    "baseline/product-01-water-added.xml": {
+      "size": 17856,
+      "sha256": "e49e776a79f399fee0830aa28c1c51cdc88463b5ff7731b9f0aea8a697987716"
+    },
+    "baseline/product-02-settings-saved.png": {
+      "size": 292761,
+      "sha256": "235bf76f6f02fe70a1e01ee96ac7ba85c1eeb4c28da6e418dfaef91c3efeb9b5"
+    },
+    "baseline/product-02-settings-saved.xml": {
+      "size": 8859,
+      "sha256": "298769cea873663299487bf7adca88e0ce029136b7b62b0cbb0804bbb1f60937"
+    },
+    "baseline/product-03-goal-on-home.png": {
+      "size": 1148805,
+      "sha256": "8a14709a66155131cd6d28d4f4e87c08a45c69490e8dc7657acbf1b0e97c440c"
+    },
+    "baseline/product-03-goal-on-home.xml": {
+      "size": 15602,
+      "sha256": "171de06489e6c7400eb63425f280cc75812b4c7c8002353eab7d4b104258200a"
+    },
+    "baseline/product-04-restarted-progress.png": {
+      "size": 1148805,
+      "sha256": "8a14709a66155131cd6d28d4f4e87c08a45c69490e8dc7657acbf1b0e97c440c"
+    },
+    "baseline/product-04-restarted-progress.xml": {
+      "size": 15602,
+      "sha256": "171de06489e6c7400eb63425f280cc75812b4c7c8002353eab7d4b104258200a"
+    },
+    "baseline/product-settings-ready.png": {
+      "size": 1149441,
+      "sha256": "576da18c0a5f9716047c9c262881dbf803b54cd6ff3889ab7725c9aec4d079fc"
+    },
+    "baseline/product-settings-ready.xml": {
+      "size": 15602,
+      "sha256": "c939e29e144a644aa67b5ea74af03d3aab3918a2468138a3dad467bab3592881"
+    },
+    "baseline/report.json": {
+      "size": 8112,
+      "sha256": "507876674dfc79302ba8ac73a17370c8561ec0f792eb5679bde91b895e136d99"
+    },
+    "baseline/rog-animation.mp4": {
+      "size": 250971,
+      "sha256": "d6540bda6c5a6a8aba6bcdff11ec4244e3eb49719f3ace1145336cbe7c84e706"
+    },
+    "baseline/rog-attack-victory-1.png": {
+      "size": 427280,
+      "sha256": "3cf35e8d3f0f25cac8980eb0dc3bd649fe7ef6ccd024a30493ca2d43287e5ef3"
+    },
+    "baseline/rog-attack-victory-1.xml": {
+      "size": 4730,
+      "sha256": "121dae0c3e9456b5b55f8021b3f64cdd092d3045a13b39ea9a4d0d31d4845949"
+    },
+    "baseline/rog-board-walking.png": {
+      "size": 1735774,
+      "sha256": "4d9765052f9a0b9b92f3a96420e62587dfa8dc63d54fca0cdf02e150dbaa7dd6"
+    },
+    "baseline/rog-checkpoint-restored.png": {
+      "size": 1568215,
+      "sha256": "e461aa684b60a1e8388601a94aec0aecd55f12d852cf5b67ed8d276c37d8c01b"
+    },
+    "baseline/rog-checkpoint-restored.xml": {
+      "size": 11553,
+      "sha256": "7759ce99da101e1d7c22ea603694dfc0e341e467e7cecaa1d39cb9982bc8d13f"
+    },
+    "baseline/rog-combat-attack.png": {
+      "size": 1566687,
+      "sha256": "473841a21450030fd3266397bb910c35329272441b7b7a565a73955a2bf46557"
+    },
+    "baseline/rog-combat-attack.xml": {
+      "size": 11525,
+      "sha256": "ea17f8f82a48a478c85139699cae8112f7013f6308c5938e1ec0bcc014a78fc0"
+    },
+    "baseline/rog-combat-facing.png": {
+      "size": 1570817,
+      "sha256": "23b63d3cd1c1243cd6d861e8fd96a66415b8a4d4613385542a887ed24da89a16"
+    },
+    "baseline/rog-combat-facing.xml": {
+      "size": 11552,
+      "sha256": "1a4a73cfa8d4838756232006d4f69d1d4d5279173e2254b237703885458c33b9"
+    },
+    "baseline/rog-probe-encounter-2.png": {
+      "size": 1564969,
+      "sha256": "33cd2f791868f9ad8f139f691838adda93437e31990de2fcb4c6d13e1ba1fafb"
+    },
+    "baseline/rog-probe-encounter-2.xml": {
+      "size": 11542,
+      "sha256": "81f0e274db587dfc6c2d31d3d0c633e736ade81cf36742999ff5a5fb3a1f84f4"
+    },
+    "baseline/village-01-idle.png": {
+      "size": 1496204,
+      "sha256": "1fb4b206a5da5d9b791ef22510930e133dff838cf685ae1ad751c07295b61920"
+    },
+    "baseline/village-01-idle.xml": {
+      "size": 20466,
+      "sha256": "96a15ccac5228eb3768c705ffc41557f234bed246c933bc9e5843b7cfaf940f6"
+    },
+    "baseline/village-02-walking-to-forge.png": {
+      "size": 1466413,
+      "sha256": "d20273ad29587c8183f767acc88091129d6ebeece336dbf0da138b938f769ebc"
+    },
+    "baseline/village-03-forge-open.png": {
+      "size": 425146,
+      "sha256": "6b0e06f120f018d9c79981fc6b1611855d9d1a16bb64dd8c54f3158c75b3a52b"
+    },
+    "baseline/village-03-forge-open.xml": {
+      "size": 13840,
+      "sha256": "80390630a0582cce28ffd2f001064f4367bdbe980ce17f0eed4670a8e8d679ff"
+    },
+    "baseline/village-04-return-from-forge.png": {
+      "size": 1470700,
+      "sha256": "61ee73d5ff33298f75b5576422165453b8387622dee4132b6bee5487913e8809"
+    },
+    "baseline/village-04-return-from-forge.xml": {
+      "size": 21114,
+      "sha256": "4b9ef8b544beae894195c28ea6c53934b213b509a550798b7b518e59999536e3"
+    },
+    "baseline/village-05-ground-walk.png": {
+      "size": 1465756,
+      "sha256": "f789b57579465fc0fedc5447821ae10fc3d08dff5d27fad48fc97fb9043deda5"
+    },
+    "baseline/village-06-ground-arrival.png": {
+      "size": 1496300,
+      "sha256": "7be856232431c4f2564e70a621d3d957895082b44405d847a24cb9993513f435"
+    },
+    "baseline/village-06-ground-arrival.xml": {
+      "size": 20466,
+      "sha256": "001d9e221dd10e3a67b20a10781bfee66d6cd942b022c5f07c539b6cbd51c670"
+    },
+    "baseline/village-forge-route-selection.png": {
+      "size": 920612,
+      "sha256": "86e20c9109c5e211abfeea3fa9fcc124e970df7c678b85d1314216d17e0e1603"
+    },
+    "baseline/village-forge-route-selection.xml": {
+      "size": 7144,
+      "sha256": "07f4f646b1b0a105ca414073d26454e4f9753fdb8b4f3aa5be467bc68214ed0f"
+    },
+    "baseline/village-interrupted.png": {
+      "size": 920956,
+      "sha256": "813bbd168c0618f4f73dc6e7fb36edc7060f78e1f796d377651815876f7e196d"
+    },
+    "baseline/village-interrupted.xml": {
+      "size": 7144,
+      "sha256": "8b8d9a7b1be2b5bb3c5e5a32062833e472eda66b1cd8e8a1f64e3ef3bbd8a9dc"
+    },
+    "combined-report.json": {
+      "size": 359,
+      "sha256": "de33547b62cfa1ba9996736c97719089abf2a77829e34fc2b56f0f7f4f43c931"
+    },
+    "portal/collision-01-arena.png": {
+      "size": 1314718,
+      "sha256": "063f2be834dadfdf17c20c65312cf68560127c12da42d01a408d7c0879d8ad04"
+    },
+    "portal/collision-01-arena.xml": {
+      "size": 13269,
+      "sha256": "2d2c0ff8b854e8340a78d52d84d6dcf01b0de3be23a79a19847ef2062aca456e"
+    },
+    "portal/collision-02-walk-1.png": {
+      "size": 1310097,
+      "sha256": "3ee5660695933350a9cc1615a231f36fff6fc1d44575d2d049e6293a1de09680"
+    },
+    "portal/collision-02-walk-1.xml": {
+      "size": 13283,
+      "sha256": "9133d81d6c9523919bcea212bcdca9287e62226b0b18cfe49ee20d7eb7df9c7d"
+    },
+    "portal/collision-02-walk-2.png": {
+      "size": 1266234,
+      "sha256": "e969e2a7eb865cda896773b3f3a109c5e51aa2ee2dae83b9e20e42ed6d63bebe"
+    },
+    "portal/collision-02-walk-2.xml": {
+      "size": 13301,
+      "sha256": "ae00b27321b6ad8a0ca2fb13a63e665f233cc8b2003244af063019f7e39f6543"
+    },
+    "portal/collision-02-walk-3.png": {
+      "size": 1265996,
+      "sha256": "079ff6ba74b701b0cac82417752bbe3ffb721d6c94842a564facf1447ac0bf06"
+    },
+    "portal/collision-02-walk-3.xml": {
+      "size": 13305,
+      "sha256": "efd44ef83c86ef71550fdd477bcfab3d8d297778efe06071bd6b41181d2fec20"
+    },
+    "portal/collision-02-walk-4.png": {
+      "size": 1272362,
+      "sha256": "a9f2302bd1a343b2d9dac8dc84ce9c0d8f93fd171cbc641aa91b7c289db3f141"
+    },
+    "portal/collision-02-walk-4.xml": {
+      "size": 13291,
+      "sha256": "b2f06ce990cb9128785d3661293d87775a620784287ae6b38577f98cafedf16e"
+    },
+    "portal/collision-02-walk-5.png": {
+      "size": 1255634,
+      "sha256": "dad0b39cadc47c8595fd41a3f153fd9752235303cf4cfe3e6c10cc9ec9ad5ce8"
+    },
+    "portal/collision-02-walk-5.xml": {
+      "size": 13336,
+      "sha256": "cb973a3fbadba210bc97653c26748e8c0255a716bbe816fcd61d8cde0300b6b9"
+    },
+    "portal/collision-03-dash-solid.png": {
+      "size": 1203092,
+      "sha256": "0b4035deda5065626c961b514fb10b03057cd23f37ff6298673ad4b866be6a86"
+    },
+    "portal/collision-03-dash-solid.xml": {
+      "size": 13361,
+      "sha256": "3d99f2898370760ab6551fcc29911035525447e793ef40985d11deb41989aad8"
+    },
+    "portal/device-activity.txt": {
+      "size": 14012,
+      "sha256": "c1d562d86d23f64868f6db7541ee04a7a9d54855729a81cf916a47fa45c7f09e"
+    },
+    "portal/device-crash.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "portal/device-events.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "portal/device-logcat.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "portal/device-window.txt": {
+      "size": 32001,
+      "sha256": "e2e78a206c4e83408f939f12f852ff6ead98be1db32372e0c20ba81b13aad9d6"
+    },
+    "portal/portal-01-mode-chooser.png": {
+      "size": 550207,
+      "sha256": "76d362f6166155688bb0c192530ffdde0b53f956e03d45b69e45bd855d07e01a"
+    },
+    "portal/portal-01-mode-chooser.xml": {
+      "size": 8104,
+      "sha256": "d771e7124f3167ba5c42e1c5a17d029526fbd817d4c9a3dde99b3e80b12cfab8"
+    },
+    "portal/portal-02-rog-preparation.png": {
+      "size": 392517,
+      "sha256": "7947e4cec8133cc5c18fcc5b407fd46213f17d71a2777de6c1979926fd13ae5f"
+    },
+    "portal/portal-02-rog-preparation.xml": {
+      "size": 9570,
+      "sha256": "8d745415e497dd439cc26f3b94c9a5f303586d23e9de42bc2bcc409a2bad1c02"
+    },
+    "portal/portal-03-rog-launched.png": {
+      "size": 419877,
+      "sha256": "b4d6b3d1ed49b4734034ed1420a7c83a298837924c0499b1996a51da8c4b8dd0"
+    },
+    "portal/portal-04-survivor-lobby.png": {
+      "size": 1113934,
+      "sha256": "87ac9dad931b00862414d8b91711cb7ec5fa52b2a8ffa03c62c3b6854bf4dbce"
+    },
+    "portal/portal-04-survivor-lobby.xml": {
+      "size": 9001,
+      "sha256": "c4653b39b0d0c07b7159ee591c5b5cfa375e742342e7d493a5544fff5f5339ac"
+    },
+    "portal/portal-interrupted-notice.png": {
+      "size": 314043,
+      "sha256": "e38913caf1d35aa1e55c53821eb642f9dcaf88a1e77ceaea010b303448e6e649"
+    },
+    "portal/portal-interrupted-notice.xml": {
+      "size": 3624,
+      "sha256": "06cdd5a2b1a1b7fd0eb01606766259a3df945464899c6eba5b49e35535173148"
+    },
+    "portal/portal-lobby-after-recovery.png": {
+      "size": 1114502,
+      "sha256": "978e47c9a8721eb00025d6d65833dbb8ad8be9289a9977bca3f8913830f38e36"
+    },
+    "portal/portal-lobby-after-recovery.xml": {
+      "size": 9001,
+      "sha256": "c4653b39b0d0c07b7159ee591c5b5cfa375e742342e7d493a5544fff5f5339ac"
+    },
+    "portal/report.json": {
+      "size": 6066,
+      "sha256": "9147f338bebbbbc7bacf12f5fa558e379d7526a717a539940e4e8ea83e21874d"
+    },
+    "storybook/coach-01-lumi-chat.png": {
+      "size": 974012,
+      "sha256": "116b6714278af6b94baef99b0749d12e35f586ab8ae6e6e90d7c1b7f2dd979c5"
+    },
+    "storybook/coach-01-lumi-chat.xml": {
+      "size": 14524,
+      "sha256": "29097b266b8beadb79187171379661d1f8e7099db90682506d4c12fb83eb49eb"
+    },
+    "storybook/coach-02-draft-input.png": {
+      "size": 973069,
+      "sha256": "644fea74ca2b0b8911f0b277313a63d0ebb2bc5131019ccbf7f51707f64a92e4"
+    },
+    "storybook/coach-02-draft-input.xml": {
+      "size": 14499,
+      "sha256": "4bdb4c841fa07a76651e53f8adac09290dad5417febb70a67749aa236fb8be44"
+    },
+    "storybook/coach-03-technique-training.png": {
+      "size": 269031,
+      "sha256": "ebed35d08625796029abf708e97320230702d0c266f34dc1f1a76101b68eac32"
+    },
+    "storybook/coach-03-technique-training.xml": {
+      "size": 18227,
+      "sha256": "c6882f6cf23a0652c2c4b8a93dd510e42f161f25066448028ec75ee138c51fb7"
+    },
+    "storybook/coach-04-workout-entry.png": {
+      "size": 269031,
+      "sha256": "ebed35d08625796029abf708e97320230702d0c266f34dc1f1a76101b68eac32"
+    },
+    "storybook/coach-04-workout-entry.xml": {
+      "size": 18227,
+      "sha256": "c6882f6cf23a0652c2c4b8a93dd510e42f161f25066448028ec75ee138c51fb7"
+    },
+    "storybook/coach-05-camera-return.png": {
+      "size": 974157,
+      "sha256": "18a996d785c0d6ef0d8cfebb92de1a0357a20c8dd3e99cd03f67b5010987d9b7"
+    },
+    "storybook/coach-05-camera-return.xml": {
+      "size": 14524,
+      "sha256": "29097b266b8beadb79187171379661d1f8e7099db90682506d4c12fb83eb49eb"
+    },
+    "storybook/device-activity.txt": {
+      "size": 10757,
+      "sha256": "22cd152ab19c729f1f6fbf419402245d306188be676cb1ebe45651ef6c397403"
+    },
+    "storybook/device-crash.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "storybook/device-events.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "storybook/device-logcat.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "storybook/device-window.txt": {
+      "size": 28899,
+      "sha256": "6001f741ad4074e03edf2346ee699feebf13771c6669095a6ae0a26d919602f3"
+    },
+    "storybook/journal-01-overview.png": {
+      "size": 1014100,
+      "sha256": "32a0e1dc6fef2c2f0b49124c1afb4e4cb2072d898afac22179a7b258fc5284cc"
+    },
+    "storybook/journal-01-overview.xml": {
+      "size": 24072,
+      "sha256": "472c793ac0399c335f02d4d6472d2f9e9b18e4a854b403e1c285d1982aca21db"
+    },
+    "storybook/journal-02-water-added.png": {
+      "size": 1022883,
+      "sha256": "079d983bfe7842e7fd033b88887e219d049e7bbc4f94005c3397cf4a137ff78e"
+    },
+    "storybook/journal-02-water-added.xml": {
+      "size": 24072,
+      "sha256": "a2d2c49992a3cf47ad3cd1c8c92f377915ddcf1e7b3f24492b9bed32f3b08378"
+    },
+    "storybook/journal-03-manual-meal.png": {
+      "size": 308958,
+      "sha256": "ebb47395cb4a63bb93aa946768dbeca0c1814e22fdd62f75dd17726295569627"
+    },
+    "storybook/journal-03-manual-meal.xml": {
+      "size": 9230,
+      "sha256": "8cfbc02b20c281cb7e93ca3ef72bb447a7807632d8c5b10ebd1b9dd13d26f13b"
+    },
+    "storybook/journal-04-saved-record.png": {
+      "size": 242922,
+      "sha256": "4d9c90bf2f2d3c0afc739675e53584686680315dd43c9b356f9ac3439c62afb8"
+    },
+    "storybook/journal-04-saved-record.xml": {
+      "size": 18805,
+      "sha256": "44fa5b16f0de161bc10e86d0eda89d17638ee10d77381539fe4c22dc89f57304"
+    },
+    "storybook/journal-05-historical-selection.png": {
+      "size": 1032413,
+      "sha256": "a07338817692db288415f11a4d414ccaabce3e43d3b726612a52080bf462e0e6"
+    },
+    "storybook/journal-05-historical-selection.xml": {
+      "size": 25050,
+      "sha256": "1a7cea4235e11e377ac248ff8f2e9d2a8e9a68f207cf5c8f1f4cfe0537f36eac"
+    },
+    "storybook/journal-05b-back-to-today.png": {
+      "size": 1037907,
+      "sha256": "69904aeab8a5c982335835064d81a78b236188c2c2e3f7aaeade733db54f8590"
+    },
+    "storybook/journal-05b-back-to-today.xml": {
+      "size": 25126,
+      "sha256": "120d78905ac418a5e44e4a624f87d40d9f169c5f948b10137b9ac99a48111391"
+    },
+    "storybook/journal-06-restored.png": {
+      "size": 1013789,
+      "sha256": "e3864e3bbc9720e2b7173f3d3db21bbf23b5297ed2a1c6fc5d43078727ce9dfa"
+    },
+    "storybook/journal-06-restored.xml": {
+      "size": 24072,
+      "sha256": "a4f51fa5a6249369d62d22ce002a8c03a948c5fef4b55dfe9d44a61e6e2a61bb"
+    },
+    "storybook/report.json": {
+      "size": 2543,
+      "sha256": "1b41e4f24274cd010f034dd6ea463a06c7e049ce963c55bf632a9fbc5de8b7bf"
+    },
+    "world/device-activity.txt": {
+      "size": 10760,
+      "sha256": "25f3630149cbb3176d2a5459b7d4d3d4986bc685c51665ad1ca72e44ad6d8e2b"
+    },
+    "world/device-crash.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "world/device-events.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "world/device-logcat.txt": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "world/device-window.txt": {
+      "size": 28899,
+      "sha256": "1a249db2cdca760c37545f2fe0e5d6d7af275631b6145897bfc3e807d3710ec3"
+    },
+    "world/report.json": {
+      "size": 1286,
+      "sha256": "9e5d408962fd7d7e44af15975e91974ec6b1a8ab6da86d12f599d92bb258e995"
+    },
+    "world/world-01-new-interface.png": {
+      "size": 1950736,
+      "sha256": "1ffc9fcdccfd1b533930aacc64ad40861ffcc970d1ebfc79da68dd2fee7d12eb"
+    },
+    "world/world-01-new-interface.xml": {
+      "size": 18171,
+      "sha256": "614c91df23d0a7b03d29e72484455ad7ac0654c7353964feff00535d5c9f59f5"
+    },
+    "world/world-02-overview.png": {
+      "size": 1498337,
+      "sha256": "93c42327f691d4d6744d7301ae2e65ef3ff6a3ee615e6949cc3fe0cfc5f940eb"
+    },
+    "world/world-02-overview.xml": {
+      "size": 20465,
+      "sha256": "a9dbd603b259e85853b12c8a114cc3011483bfac7b53d81f2764d619cc408e94"
+    },
+    "world/world-03-destinations.png": {
+      "size": 921476,
+      "sha256": "8e83264512432c95aaedce9d6456255b762167169c9a4b9d4f5ef5391a01a0ab"
+    },
+    "world/world-03-destinations.xml": {
+      "size": 7143,
+      "sha256": "9e0f61588378e930cdb5f7d362c8bb1d0e70269879e4fc50bd0839eb3147186f"
+    },
+    "world/world-04-zoom.png": {
+      "size": 1848572,
+      "sha256": "92e7c90574058f321fc31539ea6d73296444b92246b047354c7afbf57ed73683"
+    },
+    "world/world-04-zoom.xml": {
+      "size": 18934,
+      "sha256": "8644bfdd16b621b6faa3140253464078c01b51f9483c1b39a8d05c0fe380b12d"
+    },
+    "unit-tests-summary.json": {
+      "size": 469,
+      "sha256": "d00bf284c716be3445b7668e1e4a96b29f4e9c245602d6af95e6d6652b28fad6"
+    }
+  }
+}
