@@ -1,0 +1,41 @@
+{
+  "success": true,
+  "source_commit": "ce81bb06eb5e03698703f633c0461e4588190642",
+  "phone_apk_sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+  "native_run_id": 43475091977,
+  "checks": {
+    "mode_chooser": true,
+    "rog_preparation": true,
+    "survivor_lobby": true,
+    "collision_walk": true,
+    "collision_dash": true
+  },
+  "files": [
+    {
+      "path": "portal/portal-01-mode-chooser.png",
+      "sha256": "76d362f6166155688bb0c192530ffdde0b53f956e03d45b69e45bd855d07e01a",
+      "findings": "Both mode cards and Back are readable in the preserved storybook palette."
+    },
+    {
+      "path": "portal/portal-02-rog-preparation.png",
+      "sha256": "7947e4cec8133cc5c18fcc5b407fd46213f17d71a2777de6c1979926fd13ae5f",
+      "findings": "Both route cards, selection, druid panel, Back and start action are readable."
+    },
+    {
+      "path": "portal/portal-04-survivor-lobby.png",
+      "sha256": "87ac9dad931b00862414d8b91711cb7ec5fa52b2a8ffa03c62c3b6854bf4dbce",
+      "findings": "Real survivor preparation page, chibi hero and public guardian entry displayed."
+    },
+    {
+      "path": "portal/collision-02-walk-5.png",
+      "sha256": "dad0b39cadc47c8595fd41a3f153fd9752235303cf4cfe3e6c10cc9ec9ad5ce8",
+      "findings": "Actual living hero and scenery are visible after ordinary walking; paused XML records 25 new walk collisions outside solid bases."
+    },
+    {
+      "path": "portal/collision-03-dash-solid.png",
+      "sha256": "0b4035deda5065626c961b514fb10b03057cd23f37ff6298673ad4b866be6a86",
+      "findings": "Actual living hero, scenery and ordinary dash cooldown are visible; paused XML and report confirm blocked swept path with a free requested endpoint."
+    }
+  ],
+  "scope": "Manually reviewed five actual fresh Android screenshots plus their XML and collision report; static frame review does not establish frame rate or all boss phases."
+}

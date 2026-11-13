@@ -1,0 +1,30 @@
+[
+  {
+    "name": "PawHero-0.14.1-portal-collision.apk",
+    "size": 392794751,
+    "sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+    "asset_id": 744657537,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-Wear-0.14.1.apk",
+    "size": 32587762,
+    "sha256": "7488d994273fcf3cd228cd60dc0f3340ce805ea03ac2466863407f622e57fb04",
+    "asset_id": 744658078,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-AndroidStudio-0.14.1-portal-collision.zip",
+    "size": 385724804,
+    "sha256": "bce0fb9a0ce4d71c2f8a81c86e2c5a10bd4efda21ca9fd140c755f349055570e",
+    "asset_id": 744658168,
+    "status": "uploaded"
+  },
+  {
+    "name": "SHA256SUMS.txt",
+    "size": 308,
+    "sha256": "60ee730b235dbe900e01470a811f40fe5fe856709a56968b6a2e33d377ef47f4",
+    "asset_id": 744658652,
+    "status": "uploaded"
+  }
+]

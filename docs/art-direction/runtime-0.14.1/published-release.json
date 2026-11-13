@@ -1,0 +1,43 @@
+{
+  "id": 442181628,
+  "tag_name": "v0.14.1-portal-collision",
+  "html_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/tag/v0.14.1-portal-collision",
+  "draft": false,
+  "prerelease": true,
+  "target_commitish": "ce81bb06eb5e03698703f633c0461e4588190642",
+  "private_repository": true,
+  "assets": [
+    {
+      "id": 744657537,
+      "name": "PawHero-0.14.1-portal-collision.apk",
+      "state": "uploaded",
+      "size": 392794751,
+      "digest": "sha256:90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.1-portal-collision/PawHero-0.14.1-portal-collision.apk"
+    },
+    {
+      "id": 744658168,
+      "name": "PawHero-AndroidStudio-0.14.1-portal-collision.zip",
+      "state": "uploaded",
+      "size": 385724804,
+      "digest": "sha256:bce0fb9a0ce4d71c2f8a81c86e2c5a10bd4efda21ca9fd140c755f349055570e",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.1-portal-collision/PawHero-AndroidStudio-0.14.1-portal-collision.zip"
+    },
+    {
+      "id": 744658078,
+      "name": "PawHero-Wear-0.14.1.apk",
+      "state": "uploaded",
+      "size": 32587762,
+      "digest": "sha256:7488d994273fcf3cd228cd60dc0f3340ce805ea03ac2466863407f622e57fb04",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.1-portal-collision/PawHero-Wear-0.14.1.apk"
+    },
+    {
+      "id": 744658652,
+      "name": "SHA256SUMS.txt",
+      "state": "uploaded",
+      "size": 308,
+      "digest": "sha256:60ee730b235dbe900e01470a811f40fe5fe856709a56968b6a2e33d377ef47f4",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.14.1-portal-collision/SHA256SUMS.txt"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "kind": "owned-private-draft-temporary-evidence-cleanup",
+  "success": true,
+  "removed_asset": {
+    "kind": "private-draft-native-evidence",
+    "asset_id": 744656780,
+    "release_id": 442181628,
+    "name": "PawHero-portal-collision-native-evidence-43475091977-a1.zip",
+    "url": "https://api.github.com/repos/aldibekbahitjan-ui/PawHeroRog22/releases/assets/744656780",
+    "digest": "sha256:f0e7bbd08b864a4496d7931e883977c3216e6e44ccc45675824c4bc80357e3b0",
+    "size_in_bytes": 63774930,
+    "workflow_run": {
+      "id": 43475091977,
+      "head_sha": "ce81bb06eb5e03698703f633c0461e4588190642",
+      "run_attempt": 1
+    },
+    "phone_apk_sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1"
+  },
+  "permanent_backup_commit": "5449ed1d3e94bf7c6b3d22ff5bcc04fde0cce749",
+  "permanent_backup_branch": "codex/portal-ci-evidence-43475091977-a1",
+  "permanent_backup_manifest": "docs/art-direction/runtime-0.14.1-ci/run-43475091977-a1/ci-native-evidence-source.json",
+  "raw_archive_retained": "/workspace/work/portal-collision-native-final.zip",
+  "other_asset_ids_unchanged": [
+    744657537,
+    744658078,
+    744658168,
+    744658652
+  ]
+}
