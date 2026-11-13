@@ -1,0 +1,89 @@
+{
+  "success": false,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "portal-01-mode-chooser",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "portal-02-rog-preparation",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "portal-cancel-no-economic-effects",
+      "details": "{\"before_sha256\": \"a2b2dfd169e6b1650ab3bab4b1a40bc358dd4f0a31d497182f6d925379309360\", \"after_sha256\": \"a2b2dfd169e6b1650ab3bab4b1a40bc358dd4f0a31d497182f6d925379309360\", \"actual_portal_and_quick_action\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "portal-03-rog-launched",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "portal-rog-route",
+      "details": "Actual public map selection and Rog activity opened; no legacy gate"
+    },
+    {
+      "step": "portal-interrupted-notice",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "portal-normal-run-recovery",
+      "details": "{\"notice\": \"interrupted normal run\", \"action\": \"Actual \\u041f\\u043e\\u043d\\u044f\\u0442\\u043d\\u043e button\", \"before_practice\": true, \"fixture\": false}"
+    },
+    {
+      "step": "portal-lobby-after-recovery",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "portal-04-survivor-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "portal-survivor-route",
+      "details": "Actual public Survivor preparation lobby opened; no legacy gate"
+    },
+    {
+      "step": "portal-survivor-back",
+      "details": "Native Back from Survivor preparation returned to the same World"
+    },
+    {
+      "step": "portal-lobby-after-recovery",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "collision-01-arena",
+      "details": "Actual device-local screenshot then Back; PNG transfer and diagnostics only after pause"
+    },
+    {
+      "step": "collision-02-walk-1-public-input",
+      "details": "{\"actions\": [\"input tap 972 171\", \"input swipe 174 1584 554 1128 300\"], \"ordinary_touchscreen\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "collision-02-walk-1",
+      "details": "Actual device-local screenshot then Back; PNG transfer and diagnostics only after pause"
+    },
+    {
+      "step": "collision-02-walk-2-public-input",
+      "details": "{\"actions\": [\"input tap 972 171\", \"input swipe 174 1584 554 1128 300\"], \"ordinary_touchscreen\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "collision-02-walk-2",
+      "details": "Actual device-local screenshot then Back; PNG transfer and diagnostics only after pause"
+    },
+    {
+      "step": "collision-02-walk-3-public-input",
+      "details": "{\"actions\": [\"input tap 972 171\", \"input swipe 174 1584 554 1128 300\"], \"ordinary_touchscreen\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "collision-02-walk-3",
+      "details": "Actual device-local screenshot then Back; PNG transfer and diagnostics only after pause"
+    },
+    {
+      "step": "failure",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    }
+  ],
+  "scope": "Real World portal chooser, cancel/Back, Rog and Survivor routes and actual solid movement. No app state, health or position fixtures, hidden activity launches or invulnerability. Altar passability is covered separately by pure physics tests; no physical integrations/FPS/balance proof.",
+  "error": "Collision proof requires an actual alive, paused hero",
+  "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/portal_collision_smoke.py\", line 374, in main\n    smoke.run()\n    ~~~~~~~~~^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/portal_collision_smoke.py\", line 360, in run\n    self.collisions()\n    ~~~~~~~~~~~~~~~^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/portal_collision_smoke.py\", line 318, in collisions\n    fields = arena_state(root)\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/portal_collision_smoke.py\", line 60, in arena_state\n    raise RuntimeError(\"Collision proof requires an actual alive, paused hero\")\nRuntimeError: Collision proof requires an actual alive, paused hero\n"
+}

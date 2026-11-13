@@ -1,0 +1,17 @@
+{
+  "success": false,
+  "baseline_reused": false,
+  "phone_apk_sha256": "52a78878727456120a4de991e219d607f051ce95e288b26519522fc9a1807980",
+  "apk_build_run": "43468736393",
+  "verification_run": "43468736393",
+  "errors": [
+    {
+      "suite": "portal",
+      "error": "Command '['/usr/bin/python3', 'tools/portal_collision_smoke.py', '--output', 'build/device-smoke-portal-collision/portal']' returned non-zero exit status 1."
+    }
+  ],
+  "full_baseline_success": true,
+  "fresh_storybook_success": true,
+  "fresh_world_chrome_success": true,
+  "fresh_portal_collision_success": false
+}
