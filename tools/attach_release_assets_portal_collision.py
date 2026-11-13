@@ -11,6 +11,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import ssl
 import sys
 import urllib.error
@@ -30,6 +31,7 @@ EXPECTED_FILES = (
 )
 CHUNK_SIZE = 1024 * 1024
 MAX_ASSET_SIZE = 2 * 1024 * 1024 * 1024
+EVIDENCE_NAME = re.compile(r"PawHero-portal-collision-native-evidence-[1-9][0-9]*-a[1-9][0-9]*\.zip")
 
 
 class UploadError(RuntimeError):
@@ -42,6 +44,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def is_evidence_asset_name(name: object) -> bool:
+    return isinstance(name, str) and EVIDENCE_NAME.fullmatch(name) is not None
+
+
+def validate_evidence_asset(asset: dict):
+    """Only our complete, hashed temporary proof ZIPs may accompany delivery files."""
+    if (not is_evidence_asset_name(asset.get("name")) or asset.get("state") != "uploaded"
+            or type(asset.get("id")) is not int or asset["id"] <= 0
+            or type(asset.get("size")) is not int or not 0 < asset["size"] <= MAX_ASSET_SIZE
+            or not isinstance(asset.get("digest"), str)
+            or re.fullmatch(r"sha256:[0-9a-f]{64}", asset["digest"]) is None):
+        raise UploadError("Draft contains incomplete or unverified temporary evidence")
+
+
 def upload_path(upload_url: str, filename: str, release_id: int) -> str:
     """Accept only GitHub's exact upload endpoint for this repo/release."""
     if not isinstance(upload_url, str):
@@ -52,7 +68,8 @@ def upload_path(upload_url: str, filename: str, release_id: int) -> str:
     if (parsed.scheme != "https" or parsed.netloc != UPLOAD_HOST
             or parsed.hostname != UPLOAD_HOST or parsed.path != f"/repos/{REPOSITORY}/releases/{release_id}/assets"
             or parsed.query or parsed.fragment or parsed.username or parsed.password
-            or parsed.port is not None or filename not in EXPECTED_FILES):
+            or parsed.port is not None
+            or (filename not in EXPECTED_FILES and not is_evidence_asset_name(filename))):
         raise UploadError("The draft returned an unexpected upload endpoint")
     return parsed.path + "?" + urllib.parse.urlencode({"name": filename})
 
@@ -122,9 +139,13 @@ class DraftUploader:
         if not isinstance(release.get("assets"), list):
             raise UploadError("Draft asset list is missing")
         names = [asset.get("name") for asset in release["assets"] if isinstance(asset, dict)]
-        if (len(names) != len(release["assets"]) or len(names) != len(set(names))
-                or not set(names).issubset(EXPECTED_FILES)):
+        if (len(names) != len(release["assets"]) or any(not isinstance(name, str) for name in names)
+                or len(names) != len(set(names))
+                or any(name not in EXPECTED_FILES and not is_evidence_asset_name(name) for name in names)):
             raise UploadError("Draft contains unexpected or duplicate asset names")
+        for asset in release["assets"]:
+            if is_evidence_asset_name(asset.get("name")):
+                validate_evidence_asset(asset)
         return release
 
     def upload(self, path: Path, size: int, digest: str, endpoint: str) -> dict:
@@ -174,11 +195,13 @@ class DraftUploader:
     def attach(self, directory: Path):
         if not directory.is_dir() or {item.name for item in directory.iterdir()} != set(EXPECTED_FILES):
             raise UploadError("Expected exactly the four prepared release files")
+        expected = {}
         for name in EXPECTED_FILES:
             path = directory / name
             if path.is_symlink() or not path.is_file():
                 raise UploadError(f"Expected a regular prepared file: {name}")
             size, digest = digest_file(path)
+            expected[name] = (size, digest)
             # Recheck privacy and draft state immediately before each individual upload.
             release = self.verify_draft()
             existing = [asset for asset in release["assets"] if asset.get("name") == name]
@@ -193,8 +216,14 @@ class DraftUploader:
             print(json.dumps({"name": name, "size": size, "sha256": digest,
                               "asset_id": asset.get("id"), "status": status}), flush=True)
         completed = self.verify_draft()
-        if {asset["name"] for asset in completed["assets"]} != set(EXPECTED_FILES):
+        public_names = [asset["name"] for asset in completed["assets"]
+                        if not is_evidence_asset_name(asset["name"])]
+        if len(public_names) != len(EXPECTED_FILES) or set(public_names) != set(EXPECTED_FILES):
             raise UploadError("Draft did not finish with exactly the four expected assets")
+        for asset in completed["assets"]:
+            if asset["name"] in expected:
+                size, digest = expected[asset["name"]]
+                validate_asset(asset, asset["name"], size, digest, require_digest=True)
 
 
 def main() -> int:

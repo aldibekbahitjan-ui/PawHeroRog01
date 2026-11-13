@@ -31,12 +31,12 @@ on:
   workflow_dispatch:
     inputs:
       artifact_run_id:
-        description: 'Completed 0.14.1 workflow run whose built APKs should be reused; empty rebuilds'
+        description: 'Compatibility input: must be empty; every run builds fresh APKs'
         required: false
         default: ''
         type: string
       retest_native:
-        description: 'Run native checks on a fresh runner when reusing APKs'
+        description: 'Compatibility input: fresh native checks are always required'
         required: false
         default: true
         type: boolean
@@ -55,18 +55,52 @@ permissions:
   contents: read
 
 concurrency:
-  group: portal-collision-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ inputs.practice_diagnostic && 'practice' || 'full' }}
-  cancel-in-progress: true
+  # Distinct runs cannot retain an older diagnostic/full lock. Attempts stay isolated too.
+  group: portal-collision-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
 
 jobs:
   build:
-    if: ${{ (github.head_ref == 'codex/pawhero-portal-collision-0.14.1' || github.ref_name == 'codex/pawhero-portal-collision-0.14.1') && (github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == '') }}
+    if: ${{ github.head_ref == 'codex/pawhero-portal-collision-0.14.1' || github.ref_name == 'codex/pawhero-portal-collision-0.14.1' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 80
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN_ID: ${{ github.run_id }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id }}
+      PRACTICE_DIAGNOSTIC: ${{ inputs.practice_diagnostic }}
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify fresh source and optional private draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -z "$ARTIFACT_RUN_ID" ]] || { echo 'artifact_run_id must be empty: every run builds and verifies fresh APKs on this runner'; exit 1; }
+          [[ "$SOURCE_RUN_ID" == "$GITHUB_RUN_ID" && "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'The current build run ID is required'; exit 1; }
+          [[ "$GITHUB_REPOSITORY" == 'aldibekbahitjan-ui/PawHeroRog22' ]] || { echo 'Expected the private PawHero repository'; exit 1; }
+          gh api "repos/${GITHUB_REPOSITORY}" --jq '.private' | grep -qx true
+          if [[ -n "$RELEASE_ID" ]]; then
+            [[ "$RELEASE_ID" =~ ^[1-9][0-9]*$ ]] || { echo 'release_id must be positive and numeric'; exit 1; }
+            python3 - <<'PYCODE'
+          import os, sys
+          sys.path.insert(0, 'tools')
+          from attach_release_assets_portal_collision import DraftUploader
+          DraftUploader(os.environ['GH_TOKEN'], int(os.environ['RELEASE_ID'])).verify_draft()
+          PYCODE
+          fi
+      - name: Verify smoke and private evidence tooling
+        run: |
+          python3 -m py_compile tools/run_portal_collision_native.py tools/portal_collision_smoke.py tools/world_ui_smoke.py tools/storybook_smoke.py tools/attach_release_assets_portal_collision.py tools/attach_portal_ci_evidence.py tools/ui_viewport.py
+          python3 tools/attach_portal_ci_evidence.py --self-test
+          python3 -m unittest discover -s tools -p 'test_workshop_scroll.py' -v
+          python3 -m unittest discover -s tools -p 'test_portal_collision_smoke.py' -v
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -76,7 +110,6 @@ jobs:
           packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
         with:
-          # This workflow is limited to the owner's private working branch.
           cache-read-only: false
       - name: Install build SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
@@ -86,7 +119,7 @@ jobs:
         run: chmod +x gradlew && ./gradlew :shared:testDebugUnitTest :mobile:testDebugUnitTest :mobile:assembleDebug :wear:assembleDebug :mobile:bundleRelease --stacktrace --max-workers=2
       - name: Summarize unit test results
         run: |
-          python3 - <<'PY'
+          python3 - <<'PYCODE'
           from pathlib import Path
           import json, os, subprocess, xml.etree.ElementTree as ET
           fields = ('tests', 'failures', 'errors', 'skipped')
@@ -102,7 +135,7 @@ jobs:
                       value = int(suite.get(field, '0'))
                       assert value >= 0
                       counts[field] += value
-              assert counts['tests'] > 0 and counts['failures'] == 0 and counts['errors'] == 0, 'Unit test failure: ' + module
+              assert counts['tests'] > 0 and not any(counts[field] for field in fields[1:]), 'Unit test failure or skip: ' + module
               modules[module] = dict(counts, suites=len(files))
           summary = {'success': True, 'source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
                      'workflow_run': os.environ['GITHUB_RUN_ID'], 'modules': modules,
@@ -110,151 +143,39 @@ jobs:
           output = Path('build/unit-tests-summary.json')
           output.parent.mkdir(parents=True, exist_ok=True)
           output.write_text(json.dumps(summary, indent=2) + '\n')
-          print(json.dumps(summary), flush=True)
-          PY
-      - name: Save unit test summary
-        uses: actions/upload-artifact@v4
-        with:
-          name: PawHero-portal-collision-test-summary
-          retention-days: 7
-          if-no-files-found: error
-          path: build/unit-tests-summary.json
-      - name: Save APKs and unit test report
-        uses: actions/upload-artifact@v4
-        with:
-          name: PawHero-portal-collision-debug
-          retention-days: 7
-          if-no-files-found: error
-          path: |
-            mobile/build/outputs/apk/debug/*.apk
-            wear/build/outputs/apk/debug/*.apk
-            shared/build/reports/tests/testDebugUnitTest/
-            mobile/build/reports/tests/testDebugUnitTest/
-      - name: Save unsigned release bundle for owner signing
-        uses: actions/upload-artifact@v4
-        with:
-          name: PawHero-portal-collision-release-bundle
-          retention-days: 7
-          if-no-files-found: error
-          path: mobile/build/outputs/bundle/release/*.aab
+          print(json.dumps(summary, separators=(',', ':')), flush=True)
+          PYCODE
       - name: Lint phone and Wear
         run: ./gradlew :mobile:lintDebug :wear:lintDebug --stacktrace --max-workers=2
-      - name: Save lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PawHero-portal-collision-lint
-          retention-days: 7
-          if-no-files-found: warn
-          path: |
-            mobile/build/reports/lint-results-debug.*
-            wear/build/reports/lint-results-debug.*
-
-  native-and-attach:
-    needs: build
-    if: ${{ always() && !cancelled() && (github.head_ref == 'codex/pawhero-portal-collision-0.14.1' || github.ref_name == 'codex/pawhero-portal-collision-0.14.1') && (needs.build.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    permissions:
-      contents: write
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      SOURCE_RUN_ID: ${{ inputs.artifact_run_id || github.run_id }}
-      RELEASE_ID: ${{ inputs.release_id }}
-      RUN_NATIVE: ${{ github.event_name != 'workflow_dispatch' || inputs.artifact_run_id == '' || inputs.retest_native }}
-      PRACTICE_DIAGNOSTIC: ${{ inputs.practice_diagnostic }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - name: Verify built source and optional private draft
+      - name: Select the current raw phone and Wear APKs
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$PRACTICE_DIAGNOSTIC" == "true" ]]; then
-            [[ "$RUN_NATIVE" == "true" && -z "$RELEASE_ID" ]] || { echo 'Feature diagnostics require fresh execution and cannot attach release files'; exit 1; }
-          fi
-          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'Source run ID must be numeric'; exit 1; }
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" > "$RUNNER_TEMP/portal-collision-source-run.json"
-          jq -e --arg repository "$GITHUB_REPOSITORY" '
-            .head_branch == "codex/pawhero-portal-collision-0.14.1" and
-            .head_repository.full_name == $repository and
-            (.path == ".github/workflows/portal-collision.yml" or .path == ".github/workflows/android.yml")
-          ' "$RUNNER_TEMP/portal-collision-source-run.json" > /dev/null
-          if [[ "$SOURCE_RUN_ID" != "$GITHUB_RUN_ID" ]]; then
-            jq -e '.status == "completed"' "$RUNNER_TEMP/portal-collision-source-run.json" > /dev/null
-            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}/jobs?filter=latest&per_page=100" > "$RUNNER_TEMP/portal-collision-source-jobs.json"
-            jq -e '
-              [.jobs[] | select(.name == "build" or (.name | endswith(" / build"))) |
-                select(any(.steps[]; .name == "Test AI gateway" and .conclusion == "success")) |
-                select(any(.steps[]; .name == "Build phone, Wear and engine tests" and .conclusion == "success")) |
-                select(any(.steps[]; .name == "Summarize unit test results" and .conclusion == "success")) |
-                select(any(.steps[]; .name == "Save unit test summary" and .conclusion == "success")) |
-                select(any(.steps[]; .name == "Save APKs and unit test report" and .conclusion == "success")) |
-                select(any(.steps[]; .name == "Lint phone and Wear" and .conclusion == "success"))
-              ] | length == 1
-            ' "$RUNNER_TEMP/portal-collision-source-jobs.json" > /dev/null
-            if [[ "$RUN_NATIVE" != "true" ]]; then
-              # Skipping fresh checks is allowed only after an earlier successful native run.
-              jq -e '.conclusion == "success"' "$RUNNER_TEMP/portal-collision-source-run.json" > /dev/null
-              jq -e 'any(.jobs[]; (.name == "native-and-attach" or (.name | endswith(" / native-and-attach"))) and .conclusion == "success" and any(.steps[]; .name == "Check native portal, collision, world UI, storybook and baseline flows" and .conclusion == "success"))' "$RUNNER_TEMP/portal-collision-source-jobs.json" > /dev/null
-            fi
-          fi
-          VERIFIED_HEAD_SHA=$(jq -r '.head_sha' "$RUNNER_TEMP/portal-collision-source-run.json")
-          git diff --exit-code "$VERIFIED_HEAD_SHA" HEAD -- mobile shared wear backend gradle gradlew gradlew.bat settings.gradle.kts build.gradle.kts gradle.properties
-          if [[ -n "$RELEASE_ID" ]]; then
-            [[ "$RELEASE_ID" =~ ^[0-9]+$ ]] || { echo 'release_id must be numeric'; exit 1; }
-            gh api "repos/${GITHUB_REPOSITORY}" --jq '.private' | grep -qx true
-            gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "$RUNNER_TEMP/portal-collision-draft.json"
-            jq -e --argjson release_id "$RELEASE_ID" '.id == $release_id and .tag_name == "v0.14.1-portal-collision" and .draft == true' "$RUNNER_TEMP/portal-collision-draft.json" > /dev/null
-          fi
-      - name: Download built APK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: PawHero-portal-collision-debug
-          path: downloaded
-          run-id: ${{ env.SOURCE_RUN_ID }}
-          github-token: ${{ github.token }}
-      - name: Select phone APK
+          mapfile -t PHONE_APKS < <(find mobile/build/outputs/apk/debug -type f -name mobile-debug.apk)
+          mapfile -t WEAR_APKS < <(find wear/build/outputs/apk/debug -type f -name wear-debug.apk)
+          mapfile -t BUNDLES < <(find mobile/build/outputs/bundle/release -type f -name '*.aab')
+          [[ ${#PHONE_APKS[@]} -eq 1 && ${#WEAR_APKS[@]} -eq 1 && ${#BUNDLES[@]} -eq 1 ]] || { echo 'Expected one fresh phone APK, Wear APK and unsigned AAB'; exit 1; }
+          mkdir native-apk
+          ln "${PHONE_APKS[0]}" native-apk/mobile-debug.apk
+          ln "${WEAR_APKS[0]}" native-apk/wear-debug.apk
+          sha256sum native-apk/mobile-debug.apk native-apk/wear-debug.apk "${BUNDLES[0]}"
+      - name: Stop build daemons and free unused runner intermediates
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t PHONE_APKS < <(find downloaded -type f -name mobile-debug.apk)
-          [[ ${#PHONE_APKS[@]} -eq 1 ]] || { echo 'Expected exactly one phone APK'; exit 1; }
-          mkdir -p native-apk
-          cp "${PHONE_APKS[0]}" native-apk/mobile-debug.apk
-      - name: Verify smoke tooling syntax
-        run: |
-          python3 -m py_compile tools/run_portal_collision_native.py tools/portal_collision_smoke.py tools/world_ui_smoke.py tools/storybook_smoke.py tools/attach_release_assets_portal_collision.py tools/ui_viewport.py
-          python3 -m unittest discover -s tools -p 'test_workshop_scroll.py' -v
-          python3 -m unittest discover -s tools -p 'test_portal_collision_smoke.py' -v
-      - name: Set up Java for native check
-        if: ${{ env.RUN_NATIVE == 'true' }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Set up platform tools for native check
-        if: ${{ env.RUN_NATIVE == 'true' }}
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Free unused native toolchains
-        if: ${{ env.RUN_NATIVE == 'true' }}
-        shell: bash
-        run: |
+          ./gradlew --stop
+          # This isolated CI runner no longer compiles after the lint gates.
+          pkill -f '[o]rg.jetbrains.kotlin.daemon.KotlinCompileDaemon' || [[ $? == 1 ]]
+          rm -rf mobile/build/intermediates shared/build/intermediates wear/build/intermediates
           rm -rf "${ANDROID_HOME:?}/ndk" "${ANDROID_HOME:?}/cmake"
           df -h "$ANDROID_HOME"
       - name: Enable KVM
-        if: ${{ env.RUN_NATIVE == 'true' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Check native portal, collision, world UI, storybook and baseline flows
-        if: ${{ env.RUN_NATIVE == 'true' }}
+        id: native
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 29
@@ -268,62 +189,66 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 2048 -partition-size 2048
           script: python3 tools/run_portal_collision_native.py --apk native-apk/mobile-debug.apk --output build/device-smoke-portal-collision ${{ inputs.practice_diagnostic && '--feature-diagnostic-only' || '' }}
-      - name: Save native evidence
-        if: ${{ always() && env.RUN_NATIVE == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: PawHero-portal-collision-native-${{ env.SOURCE_RUN_ID }}
-          retention-days: 7
-          if-no-files-found: warn
-          path: build/device-smoke-portal-collision/
-      - name: Restore successful native report for packaging-only reuse
-        if: ${{ env.RUN_NATIVE != 'true' && env.RELEASE_ID != '' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: PawHero-portal-collision-native-${{ env.SOURCE_RUN_ID }}
-          path: build/device-smoke-portal-collision
-          run-id: ${{ env.SOURCE_RUN_ID }}
-          github-token: ${{ github.token }}
+      - name: Preserve actual native evidence and optionally export to the private draft
+        id: private_evidence
+        if: ${{ always() && !cancelled() && steps.native.outcome != 'skipped' && hashFiles('build/device-smoke-portal-collision/**/report.json', 'build/device-smoke-portal-collision/combined-report.json', 'build/device-smoke-portal-collision/diagnostic-report.json') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIAGNOSTIC_ARGUMENT=()
+          if [[ "$PRACTICE_DIAGNOSTIC" == 'true' ]]; then
+            DIAGNOSTIC_ARGUMENT=(--diagnostic-only)
+          fi
+          EXPORT_ARGUMENT=(--prepare-only)
+          if [[ -n "$RELEASE_ID" ]]; then
+            EXPORT_ARGUMENT=(--release-id "$RELEASE_ID")
+          fi
+          python3 tools/attach_portal_ci_evidence.py "${EXPORT_ARGUMENT[@]}" "${DIAGNOSTIC_ARGUMENT[@]}"
       - name: Prepare Android Studio source, APKs and checksums
         if: ${{ success() && env.RELEASE_ID != '' && env.PRACTICE_DIAGNOSTIC != 'true' }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p release-assets
-          mapfile -t PHONE_APKS < <(find downloaded -type f -name mobile-debug.apk)
-          mapfile -t WEAR_APKS < <(find downloaded -type f -name wear-debug.apk)
-          [[ ${#PHONE_APKS[@]} -eq 1 && ${#WEAR_APKS[@]} -eq 1 ]] || { echo 'Expected one phone and one Wear APK'; exit 1; }
-          cp "${PHONE_APKS[0]}" release-assets/PawHero-0.14.1-portal-collision.apk
-          cp "${WEAR_APKS[0]}" release-assets/PawHero-Wear-0.14.1.apk
+          mkdir release-assets
+          ln native-apk/mobile-debug.apk release-assets/PawHero-0.14.1-portal-collision.apk
+          ln native-apk/wear-debug.apk release-assets/PawHero-Wear-0.14.1.apk
           git archive --format=zip --prefix=PawHero/ --output=release-assets/PawHero-AndroidStudio-0.14.1-portal-collision.zip HEAD
-          python3 - <<'PY'
+          python3 - <<'PYCODE'
           from pathlib import Path
-          import hashlib, json, os, subprocess, zipfile
-          evidence = Path('build/device-smoke-portal-collision/combined-report.json')
-          native = json.loads(evidence.read_text()) if evidence.is_file() else None
-          assert native is not None and native.get('success') is True, 'Complete native evidence is required for delivery'
-          if os.environ.get('RUN_NATIVE') == 'true':
-              assert native is not None and native.get('success') is True
+          import hashlib, json, os, subprocess, sys, zipfile
+          sys.path.insert(0, 'tools')
+          from attach_portal_ci_evidence import EvidenceContext, validate_units
+          source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          run = os.environ['GITHUB_RUN_ID']
+          assert os.environ['SOURCE_RUN_ID'] == run, 'Only current-run builds are eligible'
           phone = Path('release-assets/PawHero-0.14.1-portal-collision.apk')
           with phone.open('rb') as stream:
               phone_sha = hashlib.file_digest(stream, 'sha256').hexdigest()
-          if native is not None:
-              assert native['phone_apk_sha256'] == phone_sha
-              assert native['full_baseline_success'] is True
-              assert native['fresh_storybook_success'] is True
-              assert native['fresh_world_chrome_success'] is True
-              assert native['fresh_portal_collision_success'] is True
-              assert native['baseline_reused'] is False
-              assert str(native['apk_build_run']) == os.environ['SOURCE_RUN_ID']
-              assert native.get('diagnostic_only', False) is False
-              if os.environ.get('RUN_NATIVE') == 'true':
-                  assert str(native['verification_run']) == os.environ['GITHUB_RUN_ID']
-              else:
-                  assert str(native['verification_run']) == os.environ['SOURCE_RUN_ID']
-          verification = {'success': True, 'project_source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), 'apk_build_run': os.environ['SOURCE_RUN_ID'], 'verification_run': os.environ['GITHUB_RUN_ID'], 'phone_apk_sha256': phone_sha, 'native_report': native, 'prior_native_verified_by_job_guard': native is None, 'scope': 'Generated build evidence; application sources in this archive match project_source_commit.'}
+          context = EvidenceContext(source, run, os.environ['GITHUB_RUN_ATTEMPT'], phone_sha, False)
+          context.validate()
+          units = json.loads(Path('build/unit-tests-summary.json').read_text())
+          validate_units(units, context)
+          native = json.loads(Path('build/device-smoke-portal-collision/combined-report.json').read_text())
+          for field in ('success', 'full_baseline_success', 'fresh_storybook_success', 'fresh_world_chrome_success', 'fresh_portal_collision_success'):
+              assert native.get(field) is True, 'Full native gate missing: ' + field
+          assert native.get('baseline_reused') is False
+          assert native.get('diagnostic_only', False) is False
+          assert native.get('phone_apk_sha256') == phone_sha
+          assert str(native.get('apk_build_run')) == run
+          assert str(native.get('verification_run')) == run
+          uploaded = json.loads(Path('build/native-evidence-upload.json').read_text())
+          for field, expected in context.__dict__.items():
+              assert uploaded.get(field) == expected, 'Uploaded evidence binding mismatch: ' + field
+          assert uploaded.get('kind') == 'private-draft-native-evidence'
+          assert uploaded.get('name') == context.filename
+          assert type(uploaded.get('asset_id')) is int and uploaded['asset_id'] > 0
+          verification = {'success': True, 'project_source_commit': source, 'apk_build_run': run,
+                          'verification_run': run, 'phone_apk_sha256': phone_sha, 'native_report': native,
+                          'unit_tests': units, 'native_evidence': uploaded, 'prior_native_verified_by_job_guard': False,
+                          'scope': 'Generated build evidence; application sources in this archive match project_source_commit.'}
           with zipfile.ZipFile('release-assets/PawHero-AndroidStudio-0.14.1-portal-collision.zip', 'a', compression=zipfile.ZIP_DEFLATED) as archive:
               archive.writestr('PawHero/BUILD-VERIFICATION.json', json.dumps(verification, indent=2) + '\n')
-          PY
+          PYCODE
           (
             cd release-assets
             sha256sum PawHero-0.14.1-portal-collision.apk PawHero-Wear-0.14.1.apk PawHero-AndroidStudio-0.14.1-portal-collision.zip > SHA256SUMS.txt

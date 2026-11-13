@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ inputs.practice_diagnostic && 'practice' || 'full' }}
+  group: android-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ inputs.practice_diagnostic && 'practice' || 'full' }}${{ (github.head_ref == 'codex/pawhero-portal-collision-0.14.1' || github.ref_name == 'codex/pawhero-portal-collision-0.14.1') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
