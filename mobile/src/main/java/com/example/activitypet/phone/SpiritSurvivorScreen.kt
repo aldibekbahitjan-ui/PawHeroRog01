@@ -2656,7 +2656,13 @@ private fun SpiritRunView(
                     enemy.kind == EnemyKind.BOSS &&
                     enemy.bossId == BossId.BANSHI &&
                     (enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f)
-                enemy.position = clampInsideWorld(enemy.position + dir * push, worldWidth, worldHeight)
+                val repelTarget = clampInsideWorld(enemy.position + dir * push, worldWidth, worldHeight)
+                val resolvedRepulse = SurvivorCollisionRules.move(
+                    enemy.position.x, enemy.position.y, repelTarget.x, repelTarget.y,
+                    worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices,
+                    (enemy.radius * .6f).coerceIn(10f, 28f),
+                )
+                enemy.position = Vec2(resolvedRepulse.x, resolvedRepulse.y)
                 if (repelledIncorporealBanshi) {
                     enemy.banshiChaseTimer = 0f
                     enemy.banshiChokeTimer = 0f
