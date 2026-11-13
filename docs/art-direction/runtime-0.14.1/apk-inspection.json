@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "signature_verified": true,
+  "CRC_verified": true,
+  "package": "com.pawhero.rog",
+  "version_code": 141,
+  "version_name": "0.14.1-portal-collision",
+  "source_commit": "ce81bb06eb5e03698703f633c0461e4588190642",
+  "phone_apk_sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+  "size": 392794751,
+  "local_path": "/workspace/work/releases/PawHero-0.14.1-portal-collision.apk"
+}

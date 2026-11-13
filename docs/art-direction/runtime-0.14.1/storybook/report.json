@@ -1,0 +1,67 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "coach-01-lumi-chat",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "coach-02-draft-input",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "coach-draft-only",
+      "details": "Typed and cleared a real draft; send availability changed; no request sent and chat history unchanged"
+    },
+    {
+      "step": "coach-03-technique-training",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "coach-04-workout-entry",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "coach-05-camera-return",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "coach-actions",
+      "details": "Technique/workout controls opened real training; photo action returned without granting camera or starting an AI request"
+    },
+    {
+      "step": "journal-01-overview",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "journal-02-water-added",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "journal-03-manual-meal",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "journal-04-saved-record",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "journal-05-historical-selection",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "journal-05b-back-to-today",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "journal-06-restored",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "journal-real-persistence",
+      "details": "{\"water_before_ml\": 250, \"water_after_ml\": 500, \"meal_name\": \"Oatmeal\", \"added_calories\": 420, \"same_saved_meal_id_after_restart\": true, \"fixture\": false}"
+    }
+  ],
+  "scope": "Actual UI only: coach draft/input, training entry and photo return; journal +250ml, manual 420kcal meal, previous-week/date selection, return to today and persistence after force-stop. No substituted state, live AI request, camera pose quality, physical integrations, frame-rate or gameplay-balance coverage."
+}

@@ -1,0 +1,59 @@
+{
+  "success": true,
+  "project_source_commit": "ce81bb06eb5e03698703f633c0461e4588190642",
+  "apk_build_run": "43475091977",
+  "verification_run": "43475091977",
+  "phone_apk_sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+  "native_report": {
+    "success": true,
+    "baseline_reused": false,
+    "phone_apk_sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+    "apk_build_run": "43475091977",
+    "verification_run": "43475091977",
+    "full_baseline_success": true,
+    "fresh_storybook_success": true,
+    "fresh_world_chrome_success": true,
+    "fresh_portal_collision_success": true
+  },
+  "unit_tests": {
+    "success": true,
+    "source_commit": "ce81bb06eb5e03698703f633c0461e4588190642",
+    "workflow_run": "43475091977",
+    "modules": {
+      "shared": {
+        "tests": 103,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 13
+      },
+      "mobile": {
+        "tests": 37,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "suites": 5
+      }
+    },
+    "totals": {
+      "tests": 140,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "native_evidence": {
+    "kind": "private-draft-native-evidence",
+    "name": "PawHero-portal-collision-native-evidence-43475091977-a1.zip",
+    "asset_id": 744656780,
+    "size": 63774930,
+    "sha256": "f0e7bbd08b864a4496d7931e883977c3216e6e44ccc45675824c4bc80357e3b0",
+    "source_commit": "ce81bb06eb5e03698703f633c0461e4588190642",
+    "workflow_run_id": "43475091977",
+    "workflow_attempt": "1",
+    "phone_apk_sha256": "90e1de4034ab31f5833621c17f5c5965b7d0aa2ed0101e9a1b0f953dadd5cbb1",
+    "diagnostic_only": false
+  },
+  "prior_native_verified_by_job_guard": false,
+  "scope": "Generated build evidence; application sources in this archive match project_source_commit."
+}
