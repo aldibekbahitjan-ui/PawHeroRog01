@@ -26,8 +26,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 141
-        versionName = "0.14.1-portal-collision"
+        versionCode = 150
+        versionName = "0.15.0-expeditions"
         
         // Kept empty for source compatibility. Provider credentials belong on the server.
         buildConfigField("String", "GEMINI_API_KEY", "\"\"")

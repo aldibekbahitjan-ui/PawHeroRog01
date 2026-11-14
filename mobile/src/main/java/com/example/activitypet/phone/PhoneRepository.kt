@@ -17,6 +17,11 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.activitypet.engine.FallenHeroSnapshot
+import com.example.activitypet.engine.ExpeditionCampaignState
+import com.example.activitypet.engine.ExpeditionEconomy
+import com.example.activitypet.engine.ExpeditionResult
+import com.example.activitypet.engine.ExpeditionRules
+import com.example.activitypet.engine.MaterialRetentionRules
 import com.example.activitypet.engine.EchoRules
 import com.example.activitypet.engine.ProgressBackupCodec
 import com.example.activitypet.engine.ProgressBackupPreview
@@ -356,6 +361,7 @@ class PhoneRepository private constructor(private val context: Context) {
         val migratedState = state.copy(
             progress = migratedProgress,
             dailyChallenge = normalizedChallenge,
+            expedition = ExpeditionRules.normalizeCampaign(state.expedition),
         )
         val statsDate = migratedState.stats.date
 
@@ -1118,18 +1124,7 @@ class PhoneRepository private constructor(private val context: Context) {
 
     private fun clampMaterialResources(meta: RpgMetaState): RpgMetaState {
         val capacity = materialCapacity(meta)
-        return meta.copy(
-            wood = meta.wood.coerceIn(0, capacity),
-            slime = meta.slime.coerceIn(0, capacity),
-            stone = meta.stone.coerceIn(0, capacity),
-            ironScrap = meta.ironScrap.coerceIn(0, capacity),
-            runeDust = meta.runeDust.coerceIn(0, capacity),
-            spiritShard = meta.spiritShard.coerceIn(0, capacity),
-            toxicSpores = meta.toxicSpores.coerceIn(0, capacity),
-            graveBone = meta.graveBone.coerceIn(0, capacity),
-            wardenSeal = meta.wardenSeal.coerceIn(0, capacity),
-            swampHeart = meta.swampHeart.coerceIn(0, capacity),
-            lichSigil = meta.lichSigil.coerceIn(0, capacity),
+        return MaterialRetentionRules.normalize(meta).copy(
             hunterTrainingLevel = meta.hunterTrainingLevel.coerceIn(0, 5),
             rewardedActionsWatchedToday = meta.rewardedActionsWatchedToday.coerceIn(0, 50),
             moonSeeds = meta.moonSeeds.coerceIn(0, 99),
@@ -1211,7 +1206,7 @@ class PhoneRepository private constructor(private val context: Context) {
         defeatedEchoId: String? = null,
     ): ProgressWriteResult = updateDurably(rewardId) { state ->
         val current = clampMaterialResources(state.rpgMeta)
-        val capacity = materialCapacity(current)
+        val capacity = MaterialRetentionRules.limit(current)
         fun safeDelta(value: Int): Int = value.coerceIn(0, capacity)
         val runId = rewardId?.removeSuffix(":complete")
         val hasWorkshopPreparation = runId != null && WorkshopRules.runPreparation(current, runId) != null
@@ -1252,6 +1247,42 @@ class PhoneRepository private constructor(private val context: Context) {
         )
     }
 
+    /** Select only already unlocked maps; selecting never creates or resumes a live run. */
+    @Synchronized
+    fun selectExpeditionLevel(levelId: Int): ProgressWriteResult {
+        val campaign = ExpeditionRules.normalizeCampaign(_state.value.expedition)
+        if (levelId !in 1..campaign.unlockedLevelId) return ProgressWriteResult.FAILED
+        if (campaign.selectedLevelId == levelId) return ProgressWriteResult.ALREADY_APPLIED
+        return updateDurably(null) { it.copy(expedition = campaign.copy(selectedLevelId = levelId)) }
+    }
+
+    /** Rewards, latest echo, unlocks and both receipt ledgers commit in the same atomic blob. */
+    @Synchronized
+    fun finishExpedition(result: ExpeditionResult): ProgressWriteResult {
+        if (!result.valid() || result.generation != progressGeneration) return ProgressWriteResult.FAILED
+        val campaign = ExpeditionRules.normalizeCampaign(_state.value.expedition)
+        if (result.levelId > campaign.unlockedLevelId) return ProgressWriteResult.FAILED
+        if (result.runId in campaign.appliedResultIds) return ProgressWriteResult.ALREADY_APPLIED
+        return try {
+            // Validate inventory limits before the transform; an overflowing result remains pending.
+            ExpeditionEconomy.apply(_state.value, result)
+            updateDurably("expedition:${result.runId}:complete") { ExpeditionEconomy.apply(it, result) }
+        } catch (_: IllegalArgumentException) {
+            ProgressWriteResult.FAILED
+        }
+    }
+
+    /** Echo retirement survives a process close without becoming an in-map checkpoint. */
+    @Synchronized
+    fun retireExpeditionEcho(echoId: String, expectedGeneration: Long = progressGeneration): ProgressWriteResult {
+        if (expectedGeneration != progressGeneration || !echoId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return ProgressWriteResult.FAILED
+        val campaign = ExpeditionRules.normalizeCampaign(_state.value.expedition)
+        if (campaign.latestEcho?.id != echoId) return ProgressWriteResult.ALREADY_APPLIED
+        return updateDurably("expedition:echo:$echoId:defeated") {
+            if (it.expedition.latestEcho?.id == echoId) it.copy(expedition = it.expedition.copy(latestEcho = null)) else it
+        }
+    }
+
     fun saveFallenHero(snapshot: FallenHeroSnapshot): ProgressWriteResult {
         val normalized = EchoRules.normalize(snapshot)
         if (normalized.id.isBlank()) return ProgressWriteResult.FAILED
@@ -1270,7 +1301,7 @@ class PhoneRepository private constructor(private val context: Context) {
         enemyIds: List<String> = emptyList(),
     ): ProgressWriteResult = updateDurably(rewardId) { state ->
         val meta = clampMaterialResources(state.rpgMeta)
-        val capacity = materialCapacity(meta)
+        val capacity = MaterialRetentionRules.limit(meta)
         val loot = WorkshopMonsterLoot.forEnemies(enemyIds, rare)
         fun gain(current: Int, id: String) = boundedAdd(current, loot[id] ?: 0, capacity)
         val updated = meta.copy(
@@ -1304,7 +1335,7 @@ class PhoneRepository private constructor(private val context: Context) {
 
     fun completeRogBoardRun(mapLabel: String, heroLevel: Int, rewardId: String? = null): ProgressWriteResult = updateDurably(rewardId) { state ->
         val meta = clampMaterialResources(state.rpgMeta)
-        val capacity = materialCapacity(meta)
+        val capacity = MaterialRetentionRules.limit(meta)
         val nextRun = boundedAdd(meta.totalRuns, 1, 1_000_000_000)
         val levelBonus = heroLevel.coerceIn(1, 12)
         val harvestBonus = if (meta.druidBlessingId == "harvest") 1 else 0
@@ -1399,7 +1430,7 @@ class PhoneRepository private constructor(private val context: Context) {
     fun claimHunterMission() = updateState { state ->
         val meta = clampMaterialResources(state.rpgMeta)
         if (meta.hunterMissionId.isBlank() || System.currentTimeMillis() < meta.hunterMissionEndAt) return@updateState state
-        val capacity = materialCapacity(meta)
+        val capacity = MaterialRetentionRules.limit(meta)
         val level = meta.hunterTrainingLevel.coerceIn(0, 5)
         val updated = when (meta.hunterMissionId) {
             "forest" -> meta.copy(
@@ -1959,6 +1990,7 @@ class PhoneRepository private constructor(private val context: Context) {
         // Only a durable replacement can invalidate the previous local run and images.
         RogCheckpointStore.get(context).clear()
         SurvivorResultStore.clearAll(context)
+        ExpeditionResultStore.clearAll(context)
         context.getSharedPreferences("pawhero_survivor_legacy_v1", Context.MODE_PRIVATE).edit().clear().commit()
         File(context.filesDir, "meal_photos").deleteRecursively()
         AiGatewaySession.clear()
@@ -2156,19 +2188,7 @@ class PhoneViewModel(app: android.app.Application) : AndroidViewModel(app) {
     private fun materialCapacity(meta: RpgMetaState): Int = storageCapacityForLevel(if (meta.storageBuilt) meta.storageLevel else 0)
 
     private fun clampMaterialResources(meta: RpgMetaState): RpgMetaState {
-        val capacity = materialCapacity(meta)
-        return meta.copy(
-            wood = meta.wood.coerceIn(0, capacity),
-            slime = meta.slime.coerceIn(0, capacity),
-            stone = meta.stone.coerceIn(0, capacity),
-            ironScrap = meta.ironScrap.coerceIn(0, capacity),
-            runeDust = meta.runeDust.coerceIn(0, capacity),
-            spiritShard = meta.spiritShard.coerceIn(0, capacity),
-            toxicSpores = meta.toxicSpores.coerceIn(0, capacity),
-            graveBone = meta.graveBone.coerceIn(0, capacity),
-            wardenSeal = meta.wardenSeal.coerceIn(0, capacity),
-            swampHeart = meta.swampHeart.coerceIn(0, capacity),
-            lichSigil = meta.lichSigil.coerceIn(0, capacity),
+        return MaterialRetentionRules.normalize(meta).copy(
             hunterTrainingLevel = meta.hunterTrainingLevel.coerceIn(0, 5),
             rewardedActionsWatchedToday = meta.rewardedActionsWatchedToday.coerceIn(0, 50),
         )

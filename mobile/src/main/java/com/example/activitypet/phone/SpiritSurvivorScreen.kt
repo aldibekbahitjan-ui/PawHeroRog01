@@ -89,6 +89,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
+import com.example.activitypet.engine.ExpeditionEcho
+import com.example.activitypet.engine.ExpeditionResult
+import com.example.activitypet.engine.ExpeditionOutcome
+import com.example.activitypet.engine.ExpeditionRules
+import com.example.activitypet.engine.ExpeditionPoint
+import com.example.activitypet.engine.ExpeditionPursuitState
 import com.example.activitypet.engine.EngineResult
 import com.example.activitypet.engine.PresentationMotion
 import com.example.activitypet.engine.SurvivorStepClock
@@ -505,6 +511,10 @@ private data class Enemy(
     val color: Color,
     val kind: EnemyKind,
     val legacyHero: FallenHeroSnapshot? = null,
+    val expeditionEcho: ExpeditionEcho? = null,
+    val home: Vec2 = position,
+    var pursuit: ExpeditionPursuitState = ExpeditionPursuitState(),
+    var expeditionFamily: String = "",
     var hitFlash: Float = 0f,
     var attackCooldown: Float = 0f,
     var dashCooldown: Float = 0f,
@@ -860,6 +870,7 @@ private fun buildUpgradeChoices(
     dragonSideWave: Boolean,
     wukongDoubleStrike: Boolean,
     wukongSpin: Boolean,
+    abilitiesOnly: Boolean = false,
 ): List<UpgradeOption> {
     val pool = mutableListOf<UpgradeOption>()
     listOf(
@@ -887,7 +898,7 @@ private fun buildUpgradeChoices(
         }
     }
 
-    return pool.shuffled(random).take(3)
+    return pool.filter { !abilitiesOnly || it.kind !in setOf(UpgradeKind.GUARDIAN_PATH, UpgradeKind.BOSS_HUNTER_PATH, UpgradeKind.SPIRIT_BOND_PATH) }.shuffled(random).take(3)
 }
 
 @Composable
@@ -949,6 +960,12 @@ fun SpiritSurvivorScreen(
     riftPactId: String = "druid_guidance",
     testLabMode: Boolean = false,
     practiceBossId: String? = null,
+    expeditionLevel: Int? = null,
+    expeditionEcho: ExpeditionEcho? = null,
+    expeditionRunId: String = "",
+    expeditionGeneration: Long = 0L,
+    onExpeditionFinished: suspend (ExpeditionResult) -> Boolean = { false },
+    onReturnToSettlement: () -> Unit = {},
 ) {
     val practiceBoss = BossId.entries.firstOrNull { it.name == practiceBossId }
     if (practiceBossId != null && practiceBoss == null) {
@@ -1057,7 +1074,7 @@ fun SpiritSurvivorScreen(
                 mapBackground = mapBackground,
                 seed = seed,
                 bossDamageMultiplier = bossEquipmentDamageMultiplier,
-                runMaterialCapacity = when ((if (meta.storageBuilt) meta.storageLevel else 0).coerceIn(0, 7)) { 0 -> 25; 1 -> 100; 2 -> 250; 3 -> 500; 4 -> 1000; 5 -> 2000; 6 -> 4000; else -> 7500 },
+                runMaterialCapacity = if (expeditionLevel != null) 1_000_000_000 else when ((if (meta.storageBuilt) meta.storageLevel else 0).coerceIn(0, 7)) { 0 -> 25; 1 -> 100; 2 -> 250; 3 -> 500; 4 -> 1000; 5 -> 2000; 6 -> 4000; else -> 7500 },
                 activeCombatKit = workshopPreparation?.combatKit ?: meta.activeCombatKit,
                 activeRunPotions = activeRunPotions,
                 workshopBonuses = workshopBonuses,
@@ -1069,6 +1086,9 @@ fun SpiritSurvivorScreen(
                 craftedForgeItemIds = meta.craftedForgeItemIds.filterNot { id -> WorkshopRules.gear.any { it.id == id } },
                 testLabMode = testLabMode && practiceBoss == null,
                 practiceBossId = practiceBoss,
+                expeditionLevel = expeditionLevel, expeditionEcho = expeditionEcho,
+                expeditionRunId = expeditionRunId, expeditionGeneration = expeditionGeneration,
+                onExpeditionFinished = onExpeditionFinished, onReturnToSettlement = onReturnToSettlement,
                 onCompleted = { summary, fallenHero ->
                     if (SurvivorWorldRules.rewardsAllowed(practiceBossId)) {
                         onSaveRun(summary.bestTimeSeconds, summary.kills, summary.crystals, summary.wave, summary.resources,
@@ -1702,13 +1722,21 @@ private fun SpiritRunView(
     craftedForgeItemIds: List<String>,
     testLabMode: Boolean,
     practiceBossId: BossId?,
+    expeditionLevel: Int?,
+    expeditionEcho: ExpeditionEcho?,
+    expeditionRunId: String,
+    expeditionGeneration: Long,
+    onExpeditionFinished: suspend (ExpeditionResult) -> Boolean,
+    onReturnToSettlement: () -> Unit,
     onCompleted: suspend (RunSummary, FallenHeroSnapshot) -> Boolean,
     onExit: (RunSummary) -> Unit,
     onBackToLobby: () -> Unit,
 ) {
     val legacyContext = LocalContext.current
     val legacyStore = remember { SurvivorLegacyStore(legacyContext) }
-    val previousHero = remember(seed, practiceBossId) { if (practiceBossId == null) legacyStore.load() else null }
+    val expedition = remember(seed, expeditionLevel) { expeditionLevel?.let { ExpeditionSession(it, seed, expeditionEcho) } }
+    val expeditionArt = rememberExpeditionWorldArt()
+    val previousHero = remember(seed, practiceBossId) { if (practiceBossId == null && expedition == null) legacyStore.load() else null }
     var previousHeroSpawned by remember(seed) { mutableStateOf(false) }
     val runLifecycle = LocalLifecycleOwner.current
     var lifecycleActive by remember { mutableStateOf(runLifecycle.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -1758,12 +1786,12 @@ private fun SpiritRunView(
     val frostRuneDamageMul = if (hasFrostRuneBinding) 1.08f else 1f
     val frostRuneControlMul = if (hasFrostRuneBinding) 1.28f else 1f
     val arcaneOverloadDamageMul = if (hasArcaneOverload) 1.12f else 1f
-    val skill1Title = if (isMageCaster) "Flame Rune" else "Rift"
-    val skill2Title = if (isMageCaster) "Frost Rune" else "Fireball"
-    val skill3Title = if (isMageCaster) "Cast Spell" else "Push"
+    val skill1Title = if (expedition != null) "Рывок" else if (isMageCaster) "Flame Rune" else "Rift"
+    val skill2Title = if (expedition != null) "Щит" else if (isMageCaster) "Frost Rune" else "Fireball"
+    val skill3Title = if (expedition != null) "Импульс" else if (isMageCaster) "Cast Spell" else "Push"
     val kitStatusText = if (isMageCaster) "Руны пламени и инея готовы" else null
-    val worldWidth = 2816f
-    val worldHeight = 4224f
+    val worldWidth = expedition?.layout?.worldWidth ?: 2816f
+    val worldHeight = expedition?.layout?.worldHeight ?: 4224f
     val random = remember(seed) { Random(seed) }
     val context = LocalContext.current
     val isDeadLake = theme.type == BiomeType.DEAD_LAKE
@@ -1779,16 +1807,16 @@ private fun SpiritRunView(
     val terrainSprites = remember { loadTerrainSprites(context) }
     val sanctuarySprites = remember { loadSanctuarySprites(context) }
     val obstacles = remember(seed, theme.type, practiceBossId) {
-        if (practiceBossId == null) generateObstacles(seed, worldWidth, worldHeight, theme)
+        if (expedition != null) emptyList() else if (practiceBossId == null) generateObstacles(seed, worldWidth, worldHeight, theme)
         else SurvivorWorldRules.practiceProps(worldWidth * .5f, worldHeight * .5f).map {
             ObstacleRect(it.x, it.y, it.width, it.height, ObstacleKind.valueOf(it.kind))
         }
     }
-    val terrainZones = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null) generateTerrainZones(seed, worldWidth, worldHeight, theme, obstacles) else emptyList() }
-    val hazards = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null) generateHazards(seed, worldWidth, worldHeight, theme) else emptyList() }
-    val shrines = remember(seed, theme.type, sanctuarySprites.size, practiceBossId) { if (practiceBossId == null) generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size, obstacles) else emptyList() }
+    val terrainZones = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null && expedition == null) generateTerrainZones(seed, worldWidth, worldHeight, theme, obstacles) else emptyList() }
+    val hazards = remember(seed, theme.type, practiceBossId) { if (practiceBossId == null && expedition == null) generateHazards(seed, worldWidth, worldHeight, theme) else emptyList() }
+    val shrines = remember(seed, theme.type, sanctuarySprites.size, practiceBossId) { if (practiceBossId == null && expedition == null) generateShrines(seed, worldWidth, worldHeight, theme, sanctuarySprites.size, obstacles) else emptyList() }
     val decor = remember(seed, theme.type, decorSprites.size, practiceBossId) {
-        generateDecor(seed, worldWidth, worldHeight, theme, decorSprites, obstacles, hazards, shrines)
+        if (expedition != null) emptyList() else generateDecor(seed, worldWidth, worldHeight, theme, decorSprites, obstacles, hazards, shrines)
     }
 
     // Cache the exact bases once. Healing shrines, loot and visual effects never enter this list.
@@ -1804,9 +1832,13 @@ private fun SpiritRunView(
             }
         }
     }
-    val solidObjects = remember(solidObstacles, solidDecor) { solidObstacles + solidDecor.filterNotNull() }
+    val expeditionSolids = remember(expedition?.phase, expedition?.objectives?.currentZoneId, expedition?.objectives?.currentZone?.roomIndex, expedition?.objectives?.bossDefeated) {
+        expedition?.solidObjects().orEmpty()
+    }
+    val solidObjects = remember(solidObstacles, solidDecor, expeditionSolids) { solidObstacles + solidDecor.filterNotNull() + expeditionSolids }
+    val latestSolidObjects by rememberUpdatedState(solidObjects)
 
-    var player by remember { mutableStateOf(Vec2(worldWidth / 2f, worldHeight / 2f)) }
+    var player by remember { mutableStateOf(expedition?.layout?.start?.let { Vec2(it.x, it.y) } ?: Vec2(worldWidth / 2f, worldHeight / 2f)) }
     var dragVector by remember { mutableStateOf(Vec2.Zero) }
     var hp by remember { mutableFloatStateOf(stats.maxHp) }
     var emergencyFlaskAvailable by remember(seed, hasHealingFlask) { mutableStateOf(hasHealingFlask) }
@@ -1859,10 +1891,16 @@ private fun SpiritRunView(
     var exitSubmitted by remember { mutableStateOf(false) }
     var deathSummary by remember { mutableStateOf<RunSummary?>(null) }
     var fallenSnapshot by remember { mutableStateOf<FallenHeroSnapshot?>(null) }
+    var expeditionResult by remember { mutableStateOf<ExpeditionResult?>(null) }
+    val latestOnExpeditionFinished by rememberUpdatedState(onExpeditionFinished)
     var resultSaved by remember { mutableStateOf<Boolean?>(null) }
     var resultRetry by remember { mutableIntStateOf(0) }
     val latestOnCompleted by rememberUpdatedState(onCompleted)
-    LaunchedEffect(deathSummary, resultRetry) {
+    LaunchedEffect(deathSummary, expeditionResult, resultRetry) {
+        if (expeditionResult != null) {
+            resultSaved = try { latestOnExpeditionFinished(expeditionResult!!) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+            return@LaunchedEffect
+        }
         if (practiceBossId != null) return@LaunchedEffect
         val summary = deathSummary ?: return@LaunchedEffect
         val fallen = fallenSnapshot ?: return@LaunchedEffect
@@ -1876,6 +1914,8 @@ private fun SpiritRunView(
         }
     }
     var riftCooldown by remember { mutableFloatStateOf(0f) }
+    var shieldCooldown by remember { mutableFloatStateOf(0f) }
+    val suspendedOverworld = remember(seed) { mutableListOf<Enemy>() }
     var fireballCooldown by remember { mutableFloatStateOf(0f) }
     var pulseCooldown by remember { mutableFloatStateOf(0f) }
     var riftCooldownBonus by remember { mutableFloatStateOf(0f) }
@@ -1984,7 +2024,7 @@ private fun SpiritRunView(
     var catchUpTeleportsThisFrame = 0
 
     fun isInsideObstacle(position: Vec2): Boolean {
-        return SurvivorCollisionRules.firstBlocking(position.x, position.y, 14f, solidObjects, destroyedSoulDecorIndices) != null
+        return SurvivorCollisionRules.firstBlocking(position.x, position.y, 14f, latestSolidObjects, destroyedSoulDecorIndices) != null
     }
 
     fun terrainAt(position: Vec2): TerrainKind? {
@@ -2096,6 +2136,7 @@ private fun SpiritRunView(
     }
 
     fun catchUpTeleportIfNeeded(enemy: Enemy) {
+        if (expedition != null) return
         if (catchUpTeleportsThisFrame >= 6) return
 
         val distanceFromPlayer = (enemy.position - player).length()
@@ -2117,13 +2158,13 @@ private fun SpiritRunView(
 
     fun pushPlayerOutOfObstacle(position: Vec2): Vec2 {
         val resolved = SurvivorCollisionRules.move(position.x, position.y, position.x, position.y,
-            worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices)
+            worldWidth, worldHeight, latestSolidObjects, destroyedSoulDecorIndices)
         return Vec2(resolved.x, resolved.y)
     }
 
     fun moveWithCollision(current: Vec2, desired: Vec2, dash: Boolean = false): Vec2 {
         val resolved = SurvivorCollisionRules.move(current.x, current.y, desired.x, desired.y,
-            worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices)
+            worldWidth, worldHeight, latestSolidObjects, destroyedSoulDecorIndices)
         if (resolved.blockedKind != null && (desired - current).length() > .001f) {
             if (dash) dashCollisionBlocks++ else walkCollisionBlocks++
             lastCollisionKind = resolved.blockedKind
@@ -2207,6 +2248,21 @@ private fun SpiritRunView(
             enemy.surroundOffsetScale = 0.86f + random.nextFloat() * 0.28f
         }
         return enemy
+    }
+
+    fun createExpeditionMonster(pos: Vec2, index: Int = random.nextInt(1000)): Enemy {
+        val definition = expedition!!.definition
+        val family = definition.enemyFamilies[index.mod(definition.enemyFamilies.size)].name
+        val kind = when (family) {
+            "HEXER" -> EnemyKind.CASTER
+            "GARGOYLE" -> EnemyKind.TANK
+            "GOBLIN" -> if (index % 3 == 0) EnemyKind.ELITE else EnemyKind.SCOUT
+            "MUSHROOM" -> EnemyKind.TANK
+            else -> EnemyKind.SCOUT
+        }
+        val base = createNormalEnemy(kind, pos)
+        val health = base.maxHp * definition.enemyHealthMultiplier
+        return base.copy(hp = health, maxHp = health, visualLastHp = health, home = pos, expeditionFamily = family)
     }
 
     fun createBoss(bossId: BossId, pos: Vec2): Enemy {
@@ -2659,7 +2715,7 @@ private fun SpiritRunView(
                 val repelTarget = clampInsideWorld(enemy.position + dir * push, worldWidth, worldHeight)
                 val resolvedRepulse = SurvivorCollisionRules.move(
                     enemy.position.x, enemy.position.y, repelTarget.x, repelTarget.y,
-                    worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices,
+                    worldWidth, worldHeight, latestSolidObjects, destroyedSoulDecorIndices,
                     (enemy.radius * .6f).coerceIn(10f, 28f),
                 )
                 enemy.position = Vec2(resolvedRepulse.x, resolvedRepulse.y)
@@ -2909,6 +2965,62 @@ private fun SpiritRunView(
         )
     }
 
+    fun expeditionResources(): List<Int> = with(runResources) { listOf(wood, slime, stone, ironScrap, runeDust, spiritShard, toxicSpores, graveBone, wardenSeal, swampHeart, lichSigil) }
+
+    fun expeditionSnapshot(): ExpeditionEcho = ExpeditionRules.normalizeEcho(ExpeditionEcho(
+        id = "${expeditionRunId.ifBlank { seed.toString() }}-echo", levelId = expedition!!.definition.id,
+        zoneId = expedition.objectives.currentZoneId, roomIndex = expedition.objectives.currentZone?.roomIndex ?: 0,
+        x = player.x, y = player.y, bossDeath = expedition.phase == ExpeditionPhase.BOSS,
+        name = "Прежний герой · ур. $level", heroLevel = level,
+        maxHp = stats.maxHp + bonusHp, damage = stats.damage * damageMul,
+        moveSpeed = stats.moveSpeed * moveSpeedMul * potionMoveSpeedMul * pactMoveSpeedMul * theme.heroMoveFactor,
+        attackInterval = (stats.attackInterval / attackSpeedMul).coerceAtLeast(.12f),
+        critChance = (stats.critChance + critBonus).coerceIn(0f, 1f),
+        regenPerSecond = stats.regenPerSecond + runRegenBonus, cooldownFactor = effectiveCooldownFactor,
+        defense = (1f - (1f - stats.defense) * damageTakenMul * pactDamageTakenMul).coerceIn(0f, .99f),
+        abilityLevels = mapOf("blade" to bladeLevel, "fireball" to fireballLevel, "rift" to riftLevel,
+            "pulse" to pulseLevel, "guardian" to guardianLevel, "bossHunter" to bossHunterLevel,
+            "spiritBond" to spiritBondLevel, "foxAfterimage" to if (foxAfterimage) 1 else 0,
+            "foxDoubleDash" to if (foxDoubleDash) 1 else 0, "dragonBurn" to if (dragonBurn) 1 else 0,
+            "dragonSideWave" to if (dragonSideWave) 1 else 0, "wukongDoubleStrike" to if (wukongDoubleStrike) 1 else 0,
+            "wukongSpin" to if (wukongSpin) 1 else 0),
+        combatKit = activeCombatKit.name, createdAt = System.currentTimeMillis(),
+    ))
+
+    fun finishExpedition(outcome: ExpeditionOutcome) {
+        val session = expedition ?: return
+        if (runFinished || expeditionResult != null) return
+        val shadow = if (outcome == ExpeditionOutcome.DEATH) expeditionSnapshot() else null
+        expeditionResult = ExpeditionResult(runId = expeditionRunId.ifBlank { "expedition-$seed" }, generation = expeditionGeneration,
+            levelId = session.definition.id, outcome = outcome,
+            resources = if (outcome == ExpeditionOutcome.ABANDON) List(11) { 0 } else expeditionResources(),
+            crystals = crystals, kills = kills, elapsedSeconds = elapsed.toInt(), latestEcho = shadow, defeatedEchoId = defeatedEchoId)
+        if (outcome == ExpeditionOutcome.DEATH) deathSummary = runSummary()
+        runFinished = true
+        clearCombatStateAfterRun()
+    }
+
+    fun activateExpedition(interaction: ExpeditionInteraction) {
+        val session = expedition ?: return
+        if (paused || runFinished || !interaction.enabled) return
+        val before = session.phase
+        val destination = session.activate(interaction)
+        val after = session.phase
+        if (destination != null) {
+            if (before == ExpeditionPhase.OVERWORLD && after != ExpeditionPhase.OVERWORLD) {
+                suspendedOverworld.clear(); suspendedOverworld.addAll(enemies.filter { it.hp > 0f })
+            }
+            if (before == ExpeditionPhase.ROOM && enemies.any { it.expeditionEcho != null && it.hp > 0f }) session.echoSpawned = false
+            enemies.clear(); pendingEnemySpawns.clear(); projectiles.clear(); enemySkillShots.clear()
+            bossTelegraphs.clear(); bossLineTelegraphs.clear(); bossArcWaves.clear(); bossGroundWaves.clear()
+            areaEffects.clear(); pickups.clear(); defeatedEnemyVisuals.clear()
+            if (after == ExpeditionPhase.OVERWORLD) { enemies.addAll(suspendedOverworld.filter { it.hp > 0f }); suspendedOverworld.clear() }
+            player = Vec2(destination.x, destination.y); dragVector = Vec2.Zero
+            playerRootTimer = 0f; playerStunTimer = 0f; persistentPoisonActive = false
+            timedPoisonTimer = 0f; playerBleedTimer = 0f; huntersMarkTimer = 0f
+        }
+    }
+
     fun finishRunOnce() {
         if (runFinished || deathSummary != null) return
         if (practiceBossId != null) {
@@ -2917,6 +3029,7 @@ private fun SpiritRunView(
             clearCombatStateAfterRun()
             return
         }
+        if (expedition != null) { hp = 0f; finishExpedition(ExpeditionOutcome.DEATH); return }
         val summary = runSummary()
         fallenSnapshot = EchoRules.normalize(FallenHeroSnapshot(
             id = seed.toString(), name = "Эхо героя · ур. $level", level = level,
@@ -2963,6 +3076,7 @@ private fun SpiritRunView(
         criticalHit: Boolean = false,
         applyHuntersMark: Boolean = false,
     ) {
+        if (expedition != null && riftShieldTimer > 0f) return
         if (rawDamage > 0f && workshopDodgeChance > 0f && random.nextFloat() < workshopDodgeChance) {
             rpgToast = "Уклонение"; rpgToastTimer = .7f
             return
@@ -3018,6 +3132,40 @@ private fun SpiritRunView(
     }
 
     fun updateBossSkills(enemy: Enemy, dir: Vec2, dt: Float) {
+        enemy.expeditionEcho?.let { shadow ->
+            val combat = ExpeditionRules.echoCombat(shadow)
+            enemy.hp = min(enemy.maxHp, enemy.hp + combat.regenPerSecond * dt)
+            val abilities = combat.abilityLevels
+            val critical = if (random.nextFloat() < combat.critChance) 1.7f else 1f
+            if (enemy.skillACooldown <= 0f) {
+                val blade = abilities["blade"] ?: 1
+                enemySkillShots += EnemySkillShot(enemy.position, dir * 540f, combat.damage * critical,
+                    8f + (blade - 1).coerceAtLeast(0), Color(0xFFC4A5FF), 1.2f)
+                if ((abilities["wukongDoubleStrike"] ?: 0) > 0) enemySkillShots += EnemySkillShot(enemy.position, (dir + Vec2(-dir.y, dir.x) * .12f).normalized() * 540f,
+                    combat.damage * critical, 8f, Color(0xFFC4A5FF), 1.2f)
+                enemy.skillACooldown = combat.attackInterval
+            }
+            if ((abilities["fireball"] ?: 0) > 0 && enemy.skillBCooldown <= 0f) {
+                val rank = abilities["fireball"] ?: 1
+                val radius = 145f * if (rank >= 4) 1.22f else 1f
+                val damage = combat.damage * 1.85f * (if (rank >= 3) 1.25f else 1f) * (if (rank >= 6) 1.30f else 1f)
+                bossTelegraphs += BossAoeTelegraph(player, radius, .65f, .65f, damage, Color(0xFFB794F6))
+                if (rank >= 5) bossTelegraphs += BossAoeTelegraph(player + Vec2(-dir.y, dir.x) * 92f, radius, .85f, .85f, damage * 1.35f / 1.85f, Color(0xFFB794F6))
+                enemy.skillBCooldown = (7f - (if (rank >= 2) 1f else 0f) - (if (rank >= 6) .8f else 0f)).coerceAtLeast(3.4f) * combat.cooldownFactor
+            }
+            if ((abilities["rift"] ?: 0) > 0 && enemy.skillCCooldown <= 0f) {
+                enemy.dashDir = dir; enemy.dashWarmup = .55f; enemy.dashTime = .18f
+                enemy.skillCCooldown = 4.6f * combat.cooldownFactor
+                if ((abilities["foxAfterimage"] ?: 0) > 0) bossTelegraphs += BossAoeTelegraph(enemy.position, 110f, .5f, .5f, combat.damage * 1.2f, Color(0xFFC4A5FF))
+            }
+            if ((abilities["pulse"] ?: 0) > 0 && enemy.skillDCooldown <= 0f) {
+                val rank = abilities["pulse"] ?: 1
+                if ((enemy.position - player).length() < 310f) bossTelegraphs += BossAoeTelegraph(enemy.position,
+                    170f * if (rank >= 2) 1.18f else 1f, .6f, .6f, combat.damage * if (rank >= 3) 1.4f else .35f, Color(0xFFB794F6))
+                enemy.skillDCooldown = 8f * combat.cooldownFactor
+            }
+            return
+        }
         enemy.legacyHero?.let { echo ->
             val echoCombat = EchoRules.combatFor(echo)
             if (enemy.skillACooldown <= 0f) {
@@ -3562,7 +3710,7 @@ private fun SpiritRunView(
             bossBanner = "${bossDisplayName(practiceBossId)} · тренировка без наград"
             bossBannerTimer = 4f
         }
-        if (practiceBossId == null && enemies.isEmpty()) repeat(18) { spawnEnemy() }
+        if (practiceBossId == null && expedition == null && enemies.isEmpty()) repeat(18) { spawnEnemy() }
         if (testLabMode && !testChainInitialized) switchTestBoss(0, resetChain = true)
         while (!runFinished && !exitSubmitted) {
             if (practiceVictory) {
@@ -3602,11 +3750,11 @@ private fun SpiritRunView(
                 defeated.age += dt
                 if (defeated.age >= .36f) defeatedIterator.remove()
             }
-            wave = if (practiceBossId != null) 1 else 1 + (elapsed / 22f).toInt()
+            wave = if (practiceBossId != null) 1 else if (expedition != null) expedition.definition.id + (expedition.objectives.currentZone?.waveIndex ?: 0) else 1 + (elapsed / 22f).toInt()
             bossBannerTimer = max(0f, bossBannerTimer - dt)
             rpgToastTimer = max(0f, rpgToastTimer - dt)
             if (rpgToastTimer <= 0f) rpgToast = null
-            if (!testLabMode && practiceBossId == null) {
+            if (!testLabMode && practiceBossId == null && expedition == null) {
                 if (previousHero != null && EchoRules.shouldSpawn(elapsed, previousHeroSpawned, activeBossExists())) {
                     previousHeroSpawned = true
                     val echoCombat = EchoRules.combatFor(previousHero)
@@ -3689,6 +3837,7 @@ private fun SpiritRunView(
             playerCastGlow = max(0f, playerCastGlow - dt)
             playerHitVisualTimer = max(0f, playerHitVisualTimer - dt)
             riftCooldown -= dt
+            shieldCooldown = max(0f, shieldCooldown - dt)
             fireballCooldown -= dt
             pulseCooldown -= dt
             playerSlowTimer = max(0f, playerSlowTimer - dt)
@@ -3778,8 +3927,97 @@ private fun SpiritRunView(
             playerVisualTravel = (playerVisualTravel + actualPlayerDistance) % 2240f
             playerVisualSpeed = actualPlayerDistance / dt
 
+            expedition?.let { session ->
+                val point = ExpeditionPoint(player.x, player.y)
+                session.discover(point)
+                session.pursued = session.phase == ExpeditionPhase.OVERWORLD && enemies.any { it.hp > 0f && it.pursuit.pursuing }
+                if (!session.initialized) {
+                    session.initialized = true
+                    // Fixed small patrols inhabit the open map; entering a dungeon never starts a global timer.
+                    session.layout.zones.forEachIndexed { index, zone ->
+                        val pos = Vec2(zone.entry.x + if (index % 2 == 0) 265f else -265f, zone.entry.y + 265f)
+                        if (!isInsideObstacle(pos)) enemies += createExpeditionMonster(pos, index)
+                    }
+                }
+                if (session.phase == ExpeditionPhase.ROOM && session.canFight && !session.wavesComplete) {
+                    if (session.waveSpawned && enemies.none { it.hp > 0f && it.expeditionEcho == null }) {
+                        if (session.waveRemaining > 0) {
+                            session.waveDelay -= dt
+                            if (session.waveDelay <= 0f) session.wavePositions(random).forEachIndexed { index, spawn ->
+                                enemies += createExpeditionMonster(Vec2(spawn.x, spawn.y), index + (session.objectives.currentZoneId ?: 0))
+                            }
+                        } else {
+                            session.waveDefeated()
+                            rpgToast = if (session.roomReady) "Комната очищена · выход открыт" else "Волна отражена · приготовься"
+                            rpgToastTimer = 2f
+                        }
+                    }
+                    if (!session.waveSpawned && !session.wavesComplete) {
+                        session.waveDelay -= dt
+                        if (session.waveDelay <= 0f) {
+                            session.waveSpawned = true
+                            session.wavePositions(random).forEachIndexed { index, spawn ->
+                                val pos = Vec2(spawn.x, spawn.y)
+                                enemies += createExpeditionMonster(pos, index + (session.objectives.currentZoneId ?: 0))
+                            }
+                        }
+                    }
+                }
+                if (session.phase == ExpeditionPhase.BOSS && !session.bossSpawned) {
+                    session.bossSpawned = true
+                    val bossId = BossId.valueOf(session.definition.bossId)
+                    enemies += createBoss(bossId, Vec2(session.layout.bossCenter.x, session.layout.bossCenter.y))
+                    bossBanner = bossDisplayName(bossId); bossBannerTimer = 4f
+                }
+                if (session.shouldSpawnEcho(point)) {
+                    session.echoSpawned = true
+                    val shadow = session.echo!!; val combat = ExpeditionRules.echoCombat(shadow)
+                    enemies += Enemy(Vec2(shadow.x, shadow.y), combat.maxHp, combat.maxHp, 28f, combat.moveSpeed,
+                        Color(0xFFB794F6), EnemyKind.BOSS, expeditionEcho = shadow,
+                        baseDamageResistance = combat.defense, skillACooldown = 1f, skillBCooldown = 2f, skillCCooldown = 3f, skillDCooldown = 4f)
+                    bossBanner = "ПРЕЖНИЙ ТЫ · ${shadow.name}"; bossBannerTimer = 4f
+                }
+                if (session.phase == ExpeditionPhase.OVERWORLD) {
+                    session.respawnDelay += dt
+                    if (session.respawnDelay >= 14f && enemies.count { it.hp > 0f } < 8) {
+                        val angle = random.nextFloat() * PI.toFloat() * 2f
+                        val spawn = clampInsideWorld(player + Vec2(cos(angle), sin(angle)) * (1050f + random.nextFloat() * 250f), worldWidth, worldHeight)
+                        val visible = abs(spawn.x - player.x) < 850f && abs(spawn.y - player.y) < 1150f
+                        if (!isInsideObstacle(spawn) && ExpeditionRules.canRespawnOverworld((spawn - player).length(), visible,
+                                enemies.count { it.hp > 0f }, session.respawnDelay)) {
+                            repeat(2) { index ->
+                                val candidate = spawn + Vec2(index * 65f, index * 48f)
+                                if (!isInsideObstacle(candidate)) enemies += createExpeditionMonster(candidate)
+                            }
+                            session.respawnDelay = 0f
+                        }
+                    }
+                    session.layout.resources.forEachIndexed { index, resource ->
+                        if (index !in session.collectedResources && point.distanceTo(resource) < 65f) {
+                            session.collectedResources = session.collectedResources + index
+                            val found = when (index % 4) { 0 -> ResourceBundle(wood = 3); 1 -> ResourceBundle(stone = 3); 2 -> ResourceBundle(ironScrap = 2); else -> ResourceBundle(runeDust = 2) }
+                            runResources = runResources + found; rpgToast = "Найден тайник · ${found.summary()}"; rpgToastTimer = 2f
+                        }
+                    }
+                    session.layout.secrets.forEachIndexed { index, secret ->
+                        if (index !in session.collectedSecrets && point.distanceTo(secret) < 70f) {
+                            session.collectedSecrets = session.collectedSecrets + index
+                            runResources += ResourceBundle(spiritShard = 1, runeDust = 3)
+                            hp = min(stats.maxHp + bonusHp, hp + (stats.maxHp + bonusHp) * .15f)
+                            xp += 6; rpgToast = "Лунный секрет · осколок духа и восстановление"; rpgToastTimer = 3f
+                        }
+                    }
+                }
+                if (session.exitAnimation > 0f) {
+                    session.exitAnimation += dt; dragVector = Vec2.Zero
+                    val portal = Vec2(session.layout.returnPortal.x, session.layout.returnPortal.y)
+                    player += (portal - player) * min(1f, dt * 5f)
+                    if (session.exitAnimation >= 1.1f) { finishExpedition(ExpeditionOutcome.VICTORY) }
+                }
+            }
+
             val bossSpawnPressure = if (activeBossExists()) 0.35f else 1f
-            if (practiceBossId == null && random.nextFloat() < (0.014f * theme.enemySpeedFactor + wave * 0.0007f) * 1.5f * bossSpawnPressure * pactSpawnPressureMul) spawnEnemy()
+            if (practiceBossId == null && expedition == null && random.nextFloat() < (0.014f * theme.enemySpeedFactor + wave * 0.0007f) * 1.5f * bossSpawnPressure * pactSpawnPressureMul) spawnEnemy()
 
             hazards.forEach { zone: HazardZone ->
                 val d = (player - zone.center).length()
@@ -3849,6 +4087,9 @@ private fun SpiritRunView(
                 attackCooldown = (stats.attackInterval / attackSpeedMul).coerceAtLeast(0.12f)
             }
 
+            if (expedition != null && nearest != null && fireballCooldown <= 0f && (nearest.position - player).length() <= 620f) {
+                castFireball(nearest.position)
+            }
             fireballRequest?.let { target ->
                 castFireball(clampInsideWorld(target, worldWidth, worldHeight))
                 fireballRequest = null
@@ -4263,6 +4504,23 @@ private fun SpiritRunView(
                     }
                 }
 
+                if (expedition?.phase == ExpeditionPhase.OVERWORLD && enemy.hp > 0f) {
+                    val distance = (player - enemy.position).length()
+                    val los = ExpeditionRules.hasLineOfSight(ExpeditionPoint(enemy.position.x, enemy.position.y), ExpeditionPoint(player.x, player.y), expedition.layout.occluders)
+                    enemy.pursuit = ExpeditionRules.updatePursuit(enemy.pursuit, distance, los, dt)
+                    if (!enemy.pursuit.pursuing) {
+                        val towardHome = enemy.home - enemy.position
+                        if (towardHome.length() > 24f) {
+                            val step = towardHome.normalized() * min(towardHome.length(), enemy.speed * dt * .65f)
+                            val moved = SurvivorCollisionRules.move(enemy.position.x, enemy.position.y, enemy.position.x + step.x, enemy.position.y + step.y,
+                                worldWidth, worldHeight, latestSolidObjects, destroyedSoulDecorIndices, (enemy.radius * .6f).coerceIn(10f, 28f))
+                            val old = enemy.position; enemy.position = Vec2(moved.x, moved.y)
+                            enemy.visualSpeed = (enemy.position - old).length() / dt; enemy.visualTravel += (enemy.position - old).length()
+                            updateEnemyVisualDirection(enemy, towardHome.normalized(), dt, false)
+                        } else enemy.visualSpeed = 0f
+                        continue
+                    }
+                }
                 catchUpTeleportIfNeeded(enemy)
 
                 val toPlayer = player - enemy.position
@@ -4405,7 +4663,7 @@ private fun SpiritRunView(
                 // Ground movement and charges share solid scenery. Scripted teleports/attached spirits keep their own abilities.
                 if ((enemyTarget - enemy.position).length() > .001f) {
                     val resolved = SurvivorCollisionRules.move(enemy.position.x, enemy.position.y, enemyTarget.x, enemyTarget.y,
-                        worldWidth, worldHeight, solidObjects, destroyedSoulDecorIndices, (enemy.radius * .6f).coerceIn(10f, 28f))
+                        worldWidth, worldHeight, latestSolidObjects, destroyedSoulDecorIndices, (enemy.radius * .6f).coerceIn(10f, 28f))
                     enemy.position = Vec2(resolved.x, resolved.y)
                 }
                 val actualEnemyDistance = (enemy.position - beforeEnemyMove).length()
@@ -4473,7 +4731,8 @@ private fun SpiritRunView(
                     burst(player, Color(0xFF67E8F9), 18, 115f)
                 }
                 if (distance < enemy.radius + 18f) {
-                    val contactBase = enemy.legacyHero?.let { EchoRules.combatFor(it).contactDamagePerSecond }
+                    val contactBase = enemy.expeditionEcho?.let { it.damage / it.attackInterval.coerceAtLeast(.03f) }
+                        ?: enemy.legacyHero?.let { EchoRules.combatFor(it).contactDamagePerSecond }
                         ?: if (enemy.kind == EnemyKind.BOSS) 8.0f + wave * 0.24f else 4.8f + wave * 0.18f
                     val suppressBanshiContact =
                         enemy.kind == EnemyKind.BOSS &&
@@ -4482,6 +4741,13 @@ private fun SpiritRunView(
                     val isRatSummonedScout = enemy.kind == EnemyKind.SCOUT && enemy.summonOwnerBossId == BossId.RAT_LORD
                     if (suppressBanshiContact) {
                         // Incorporeal chase and choke replace normal melee/contact damage.
+                    } else if (enemy.expeditionEcho != null) {
+                        if (enemy.attackCooldown <= 0f) {
+                            val shadow = enemy.expeditionEcho
+                            val crit = random.nextFloat() < shadow.critChance
+                            applyPlayerHit(shadow.damage * if (crit) 1.7f else 1f, .01f, criticalHit = crit)
+                            enemy.attackCooldown = shadow.attackInterval
+                        }
                     } else if (isRatSummonedScout) {
                         if (enemy.attackCooldown <= 0f) {
                             enemy.basicAttackCounter += 1
@@ -4526,6 +4792,16 @@ private fun SpiritRunView(
                             burst(ratLord.position, Color(0xFFEF4444), 22, 145f)
                         }
                         enemy.specialScoutActive = false
+                    }
+                    if (enemy.expeditionEcho != null) {
+                        defeatedEchoId = enemy.expeditionEcho.id; expedition?.defeatEcho()
+                        runResources += ResourceBundle(spiritShard = 3, runeDust = 5)
+                        rpgToast = "Прежний ты побеждён · путь к боссу свободен"; rpgToastTimer = 4f
+                    }
+                    if (expedition != null && expedition.phase == ExpeditionPhase.BOSS && enemy.bossId != null) {
+                        expedition.defeatBoss()
+                        // A real return portal appears; victory is delivered only after the player enters it.
+                        rpgToast = "Босс побеждён · портал в убежище открыт"; rpgToastTimer = 5f
                     }
                     if (enemy.legacyHero != null) {
                         defeatedEchoId = enemy.legacyHero.id
@@ -4619,7 +4895,7 @@ private fun SpiritRunView(
                     burst(enemy.position, enemy.color, if (enemy.kind == EnemyKind.ELITE || enemy.kind == EnemyKind.CHAMPION || enemy.kind == EnemyKind.BOSS) 18 else 10, 120f)
                     if (defeatedEnemyVisuals.size >= 32) defeatedEnemyVisuals.removeAt(0)
                     defeatedEnemyVisuals += DefeatedEnemyVisual(enemy.position, enemy.kind, enemy.bossId,
-                        enemy.legacyHero != null, enemy.visualFacingLeft)
+                        enemy.legacyHero != null || enemy.expeditionEcho != null, enemy.visualFacingLeft)
                     enemyIterator.remove()
                 }
             }
@@ -4691,6 +4967,7 @@ private fun SpiritRunView(
                     dragonSideWave = dragonSideWave,
                     wukongDoubleStrike = wukongDoubleStrike,
                     wukongSpin = wukongSpin,
+                    abilitiesOnly = expedition != null,
                 )
                 if (queuedChoices.isNotEmpty()) {
                     levelUpChoices = queuedChoices
@@ -4840,6 +5117,8 @@ private fun SpiritRunView(
         } else baseObjectsTag + ";paused=false"
         SideEffect { objectsSemanticTag = actualObjectsTag }
 
+        val expeditionStateTag = expedition?.metadata(ExpeditionPoint(player.x, player.y), hp, paused, elapsed, wave, levelUpChoices.size)
+        if (expeditionStateTag != null) Box(Modifier.size(1.dp).testTag(expeditionStateTag))
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -4857,7 +5136,43 @@ private fun SpiritRunView(
                     }
                 }
         ) {
-            // A single illustrated world layer keeps the battlefield calm and the silhouettes legible.
+            // The expedition uses real map coordinates, the practice arena keeps its existing scenery.
+            if (expedition != null) {
+                val cameraOffset = Offset(camera.x, camera.y)
+                if (expedition.phase == ExpeditionPhase.ROOM) {
+                    val room = expedition.currentRoom!!
+                    drawExpeditionRoom(expeditionArt, expedition.definition, room.width, room.height, cameraOffset)
+                    val door = toScreen(Vec2(expedition.roomDoor.x, expedition.roomDoor.y))
+                    drawCircle(if (expedition.roomReady) MoonAmber.copy(alpha = .25f) else MoonCoral.copy(alpha = .12f), 65f, door)
+                    drawCircle(if (expedition.roomReady) MoonAmber else MoonCoral.copy(alpha = .45f), 42f, door, style = Stroke(4f))
+                    val arrival = toScreen(Vec2(expedition.roomArrival.x, expedition.roomArrival.y))
+                    drawCircle(Color(0xFF99A7C9).copy(alpha = .5f), 28f, arrival, style = Stroke(3f))
+                } else {
+                    drawExpeditionGround(expeditionArt, expedition.definition, expedition.layout, cameraOffset)
+                    drawExpeditionScenery(expeditionArt, expedition.definition, expedition.layout, cameraOffset,
+                        expedition.objectives.zones.filter { it.discovered }.map { it.id }.toSet(),
+                        expedition.objectives.zones.filter { it.clears > 0 }.map { it.id }.toSet(),
+                        expedition.gateOpen, expedition.objectives.returnPortalOpen, elapsed)
+                    expedition.layout.resources.forEachIndexed { index, resource ->
+                        if (index !in expedition.collectedResources) {
+                            val p = toScreen(Vec2(resource.x, resource.y))
+                            drawCircle(MoonAmber.copy(alpha = .12f), 26f, p)
+                            drawExpeditionPropArt(expeditionArt, when (index % 4) { 0 -> "CHEST"; 1 -> "ORE"; 2 -> "ORE"; else -> "CRYSTAL" }, p, 64f)
+                        }
+                    }
+                    expedition.layout.secrets.forEachIndexed { index, secret ->
+                        if (index !in expedition.collectedSecrets && (player - Vec2(secret.x, secret.y)).length() < 420f) {
+                            val p = toScreen(Vec2(secret.x, secret.y))
+                            drawCircle(Color(0xFFBCA0F4).copy(alpha = .22f), 30f + sin(elapsed * 3f) * 4f, p)
+                            drawExpeditionPropArt(expeditionArt, "CHEST", p, 82f)
+                        }
+                    }
+                    expedition.echo?.takeIf { !expedition.objectives.echoDefeated && it.zoneId == null && !expedition.echoSpawned }?.let { shadow ->
+                        val p = toScreen(Vec2(shadow.x, shadow.y))
+                        drawCircle(Color(0xFFC0A2E5).copy(alpha = .16f), 55f + sin(elapsed * 2f) * 6f, p)
+                    }
+                }
+            } else {
             drawRect(Color(0xFF5F7088))
             drawImage(
                 image = mapBackground,
@@ -4865,6 +5180,7 @@ private fun SpiritRunView(
                 dstSize = IntSize(worldWidth.roundToInt(), worldHeight.roundToInt()),
             )
             drawRect(theme.haze.copy(alpha = 0.10f))
+            }
 
             terrainZones.forEach { zone ->
                 val p = toScreen(zone.center)
@@ -5075,7 +5391,8 @@ private fun SpiritRunView(
             defeatedEnemyVisuals.forEach { defeated ->
                 val p = toScreen(defeated.position)
                 if (p.x > -180f && p.x < size.width + 180f && p.y > -180f && p.y < size.height + 180f) {
-                    drawDefeatedEnemy(defeated, p, moonEnemyCombat, moonHeroActions, worldArt)
+                    if (expedition == null || defeated.kind == EnemyKind.BOSS) drawDefeatedEnemy(defeated, p, moonEnemyCombat, moonHeroActions, worldArt)
+                    else drawCircle(MoonCoral.copy(alpha = (.36f - defeated.age).coerceIn(0f, 1f)), 25f * (1f + defeated.age), p)
                 }
             }
             enemies.forEach { enemy: Enemy ->
@@ -5084,7 +5401,16 @@ private fun SpiritRunView(
                     if (enemy.banshiSoulWailCastTimer > 0f || enemy.banshiChaseTimer > 0f || enemy.banshiChokeTimer > 0f) {
                         drawCircle(MoonCoral.copy(alpha = 0.70f), enemy.radius + 12f, p, style = Stroke(2.5f))
                     }
-                    drawEnemy(enemy, p, elapsed, moonEnemyAtlas, moonEnemyCombat, moonHeroAtlas, moonHeroActions, worldArt)
+                    if (expedition != null && enemy.kind != EnemyKind.BOSS) {
+                        val family = enemy.expeditionFamily.ifBlank { expedition.definition.enemyFamilies.first().name }
+                        val frame = if (enemy.visualAttackAge < .38f) 3 else if (enemy.visualSpeed > 1f) 1 + ((enemy.visualTravel / 25f).toInt() % 2) else 0
+                        drawExpeditionEnemyArt(expeditionArt, family, p, survivorEnemyHeight(enemy.kind), frame,
+                            enemy.visualFacingLeft, enemy.hitFlash)
+                        if (enemy.hp < enemy.maxHp) {
+                            drawLine(Color(0xFF171B30), p + Offset(-22f, -54f), p + Offset(22f, -54f), 5f, StrokeCap.Round)
+                            drawLine(MoonCoral, p + Offset(-22f, -54f), p + Offset(-22f + 44f * (enemy.hp / enemy.maxHp).coerceIn(0f, 1f), -54f), 4f, StrokeCap.Round)
+                        }
+                    } else drawEnemy(enemy, p, elapsed, moonEnemyAtlas, moonEnemyCombat, moonHeroAtlas, moonHeroActions, worldArt)
                 }
             }
 
@@ -5210,12 +5536,12 @@ private fun SpiritRunView(
             materialSummary = runResources.summary(),
             workshopSummary = workshopSummary,
             timeSeconds = elapsed.toInt(),
-            riftReady = if (isMageCaster) !paused && levelUpChoices.isEmpty() else riftCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
-            riftProgress = if (isMageCaster) 1f else (1f - (riftCooldown / max(0.1f, ((4.6f - riftCooldownBonus).coerceAtLeast(2.0f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
-            fireballReady = if (isMageCaster) !paused && levelUpChoices.isEmpty() else fireballCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
-            fireballProgress = if (isMageCaster) 1f else (1f - (fireballCooldown / max(0.1f, ((7.0f - fireballCooldownBonus).coerceAtLeast(3.4f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
-            pulseReady = if (isMageCaster) fireballCooldown <= 0f && !paused && levelUpChoices.isEmpty() else pulseCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
-            pulseProgress = if (isMageCaster) (1f - (fireballCooldown / max(0.1f, 3.2f * effectiveCooldownFactor))).coerceIn(0f, 1f) else (1f - (pulseCooldown / max(0.1f, ((8.0f - pulseCooldownBonus).coerceAtLeast(4.8f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
+            riftReady = if (expedition != null) riftCooldown <= 0f && !paused && levelUpChoices.isEmpty() else if (isMageCaster) !paused && levelUpChoices.isEmpty() else riftCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
+            riftProgress = if (expedition != null) (1f - riftCooldown / (4.6f * effectiveCooldownFactor)).coerceIn(0f, 1f) else if (isMageCaster) 1f else (1f - (riftCooldown / max(0.1f, ((4.6f - riftCooldownBonus).coerceAtLeast(2.0f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
+            fireballReady = if (expedition != null) shieldCooldown <= 0f && !paused && levelUpChoices.isEmpty() else if (isMageCaster) !paused && levelUpChoices.isEmpty() else fireballCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
+            fireballProgress = if (expedition != null) (1f - shieldCooldown / (12f * effectiveCooldownFactor)).coerceIn(0f, 1f) else if (isMageCaster) 1f else (1f - (fireballCooldown / max(0.1f, ((7.0f - fireballCooldownBonus).coerceAtLeast(3.4f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
+            pulseReady = if (expedition != null) pulseCooldown <= 0f && !paused && levelUpChoices.isEmpty() else if (isMageCaster) fireballCooldown <= 0f && !paused && levelUpChoices.isEmpty() else pulseCooldown <= 0f && !paused && levelUpChoices.isEmpty(),
+            pulseProgress = if (expedition != null) (1f - pulseCooldown / (8f * effectiveCooldownFactor)).coerceIn(0f, 1f) else if (isMageCaster) (1f - (fireballCooldown / max(0.1f, 3.2f * effectiveCooldownFactor))).coerceIn(0f, 1f) else (1f - (pulseCooldown / max(0.1f, ((8.0f - pulseCooldownBonus).coerceAtLeast(4.8f)) * effectiveCooldownFactor))).coerceIn(0f, 1f),
             fireballAimMode = fireballAimMode,
             isMageCaster = isMageCaster,
             statusText = when {
@@ -5242,17 +5568,32 @@ private fun SpiritRunView(
             skill1Title = skill1Title,
             skill2Title = skill2Title,
             skill3Title = skill3Title,
-            onRift = { if (isMageCaster) addMageRune(MageRune.FLAME) else castRift() },
+            onRift = { if (expedition != null) castRift() else if (isMageCaster) addMageRune(MageRune.FLAME) else castRift() },
             onFireball = {
-                if (isMageCaster) {
+                if (expedition != null) {
+                    if (!paused && levelUpChoices.isEmpty() && shieldCooldown <= 0f) {
+                        riftShieldTimer = 1.6f; shieldCooldown = 12f * effectiveCooldownFactor
+                        burst(player, Color(0xFF9CC9FF), 16, 100f)
+                        rpgToast = "Лунный щит · 1,6 сек."; rpgToastTimer = 1.6f
+                    }
+                } else if (isMageCaster) {
                     addMageRune(MageRune.FROST)
                 } else if (!paused && levelUpChoices.isEmpty() && fireballCooldown <= 0f) {
                     fireballAimMode = !fireballAimMode
                 }
             },
-            onPulse = { if (isMageCaster) castMageSpell() else castRepulse() },
+            onPulse = { if (expedition != null) castRepulse() else if (isMageCaster) castMageSpell() else castRepulse() },
             paused = paused,
             practiceMode = practiceBossId != null,
+            expeditionSummary = expedition?.let { "${it.definition.titleRu} · печати ${it.objectives.seals}/${it.definition.sealQuota}" },
+            expeditionDetail = expedition?.let { session -> when {
+                session.phase == ExpeditionPhase.BOSS -> "СТРАЖ КАРТЫ"
+                session.phase == ExpeditionPhase.ROOM -> "${session.currentZone?.titleRu} · комната ${(session.objectives.currentZone?.roomIndex ?: 0) + 1}/${session.currentZone?.roomCount} · " + if (session.roomReady) "выход открыт" else "волна ${(session.objectives.currentZone?.waveIndex ?: 0) + 1}/${session.currentRoom?.waveCount}"
+                session.objectives.returnPortalOpen -> "Портал открыт · вернись в убежище"
+                session.pursued -> "Преследование · оторвись и скройся из виду"
+                !session.objectives.echoDefeated -> "Исследуй карту · найди прежнего себя"
+                else -> "Найдено входов ${session.objectives.zones.count { it.discovered }}/6 · исследуй карту"
+            } },
             player = player,
             worldWidth = worldWidth,
             worldHeight = worldHeight,
@@ -5262,6 +5603,29 @@ private fun SpiritRunView(
             joystickVector = dragVector,
             onJoystickChange = { dragVector = if (paused || !lifecycleActive) Vec2.Zero else it }
         )
+
+        if (expedition != null && !paused && levelUpChoices.isEmpty() && !runFinished) {
+            expedition.interaction(ExpeditionPoint(player.x, player.y))?.let { interaction ->
+                StoryGameSurface(Modifier.align(Alignment.BottomCenter).padding(start = 95.dp, end = 95.dp, bottom = 150.dp)
+                    .testTag("expedition_enter")) {
+                    TextButton(onClick = { activateExpedition(interaction) }, enabled = interaction.enabled,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(interaction.title, color = if (interaction.enabled) StoryPalette.Gold else StoryPalette.Muted,
+                            textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        if (expedition != null && expedition.exitAnimation > 0f && !runFinished) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF161329).copy(alpha = (expedition.exitAnimation * .7f).coerceIn(0f, .8f))), contentAlignment = Alignment.Center) {
+                Text("Возвращение в Лунное убежище…", color = StoryPalette.Gold, fontFamily = FontFamily.Serif, fontSize = 20.sp)
+            }
+        }
+        if (expeditionResult != null && deathSummary == null) {
+            ExpeditionDeliveryOverlay(saved = resultSaved, victory = expeditionResult?.outcome == ExpeditionOutcome.VICTORY,
+                onRetry = { resultSaved = null; resultRetry += 1 },
+                onReturn = { if (resultSaved == true) { exitSubmitted = true; onReturnToSettlement() } })
+        }
 
         if (testLabMode) {
             val activeTestBoss = enemies.firstOrNull { it.kind == EnemyKind.BOSS }
@@ -5391,6 +5755,7 @@ private fun SpiritRunView(
                             dragonSideWave = dragonSideWave,
                             wukongDoubleStrike = wukongDoubleStrike,
                             wukongSpin = wukongSpin,
+                            abilitiesOnly = expedition != null,
                         )
                         if (nextChoices.isNotEmpty()) {
                             levelUpChoices = nextChoices
@@ -5425,11 +5790,11 @@ private fun SpiritRunView(
             AlertDialog(
                 onDismissRequest = { showAbandonConfirmation = false },
                 title = { Text("Завершить путешествие?") },
-                text = { Text("Ты вернёшься к порталу. Незавершённый забег и его находки не сохранятся. Бой остаётся на паузе.") },
+                text = { Text(if (expedition != null) "Возвращение без победы завершит эту экспедицию. При добровольном выходе добыча не переносится. Бой остаётся на паузе." else "Ты вернёшься к порталу. Незавершённый забег и его находки не сохранятся. Бой остаётся на паузе.") },
                 confirmButton = { TextButton(onClick = {
                     showAbandonConfirmation = false
-                    exitSubmitted = true
-                    onBackToLobby()
+                    if (expedition != null) finishExpedition(ExpeditionOutcome.ABANDON)
+                    else { exitSubmitted = true; onBackToLobby() }
                 }) { Text("Вернуться к порталу") } },
                 dismissButton = { TextButton(onClick = { showAbandonConfirmation = false }) { Text("Остаться") } },
             )
@@ -5452,7 +5817,7 @@ private fun SpiritRunView(
                 onExitToLobby = {
                     if (resultSaved == true) {
                         exitSubmitted = true
-                        onExit(summary)
+                        if (expedition != null) onReturnToSettlement() else onExit(summary)
                     } else if (resultSaved == false) {
                         resultSaved = null
                         resultRetry += 1
@@ -5699,6 +6064,8 @@ private fun InGameHudOverlay(
     onPulse: () -> Unit,
     paused: Boolean,
     practiceMode: Boolean,
+    expeditionSummary: String? = null,
+    expeditionDetail: String? = null,
     player: Vec2,
     worldWidth: Float,
     worldHeight: Float,
@@ -5727,15 +6094,15 @@ private fun InGameHudOverlay(
                         }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("ВОЛНА $wave", color = MoonAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        Text("${timeSeconds / 60}:${(timeSeconds % 60).toString().padStart(2, '0')}", color = MoonInk.copy(alpha = 0.65f), fontSize = 12.sp)
+                        Text(if (expeditionSummary != null) "ПЕЧАТИ" else "ВОЛНА $wave", color = MoonAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text(if (expeditionSummary != null) expeditionSummary.substringAfter("печати ") else "${timeSeconds / 60}:${(timeSeconds % 60).toString().padStart(2, '0')}", color = MoonInk.copy(alpha = 0.65f), fontSize = 12.sp)
                     }
                     StoryGameSurface(
                         modifier = Modifier.size(48.dp).testTag(if (paused) "survivor_resume" else "survivor_pause").semantics { contentDescription = if (paused) "Продолжить забег" else "Пауза" }.clickable(onClick = onPause),
                         shape = CircleShape,
                     ) {
                         Canvas(Modifier.fillMaxSize().padding(16.dp)) {
-                            if (paused) {
+                                    if (paused) {
                                 val triangle = Path().apply { moveTo(size.width * 0.18f, 0f); lineTo(size.width, size.height * 0.5f); lineTo(size.width * 0.18f, size.height); close() }
                                 drawPath(triangle, MoonInk)
                             } else {
@@ -5746,11 +6113,17 @@ private fun InGameHudOverlay(
                     }
                 }
             }
+            if (expeditionSummary != null) {
+                Column(Modifier.fillMaxWidth().background(MoonPanel.copy(alpha = .90f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                    Text(expeditionSummary.substringBefore(" · печати"), color = StoryPalette.Gold, fontSize = 14.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold)
+                    Text(expeditionDetail.orEmpty(), color = StoryPalette.Cream, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            }
             val boss = enemies.firstOrNull { it.kind == EnemyKind.BOSS }
             if (boss != null) {
                 StoryGameSurface(shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(if (boss.legacyHero != null) "ТВОЁ ЭХО · ПРЕВЗОЙДИ СЕБЯ" else "СТРАЖ ПОРТАЛА", color = if (boss.legacyHero != null) Color(0xFFCEB0DB) else MoonCoral, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(if (boss.legacyHero != null || boss.expeditionEcho != null) "ТВОЁ ЭХО · ПРЕВЗОЙДИ СЕБЯ" else "СТРАЖ ПОРТАЛА", color = if (boss.legacyHero != null || boss.expeditionEcho != null) Color(0xFFCEB0DB) else MoonCoral, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         Box(Modifier.fillMaxWidth().height(4.dp).background(MoonInk.copy(alpha = 0.08f), CircleShape)) {
                             Box(Modifier.fillMaxWidth((boss.hp / boss.maxHp.coerceAtLeast(1f)).coerceIn(0f, 1f)).height(4.dp).background(MoonCoral, CircleShape))
                         }
@@ -5780,7 +6153,7 @@ private fun InGameHudOverlay(
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(13.dp)) {
                     Text("ЛУННАЯ ПЕРЕДЫШКА", color = StoryPalette.Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                     Text("Приключение подождёт", color = MoonInk, fontFamily = FontFamily.Serif, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text("Волна $wave  ·  Победы $kills  ·  Кристаллы $crystals", color = MoonInk.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    Text(if (expeditionSummary != null) "$expeditionSummary · Победы $kills" else "Волна $wave  ·  Победы $kills  ·  Кристаллы $crystals", color = MoonInk.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     Text("Связь с духом: $petBondScore / 100", color = MoonInk.copy(alpha = 0.60f), fontSize = 12.sp)
                     Text(workshopSummary, color = MoonAmber.copy(alpha = .90f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     MiniMap(Modifier, player, worldWidth, worldHeight, hazards, shrines, enemies, theme)
@@ -6247,6 +6620,7 @@ private fun LevelUpOverlay(
                 StoryGameSurface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("expedition_upgrade_${option.kind.name.lowercase()}")
                         .clickable { onPick(option) },
                     shape = RoundedCornerShape(24.dp),
                 ) {
@@ -6841,7 +7215,7 @@ private fun DrawScope.drawEnemy(
     worldArt: SurvivorWorldArt,
 ) {
     val boss = enemy.kind == EnemyKind.BOSS
-    val echo = enemy.legacyHero != null
+    val echo = enemy.legacyHero != null || enemy.expeditionEcho != null
     val height = survivorEnemyHeight(enemy.kind) * density.coerceIn(1f, 1.35f) * if (enemy.bossId != null && !echo) 1.22f else 1f
     val phaseOffset = (System.identityHashCode(enemy) and 1023) * .013f
     val moving = enemy.visualSpeed > 1f && enemy.stunTimer <= 0f
