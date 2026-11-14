@@ -5748,6 +5748,8 @@ private fun SpiritRunView(
             onPulse = { if (expedition != null) castRepulse() else if (isMageCaster) castMageSpell() else castRepulse() },
             paused = paused,
             practiceMode = practiceBossId != null,
+            expeditionSession = expedition,
+            expeditionAltar = healingAltar,
             expeditionSummary = expedition?.let { "${it.definition.titleRu} · печати ${it.objectives.seals}/${it.definition.sealQuota}" },
             expeditionDetail = expedition?.let { session -> when {
                 session.phase == ExpeditionPhase.BOSS -> "СТРАЖ КАРТЫ"
@@ -6229,6 +6231,8 @@ private fun InGameHudOverlay(
     practiceMode: Boolean,
     expeditionSummary: String? = null,
     expeditionDetail: String? = null,
+    expeditionSession: ExpeditionSession? = null,
+    expeditionAltar: ExpeditionPoint? = null,
     player: Vec2,
     worldWidth: Float,
     worldHeight: Float,
@@ -6319,7 +6323,9 @@ private fun InGameHudOverlay(
                     Text(if (expeditionSummary != null) "$expeditionSummary · Победы $kills" else "Волна $wave  ·  Победы $kills  ·  Кристаллы $crystals", color = MoonInk.copy(alpha = 0.72f), fontSize = 12.sp, textAlign = TextAlign.Center)
                     Text("Связь с духом: $petBondScore / 100", color = MoonInk.copy(alpha = 0.60f), fontSize = 12.sp)
                     Text(workshopSummary, color = MoonAmber.copy(alpha = .90f), fontSize = 12.sp, textAlign = TextAlign.Center)
-                    MiniMap(Modifier, player, worldWidth, worldHeight, hazards, shrines, enemies, theme)
+                    if (expeditionSession != null) {
+                        ExpeditionSurveyMap(expeditionSession, ExpeditionPoint(player.x, player.y), expeditionAltar)
+                    } else MiniMap(Modifier, player, worldWidth, worldHeight, hazards, shrines, enemies, theme)
                     StoryActionButton(text = "Продолжить", onClick = onPause, modifier = Modifier.fillMaxWidth().testTag("survivor_resume"))
                     StoryGameSurface(Modifier.fillMaxWidth().testTag(if (practiceMode) "survivor_practice_back" else "survivor_exit").clickable(onClick = onExit), shape = RoundedCornerShape(15.dp)) {
                         Text("Вернуться к порталу", color = MoonInk.copy(alpha = 0.72f), textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(14.dp))
@@ -7459,7 +7465,8 @@ private fun DrawScope.drawDefeatedEnemy(
 ) {
     val progress = if (defeated.age.isFinite()) (defeated.age / .36f).coerceIn(0f, 1f) else 1f
     val alpha = (1f - progress) * (1f - progress)
-    val height = survivorEnemyHeight(defeated.kind) * density.coerceIn(1f, 1.35f) * if (defeated.bossId != null && !defeated.echo) 1.22f else 1f
+    val actorScale = if (expeditionArt != null && defeated.bossId == null && !defeated.echo && defeated.expeditionFamily.isNotBlank()) 1f else density.coerceIn(1f, 1.35f)
+    val height = survivorEnemyHeight(defeated.kind) * actorScale * if (defeated.bossId != null && !defeated.echo) 1.22f else 1f
     val collapse = 1f - progress * .26f
     val lean = (if (defeated.facingLeft) 1f else -1f) * progress * 19f
     val offset = Offset(0f, -height * progress * .025f)

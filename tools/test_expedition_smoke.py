@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from expedition_smoke import (assert_fresh_map, assert_frozen, assert_locked_level,
                                durable_snapshot, eastern_exploration_route, expedition_state, movement_evidence,
-                               pursuit_admission_observation)
+                               pursuit_admission_observation, survey_map_observation)
 from portal_collision_smoke import capture_device_frame_and_pause
 
 
@@ -64,6 +64,27 @@ class ExpeditionObservationTests(unittest.TestCase):
         self.assertTrue(pursuit_admission_observation(runtime(pursued="true", entryInRange="true")))
         with self.assertRaises(RuntimeError):
             pursuit_admission_observation(runtime(pursued="true", entryInRange="true", entryAllowed="true"))
+
+    def test_survey_text_agrees_with_runtime_and_never_exposes_unknown_entrances(self):
+        # Realistic UIAutomator text is scoped to the tagged survey. Unrelated
+        # screen text must not supply its count or accidentally enter its legend.
+        root = ET.fromstring('''<hierarchy><node resource-id="expedition_survey_map">
+            <node text="Входы: 1/6"/><node text="2 · без печати · Корневое логово 2"/>
+            <node text="● ты  ·  ○ вход  ·  ◉ страж"/></node>
+            <node text="6 · unrelated lobby title"/></hierarchy>''')
+        state = runtime(discovered="1", discoveredIds="1")
+        self.assertEqual(survey_map_observation(root, state)["displayed_known_ids"], [1])
+        with self.assertRaises(RuntimeError):
+            survey_map_observation(root, runtime(discovered="0", discoveredIds=""))
+        root[0][0].set("text", "Входы: 0/6")
+        with self.assertRaises(RuntimeError):
+            survey_map_observation(root, state)
+        root[0][0].set("text", "Входы: 1/6")
+        root[0][1].set("text", "3 · без печати · Неоткрытая пещера")
+        with self.assertRaises(RuntimeError):
+            survey_map_observation(root, state)
+        with self.assertRaises(RuntimeError):
+            survey_map_observation(ET.Element("hierarchy"), state)
 
     def test_fresh_map_rejects_restored_objectives_and_unlocked_return(self):
         for change in (dict(seals="1"), dict(level="2"), dict(phase="ROOM"), dict(portalOpen="true")):

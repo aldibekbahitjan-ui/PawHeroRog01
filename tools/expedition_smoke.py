@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import time
 import traceback
 import xml.etree.ElementTree as ET
@@ -59,6 +60,32 @@ def pursuit_admission_observation(fields: dict[str, str]) -> bool:
     if fields["entryAllowed"] != "false":
         raise RuntimeError("Actual in-range expedition interaction admits entry during pursuit")
     return True
+
+
+def survey_map_observation(root: ET.Element, fields: dict[str, str]) -> dict:
+    """Compare ordinary map text with this actual paused map's discoveries."""
+    maps = [node for node in root.iter("node") if node.get("resource-id") == "expedition_survey_map"]
+    if len(maps) != 1:
+        raise RuntimeError("Expected one actual paused expedition survey map")
+    labels = [node.get("text", "") or node.get("content-desc", "") for node in maps[0].iter("node")]
+    counts = set()
+    legends = []
+    for label in labels:
+        for line in label.splitlines():
+            count = re.fullmatch(r"\s*Входы:\s*(\d+)\s*/\s*(\d+)\s*", line)
+            if count:
+                counts.add((int(count[1]), int(count[2])))
+            legend = re.match(r"\s*(\d+)\s*·\s*", line)
+            if legend:
+                legends.append(int(legend[1]) - 1)  # ordinary UI numbers begin at one
+    expected = (int(fields["discovered"]), int(fields["zones"]))
+    if counts != {expected}:
+        raise RuntimeError("Displayed survey entrance count differs from actual paused discoveries")
+    known = {int(value) for value in fields.get("discoveredIds", "").split(",") if value}
+    if len(legends) != len(set(legends)) or set(legends) != known:
+        raise RuntimeError("Displayed survey legend hides a known entrance or exposes an undiscovered one")
+    return {"displayed_count": expected[0], "displayed_total": expected[1],
+            "displayed_known_ids": sorted(legends)}
 
 
 def point(fields: dict[str, str]) -> tuple[float, float]:
@@ -168,9 +195,13 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         if self.exact_id("survivor_resume", root) is None:
             raise RuntimeError("Ordinary Back did not pause the actual expedition")
         state = expedition_state(root)
+        if self.exact_id("expedition_survey_map", root) is None:
+            raise RuntimeError("The actual paused survey map is not visible")
+        survey = survey_map_observation(root, state)
         self.activity(PORTAL)
         self.assert_no_crash()
         self.step(name, json.dumps({"ordinary_actions": actions or [], "actual_state": state,
+                                   "actual_visible_survey": survey,
                                    "pause_before_capture": True, "state_written_by_test": False}))
         return root, state
 
