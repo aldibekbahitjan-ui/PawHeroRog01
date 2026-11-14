@@ -1,0 +1,33 @@
+{
+  "success": false,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "expedition-01-public-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "expedition-02-locked-before-tap",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "expedition-02-locked-after-tap",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "locked-level-actual-row",
+      "details": "{\"before_touch\": {\"resource-id\": \"expedition_level_2\", \"enabled\": \"false\", \"content-desc\": \"\", \"bounds\": \"[47,1268][1033,1488]\", \"row_labels\": [\"Уровень 2 · закрыт\", \"Болотная матриархиня\", \"2. Туманные топи\", \"Победи стража уровня 1\", \"·\"]}, \"after_touch\": {\"resource-id\": \"expedition_level_2\", \"enabled\": \"false\", \"content-desc\": \"\", \"bounds\": \"[47,1268][1033,1488]\", \"row_labels\": [\"Уровень 2 · закрыт\", \"Болотная матриархиня\", \"2. Туманные топи\", \"Победи стража уровня 1\", \"·\"]}}"
+    },
+    {
+      "step": "locked-level-and-back",
+      "details": "Future level disabled and physically inert; actual Back returned to World with unchanged permanent economy/campaign"
+    }
+  ],
+  "state_written_by_test": false,
+  "scope": "Actual public expedition lobby, disabled future level, ordinary exploration/discovery, alive pause and interrupted-process fresh-map restart. Collision/pursuit/earned-upgrade observations are reported only when naturally observed. No native full boss victory, complete ten-level playthrough, physical health/camera/Wear/AI/FPS or combat balance certification.",
+  "error": "The actual fresh expedition hero died before the first pause",
+  "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 381, in main\n    initial, walked = smoke.verify_exploration()\n                      ~~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 290, in verify_exploration\n    root, start = self.initial_start(\"expedition-03-start-paused\")\n                  ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 255, in initial_start\n    raise RuntimeError(\"The actual fresh expedition hero died before the first pause\")\nRuntimeError: The actual fresh expedition hero died before the first pause\n",
+  "observations": {
+    "earned_ability_choice": false
+  }
+}

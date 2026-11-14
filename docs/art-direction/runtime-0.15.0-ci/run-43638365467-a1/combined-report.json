@@ -1,0 +1,21 @@
+{
+  "success": false,
+  "baseline_reused": false,
+  "phone_apk_sha256": "424b2b7d604e40d085561c08543e4d67ccef13cbf494613944de3ad63efe63f4",
+  "apk_build_run": "43638365467",
+  "verification_run": "43638365467",
+  "diagnostic_only": false,
+  "delivery_eligible": false,
+  "scope": "Real public expedition entry, lock/discovery/movement/pause and interrupted-map restart plus retained Home/village/Rog/coach/journal/World flows. Pure JUnit covers complete seals/waves/repeats/unlocks/death/echo rules. Native full boss victory and all ten levels are not claimed.",
+  "onboarding_success": true,
+  "full_baseline_success": true,
+  "fresh_storybook_success": true,
+  "fresh_world_chrome_success": true,
+  "fresh_expedition_success": false,
+  "errors": [
+    {
+      "suite": "expedition",
+      "error": "Command '['/usr/bin/python3', 'tools/expedition_smoke.py', '--output', 'build/device-smoke-expeditions/expedition']' returned non-zero exit status 1."
+    }
+  ]
+}
