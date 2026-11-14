@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "01-onboarding",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "02-home",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "ordinary-onboarding",
+      "details": "Actual profile confirmation and denied optional permissions; no injected profile or rewards"
+    }
+  ],
+  "onboarding_only": true,
+  "scope": "Fresh public onboarding; full mode also verifies Home water/settings persistence, village NPC/routes/bridge, Rog entry/facing/attack/pause/process restoration. New survivor expedition is tested separately. No physical health/camera/Wear/live-AI/FPS/balance certification."
+}

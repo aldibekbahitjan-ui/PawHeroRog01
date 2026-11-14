@@ -1,0 +1,25 @@
+{
+  "success": false,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "expedition-01-public-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "expedition-02-locked-before-tap",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "failure",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    }
+  ],
+  "state_written_by_test": false,
+  "scope": "Actual public expedition lobby, disabled future level, ordinary exploration/discovery, alive pause and interrupted-process fresh-map restart. Collision/pursuit/earned-upgrade observations are reported only when naturally observed. No native full boss victory, complete ten-level playthrough, physical health/camera/Wear/AI/FPS or combat balance certification.",
+  "error": "The future level must be explicitly locked and disabled; actual_node={\"bounds\": \"[47,1505][1033,1725]\", \"content-desc\": \"\", \"enabled\": \"false\", \"resource-id\": \"expedition_level_2\"}",
+  "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 352, in main\n    smoke.verify_entry_and_locks()\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 245, in verify_entry_and_locks\n    assert_locked_level(locked, initial, durable_snapshot(saved_state()))\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 154, in assert_locked_level\n    raise RuntimeError(\"The future level must be explicitly locked and disabled; actual_node=\" + diagnostic)\nRuntimeError: The future level must be explicitly locked and disabled; actual_node={\"bounds\": \"[47,1505][1033,1725]\", \"content-desc\": \"\", \"enabled\": \"false\", \"resource-id\": \"expedition_level_2\"}\n",
+  "observations": {
+    "earned_ability_choice": false
+  }
+}

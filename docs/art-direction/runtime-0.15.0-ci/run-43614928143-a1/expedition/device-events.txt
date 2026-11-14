@@ -1,0 +1,1 @@
+11-14 16:38:59.568  1907  1933 I am_anr  : [0,6507,com.google.android.apps.docs,952876613,ContentProvider not responding]
