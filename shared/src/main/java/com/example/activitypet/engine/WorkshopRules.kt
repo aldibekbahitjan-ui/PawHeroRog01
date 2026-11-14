@@ -166,7 +166,12 @@ object WorkshopRules {
     private fun change(meta: RpgMetaState, values: Map<String, Int>, spending: Boolean): RpgMetaState {
         fun next(id: String): Int {
             val value = count(meta, id).toLong() + (values[id]?.toLong() ?: 0L) * if (spending) -1L else 1L
-            return value.coerceIn(0L, (if (id.endsWith("Seeds")) 99 else capacity(meta)).toLong()).toInt()
+            val maximum = when {
+                id.endsWith("Seeds") -> 99
+                id in MaterialRetentionRules.ids -> MaterialRetentionRules.limit(meta)
+                else -> capacity(meta)
+            }
+            return value.coerceIn(0L, maximum.toLong()).toInt()
         }
         return meta.copy(wood = next("wood"), slime = next("slime"), stone = next("stone"), ironScrap = next("ironScrap"),
             runeDust = next("runeDust"), spiritShard = next("spiritShard"), toxicSpores = next("toxicSpores"), graveBone = next("graveBone"),

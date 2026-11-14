@@ -1,0 +1,29 @@
+{
+  "kind": "private-draft-native-evidence",
+  "id": 748885700,
+  "asset_id": 748885700,
+  "release_id": 445388084,
+  "name": "PawHero-expeditions-native-evidence-43642348497-a1.zip",
+  "url": "https://api.github.com/repos/aldibekbahitjan-ui/PawHeroRog22/releases/assets/748885700",
+  "digest": "sha256:7031a0b4ed22889ce62355b5df9ad8fb850dbffec42089f014066df4a8186035",
+  "size_in_bytes": 63719993,
+  "workflow_run": {
+    "id": 43642348497,
+    "head_sha": "001aab825f079887f6154d9f71267b35a0a705bf",
+    "run_attempt": 1
+  },
+  "local_download_verified": true,
+  "local_extraction": "/workspace/work/expeditions-native-final",
+  "downloaded_archive_path": "/workspace/work/expeditions-native-final.zip",
+  "phone_apk_sha256": "0c7093c4c1b846889a346f088651b8ab1137bc49815ccc8f89e4335ea753f495",
+  "diagnostic_only": false,
+  "delivery_eligible": true,
+  "permanent_backup_verified": true,
+  "permanent_backup_commit": "35205e7eae1000d825630a1a670c6f8d0166f61a",
+  "permanent_backup_branch": "codex/expedition-ci-evidence-43642348497-a1",
+  "permanent_backup_prefix": "docs/art-direction/runtime-0.15.0-ci/run-43642348497-a1",
+  "permanent_backup_manifest": "docs/art-direction/runtime-0.15.0-ci/run-43642348497-a1/ci-native-evidence-source.json",
+  "permanent_backup_file_count": 173,
+  "temporary_asset_removed": true,
+  "temporary_asset_cleanup_record": "/workspace/work/expeditions-temporary-evidence-cleanup.json"
+}

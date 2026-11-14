@@ -116,6 +116,9 @@ object ProgressBackupCodec {
             require(listOf(hero.bladeLevel,hero.fireballLevel,hero.riftLevel).all { it in 1..10 })
             require(hero.survivedSeconds in 0..86400)
         }
+        require(ExpeditionRules.normalizeCampaign(state.expedition) == state.expedition) {
+            "Invalid expedition campaign or fallen hero"
+        }
         require(state.dailyChallenge.exercises.size <= 5)
         state.dailyChallenge.exercises.forEach { require(it.target in 1..10000 && it.completedReps in 0..100000) }
         date(state.dailyChallenge.date); date(state.dailyChallenge.curseActiveDate)

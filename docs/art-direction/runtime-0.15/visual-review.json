@@ -1,0 +1,45 @@
+{
+  "success": true,
+  "source_commit": "001aab825f079887f6154d9f71267b35a0a705bf",
+  "phone_apk_sha256": "0c7093c4c1b846889a346f088651b8ab1137bc49815ccc8f89e4335ea753f495",
+  "native_run_id": 43642348497,
+  "checks": {
+    "expedition_lobby": true,
+    "locked_level": true,
+    "open_map": true,
+    "discovered_entrance": true,
+    "fresh_map_restart": true
+  },
+  "files": [
+    {
+      "path": "expedition/expedition-01-public-lobby.png",
+      "sha256": "d8102bd404ce665cfd96f24839c7abc8b11474ab0304cc2da851d349553d2a65"
+    },
+    {
+      "path": "expedition/expedition-02-locked-after-tap.png",
+      "sha256": "77f537837e5b631dca2c33440bed139ee17bf05c1da533f4415acc3160f69eb4"
+    },
+    {
+      "path": "expedition/expedition-03-start-paused.png",
+      "sha256": "7ba465af51af0d6d3356e9109badcdfb5edb6ed180936ec4308f2b33b4ab9b3e"
+    },
+    {
+      "path": "expedition/expedition-04-walk-21.png",
+      "sha256": "3e3436b292c40a52b2cad282f78ec2d492ffba36d8d4d8f323c6ac7e9b58a297"
+    },
+    {
+      "path": "expedition/expedition-05-process-restart-notice.png",
+      "sha256": "d117974a03b5c2c28a25ad59eba18f8cd8bdd6153d10e1bfc46d3f9261e00dfe"
+    },
+    {
+      "path": "expedition/expedition-06-fresh-map-after-interruption.png",
+      "sha256": "65c4b5b0bcc6a2f4a3e38ed3f93a6ed0a6ea67f2d662d73ba4525374441dd94e"
+    }
+  ],
+  "notes": [
+    "Six actual current-run native PNGs reviewed individually, without edits.",
+    "Expedition start, discovery and restart map images are settled paused views: paths, discovery count, entrance legend and retained environment are visible.",
+    "Locked second-level row is partially below the screen edge in this PNG; disabled state and unchanged selection after tap are verified by current native XML and report.",
+    "No full boss win or all-ten-map balance is claimed."
+  ]
+}

@@ -208,7 +208,7 @@ internal fun WorkshopStorageScreen(meta: RpgMetaState, building: WorkshopBuildin
         item {
             WorkshopCard {
                 Text(if (ru) "11 видов материалов" else "11 material types", color = WorkshopGold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(if (ru) "Вместимость: $capacity каждого материала. Добыча выпадает из поверженных монстров; в survivor её нужно подобрать и закончить забег."
+                Text(if (meta.expeditionMaterialsProtected) { if (ru) "Добыча путешествий сохраняется целиком, в том числе после поражения. Все материалы доступны для ремесла." else "Expedition loot is fully retained, including after defeat, and remains available for crafting." } else if (ru) "Вместимость: $capacity каждого материала. Добыча выпадает из поверженных монстров; в survivor её нужно подобрать и закончить забег."
                     else "Capacity: $capacity per material. Defeated monsters drop loot; in survivor, collect it and finish the run.",
                     color = WorkshopMuted, fontSize = 12.sp, lineHeight = 18.sp)
             }
@@ -221,7 +221,7 @@ internal fun WorkshopStorageScreen(meta: RpgMetaState, building: WorkshopBuildin
                         Text(if (ru) material.titleRu else material.titleEn,
                             modifier = Modifier.testTag("workshop_material:${material.id}"),
                             color = WorkshopInk, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("${WorkshopRules.count(safe, material.id)} / $capacity", color = WorkshopGold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(if (meta.expeditionMaterialsProtected) "${WorkshopRules.count(safe, material.id)}" else "${WorkshopRules.count(safe, material.id)} / $capacity", color = WorkshopGold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Text(if (ru) material.sourceRu else material.sourceEn, color = WorkshopMuted, fontSize = 12.sp, lineHeight = 17.sp)

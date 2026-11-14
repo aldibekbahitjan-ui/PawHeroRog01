@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "source_commit": "001aab825f079887f6154d9f71267b35a0a705bf",
+  "workflow_run": "43642348497",
+  "modules": {
+    "shared": {
+      "tests": 146,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "suites": 16
+    },
+    "mobile": {
+      "tests": 48,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "suites": 7
+    }
+  },
+  "totals": {
+    "tests": 194,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

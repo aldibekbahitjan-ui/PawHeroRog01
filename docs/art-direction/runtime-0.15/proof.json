@@ -1,0 +1,155 @@
+{
+  "kind": "actual-private-expedition-release-proof",
+  "success": true,
+  "repository": "aldibekbahitjan-ui/PawHeroRog22",
+  "source_commit": "001aab825f079887f6154d9f71267b35a0a705bf",
+  "apk_source_commit": "001aab825f079887f6154d9f71267b35a0a705bf",
+  "phone_apk_sha256": "0c7093c4c1b846889a346f088651b8ab1137bc49815ccc8f89e4335ea753f495",
+  "workflow_run_id": 43642348497,
+  "native_run_id": 43642348497,
+  "release_id": 445388084,
+  "release_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/tag/v0.15.0-expeditions",
+  "release_assets": [
+    {
+      "id": 748886136,
+      "name": "PawHero-0.15.0-expeditions.apk",
+      "size": 396588461,
+      "digest": "sha256:0c7093c4c1b846889a346f088651b8ab1137bc49815ccc8f89e4335ea753f495",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.15.0-expeditions/PawHero-0.15.0-expeditions.apk"
+    },
+    {
+      "id": 748886503,
+      "name": "PawHero-AndroidStudio-0.15.0-expeditions.zip",
+      "size": 393997240,
+      "digest": "sha256:906d33c3e1e7942a4bcb257f512baa7f10e0786c7574fbf5cee6399703996e6a",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.15.0-expeditions/PawHero-AndroidStudio-0.15.0-expeditions.zip"
+    },
+    {
+      "id": 748886426,
+      "name": "PawHero-Wear-0.15.0.apk",
+      "size": 32718834,
+      "digest": "sha256:53a6dfcd6a0c000d1f60270b55ccc6013683368989a7053a26350bb9f601be5f",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.15.0-expeditions/PawHero-Wear-0.15.0.apk"
+    },
+    {
+      "id": 748886938,
+      "name": "SHA256SUMS.txt",
+      "size": 298,
+      "digest": "sha256:fb6a12417a534e07193afbee76c1ea53829855a698963e7e4f441a0cc1a2328e",
+      "browser_download_url": "https://github.com/aldibekbahitjan-ui/PawHeroRog22/releases/download/v0.15.0-expeditions/SHA256SUMS.txt"
+    }
+  ],
+  "permanent_native_backup_commit": "35205e7eae1000d825630a1a670c6f8d0166f61a",
+  "permanent_native_backup_manifest": "docs/art-direction/runtime-0.15.0-ci/run-43642348497-a1/ci-native-evidence-source.json",
+  "scope": "Real public expedition entry, lock/discovery/movement/pause and interrupted-map restart plus retained Home/village/Rog/coach/journal/World flows. Pure JUnit covers complete seals/waves/repeats/unlocks/death/echo rules. Native full boss victory and all ten levels are not claimed.",
+  "files": {
+    "release-verification.json": {
+      "bytes": 1470,
+      "sha256": "ada818a6fd2a03fd2f438ca5b00f26b9652293a0eccc6ee2778f34f53a1e7833"
+    },
+    "published-release.json": {
+      "bytes": 15455,
+      "sha256": "5915774296ad602ed7026c017b3c730b6306e9cf017eeedb3906cf88bd171c90"
+    },
+    "apk-inspection.json": {
+      "bytes": 420,
+      "sha256": "9d665930d61f67e4c3f544af2f4fe91f04088b486332ba33cb3a5e5f111b4866"
+    },
+    "unit-summary.json": {
+      "bytes": 469,
+      "sha256": "47522e05175743398cb8743e120c5c4cc5c9f4c978a6a050bfd60b6e58cd4a5f"
+    },
+    "visual-review.json": {
+      "bytes": 1832,
+      "sha256": "d3cc4d25db5e449244f572ddc25e8f5e13b0d444b832630e4b5e054e28947df6"
+    },
+    "native-artifact.json": {
+      "bytes": 1421,
+      "sha256": "e490e2dbd931c5da4ea5b94933d15c0d94440cba7468e72186c09061f536c332"
+    },
+    "temporary-evidence-cleanup.json": {
+      "bytes": 1171,
+      "sha256": "37b1ef5a8e1405ee8060d7254fc3b79ee74b44955441ade64b831977b6292b42"
+    },
+    "uploader-evidence.json": {
+      "bytes": 835,
+      "sha256": "0fb35a251a43f127c9119b571762b3a0e1473884111051f25717c28ab3cdb4b0"
+    },
+    "native-combined-report.json": {
+      "bytes": 734,
+      "sha256": "5bcbb9626530cc48469636191db3c9ca784413321b94e0a87cb413c0975ea39f"
+    },
+    "SHA256SUMS.txt": {
+      "bytes": 298,
+      "sha256": "fb6a12417a534e07193afbee76c1ea53829855a698963e7e4f441a0cc1a2328e"
+    },
+    "onboarding/report.json": {
+      "bytes": 779,
+      "sha256": "8c096aede63431fd5d9b71fc7eb97f69cbe0cad2bb5072578b70d1e4a2bd456f"
+    },
+    "expedition/report.json": {
+      "bytes": 35498,
+      "sha256": "31110e041f78437e57ae0bba4cd25e396ce95315dea0d5d3d931ce77aa4b8d4c"
+    },
+    "baseline/report.json": {
+      "bytes": 6618,
+      "sha256": "86e575b62eea584df478fa0eeb8c5c3f7b560803589a9354cf99ad1b81d296dc"
+    },
+    "storybook/report.json": {
+      "bytes": 2543,
+      "sha256": "1b41e4f24274cd010f034dd6ea463a06c7e049ce963c55bf632a9fbc5de8b7bf"
+    },
+    "world/report.json": {
+      "bytes": 1286,
+      "sha256": "9e5d408962fd7d7e44af15975e91974ec6b1a8ab6da86d12f599d92bb258e995"
+    },
+    "expedition/expedition-01-public-lobby.png": {
+      "bytes": 703521,
+      "sha256": "d8102bd404ce665cfd96f24839c7abc8b11474ab0304cc2da851d349553d2a65"
+    },
+    "expedition/expedition-01-public-lobby.xml": {
+      "bytes": 8660,
+      "sha256": "748b0012ae440658560a035fe18b0e2520fd9eb99e4930315ac779cd67f2f4e3"
+    },
+    "expedition/expedition-02-locked-after-tap.png": {
+      "bytes": 334375,
+      "sha256": "77f537837e5b631dca2c33440bed139ee17bf05c1da533f4415acc3160f69eb4"
+    },
+    "expedition/expedition-02-locked-after-tap.xml": {
+      "bytes": 11457,
+      "sha256": "261a97a3f5cb2d57d779e7dab165744de2f526286439d082919b5034fb7afa49"
+    },
+    "expedition/expedition-03-start-paused.png": {
+      "bytes": 679335,
+      "sha256": "7ba465af51af0d6d3356e9109badcdfb5edb6ed180936ec4308f2b33b4ab9b3e"
+    },
+    "expedition/expedition-03-start-paused.xml": {
+      "bytes": 13999,
+      "sha256": "8c1f11880486e7aefdd5175b542877e855060a37ebc50b0c09a843c7805710ee"
+    },
+    "expedition/expedition-04-walk-21.png": {
+      "bytes": 698063,
+      "sha256": "3e3436b292c40a52b2cad282f78ec2d492ffba36d8d4d8f323c6ac7e9b58a297"
+    },
+    "expedition/expedition-04-walk-21.xml": {
+      "bytes": 13971,
+      "sha256": "06c50ffc301c863c769281cdb6b9cacca0cd21a27861e40d29fa3cb438a6c2fe"
+    },
+    "expedition/expedition-05-process-restart-notice.png": {
+      "bytes": 395944,
+      "sha256": "d117974a03b5c2c28a25ad59eba18f8cd8bdd6153d10e1bfc46d3f9261e00dfe"
+    },
+    "expedition/expedition-05-process-restart-notice.xml": {
+      "bytes": 4718,
+      "sha256": "1ee529d340edafe1dbf0e8a4d68b993d261148f550f38fe0f354773b2af0e67d"
+    },
+    "expedition/expedition-06-fresh-map-after-interruption.png": {
+      "bytes": 681280,
+      "sha256": "65c4b5b0bcc6a2f4a3e38ed3f93a6ed0a6ea67f2d662d73ba4525374441dd94e"
+    },
+    "expedition/expedition-06-fresh-map-after-interruption.xml": {
+      "bytes": 13994,
+      "sha256": "25d86d78b09dff1369dc30600ef089bc3352b8c74d7982fdbbdf1098b5b377b4"
+    }
+  }
+}

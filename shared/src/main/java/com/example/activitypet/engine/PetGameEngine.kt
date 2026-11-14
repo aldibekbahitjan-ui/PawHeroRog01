@@ -249,6 +249,8 @@ data class RpgMetaState(
     val wardenSeal: Int = 0,
     val swampHeart: Int = 0,
     val lichSigil: Int = 0,
+    // Expedition rewards are never discarded because an older warehouse was small.
+    val expeditionMaterialsProtected: Boolean = false,
     val storageBuilt: Boolean = false,
     val storageLevel: Int = 0,
     val forgeBuilt: Boolean = false,
@@ -336,6 +338,7 @@ data class PhoneAppState(
     val rpgMeta: RpgMetaState = RpgMetaState(),
     val fallenHero: FallenHeroSnapshot? = null,
     val defeatedEchoId: String = "",
+    val expedition: ExpeditionCampaignState = ExpeditionCampaignState(),
     val dailyChallenge: DailyChallengeState = DailyChallengeState(),
     val pawHealth: PawHealthSnapshot = PawHealthSnapshot(),
     val pawHealthHistory: List<PawHealthDailyRecord> = emptyList(),

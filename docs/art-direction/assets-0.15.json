@@ -1,0 +1,827 @@
+{
+  "version": "0.15",
+  "style": "PawHero fairytale-dark hand-painted chibi. Amber eyes, moss, plum, moonlit cyan. Moderate monster villains, no gore.",
+  "generation": "Image generation tool. Original outputs retained unchanged in generated_images. Pixel operations are technical crop, per-family uniform scale, foot alignment, atlas packing and lossless encoding only.",
+  "runtimeContract": {
+    "enemies": "4 columns by 6 rows; row family and column pose IDs are stable. Sprite feet at225/256 of destination height.",
+    "props": "4 columns by4 rows; visible base at282/320 of destination height. Ground obstacle feet match domain collision ellipses.",
+    "ground": "2 columns by2 rows; cached visible tile culling; no baked collidable scenery."
+  },
+  "sourcesPreserved": [
+    "exec-0be3d2d4-05b6-4656-9590-c47f8b3cdcc8.png",
+    "exec-d3a46844-6b9d-48f1-b3e3-4bb41482d568.png",
+    "exec-2369b885-9cfb-4507-bd7e-0c99e2afe0f9.png",
+    "exec-b393b776-aa45-4850-a762-dd0204ed16e6.png"
+  ],
+  "assets": [
+    {
+      "resource": "ph_exp_enemies_015",
+      "file": "mobile/src/main/res/drawable-nodpi/ph_exp_enemies_015.webp",
+      "sha256": "15d22caccc97a8309f8b38b37a631e95aece39171ae9cc6d9290aee1b4de58d8",
+      "sizeBytes": 1266864,
+      "width": 1024,
+      "height": 1536,
+      "columns": 4,
+      "rows": 6,
+      "sourceImage": "exec-0be3d2d4-05b6-4656-9590-c47f8b3cdcc8.png",
+      "sourceSha256": "c5339e9d625d091ca2b31f798ad8ff36e6c94a963e781c481576c982bc715c37",
+      "cellSize": [
+        256,
+        256
+      ],
+      "ids": [
+        "MOSS_IMP",
+        "MUSHROOM",
+        "GARGOYLE",
+        "SLIME",
+        "HEXER",
+        "GOBLIN"
+      ],
+      "encoding": "lossless WebP",
+      "alphaRange": [
+        0,
+        255
+      ],
+      "fullyTransparentPixels": 886739,
+      "visibleAlphaThreshold": 32,
+      "frameValidation": [
+        {
+          "row": 0,
+          "column": 0,
+          "visibleBounds": [
+            20,
+            22,
+            236,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            22,
+            20,
+            33
+          ]
+        },
+        {
+          "row": 0,
+          "column": 1,
+          "visibleBounds": [
+            27,
+            23,
+            228,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            27,
+            23,
+            28,
+            33
+          ]
+        },
+        {
+          "row": 0,
+          "column": 2,
+          "visibleBounds": [
+            26,
+            28,
+            230,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            26,
+            28,
+            26,
+            33
+          ]
+        },
+        {
+          "row": 0,
+          "column": 3,
+          "visibleBounds": [
+            32,
+            14,
+            223,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            32,
+            14,
+            33,
+            33
+          ]
+        },
+        {
+          "row": 1,
+          "column": 0,
+          "visibleBounds": [
+            17,
+            24,
+            238,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            17,
+            24,
+            18,
+            33
+          ]
+        },
+        {
+          "row": 1,
+          "column": 1,
+          "visibleBounds": [
+            24,
+            24,
+            232,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            24,
+            24,
+            24,
+            33
+          ]
+        },
+        {
+          "row": 1,
+          "column": 2,
+          "visibleBounds": [
+            24,
+            26,
+            232,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            24,
+            26,
+            24,
+            33
+          ]
+        },
+        {
+          "row": 1,
+          "column": 3,
+          "visibleBounds": [
+            14,
+            27,
+            242,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            14,
+            27,
+            14,
+            33
+          ]
+        },
+        {
+          "row": 2,
+          "column": 0,
+          "visibleBounds": [
+            33,
+            23,
+            224,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            33,
+            23,
+            32,
+            33
+          ]
+        },
+        {
+          "row": 2,
+          "column": 1,
+          "visibleBounds": [
+            30,
+            26,
+            225,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            30,
+            26,
+            31,
+            33
+          ]
+        },
+        {
+          "row": 2,
+          "column": 2,
+          "visibleBounds": [
+            32,
+            29,
+            225,
+            224
+          ],
+          "guttersLeftTopRightBottom": [
+            32,
+            29,
+            31,
+            32
+          ]
+        },
+        {
+          "row": 2,
+          "column": 3,
+          "visibleBounds": [
+            13,
+            35,
+            242,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            13,
+            35,
+            14,
+            33
+          ]
+        },
+        {
+          "row": 3,
+          "column": 0,
+          "visibleBounds": [
+            34,
+            20,
+            222,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            34,
+            20,
+            34,
+            33
+          ]
+        },
+        {
+          "row": 3,
+          "column": 1,
+          "visibleBounds": [
+            39,
+            15,
+            216,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            39,
+            15,
+            40,
+            33
+          ]
+        },
+        {
+          "row": 3,
+          "column": 2,
+          "visibleBounds": [
+            42,
+            19,
+            214,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            42,
+            19,
+            42,
+            33
+          ]
+        },
+        {
+          "row": 3,
+          "column": 3,
+          "visibleBounds": [
+            14,
+            36,
+            240,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            14,
+            36,
+            16,
+            33
+          ]
+        },
+        {
+          "row": 4,
+          "column": 0,
+          "visibleBounds": [
+            29,
+            33,
+            227,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            29,
+            33,
+            29,
+            33
+          ]
+        },
+        {
+          "row": 4,
+          "column": 1,
+          "visibleBounds": [
+            25,
+            32,
+            231,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            25,
+            32,
+            25,
+            33
+          ]
+        },
+        {
+          "row": 4,
+          "column": 2,
+          "visibleBounds": [
+            29,
+            32,
+            227,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            29,
+            32,
+            29,
+            33
+          ]
+        },
+        {
+          "row": 4,
+          "column": 3,
+          "visibleBounds": [
+            14,
+            47,
+            243,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            14,
+            47,
+            13,
+            33
+          ]
+        },
+        {
+          "row": 5,
+          "column": 0,
+          "visibleBounds": [
+            26,
+            46,
+            229,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            26,
+            46,
+            27,
+            33
+          ]
+        },
+        {
+          "row": 5,
+          "column": 1,
+          "visibleBounds": [
+            32,
+            45,
+            224,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            32,
+            45,
+            32,
+            33
+          ]
+        },
+        {
+          "row": 5,
+          "column": 2,
+          "visibleBounds": [
+            32,
+            50,
+            224,
+            224
+          ],
+          "guttersLeftTopRightBottom": [
+            32,
+            50,
+            32,
+            32
+          ]
+        },
+        {
+          "row": 5,
+          "column": 3,
+          "visibleBounds": [
+            14,
+            55,
+            242,
+            223
+          ],
+          "guttersLeftTopRightBottom": [
+            14,
+            55,
+            14,
+            33
+          ]
+        }
+      ],
+      "footBaselinePixels": 225,
+      "footBaselineFraction": 0.87890625,
+      "rowIds": [
+        "MOSS_IMP",
+        "MUSHROOM",
+        "GARGOYLE",
+        "SLIME",
+        "HEXER",
+        "GOBLIN"
+      ],
+      "columnIds": [
+        "IDLE",
+        "WALK_A",
+        "WALK_B",
+        "ATTACK"
+      ],
+      "packing": "Per source row, group alpha connected components around four largest body components to retain wings/staves crossing source cell seams. Use one uniform scale per family, horizontal center each sprite, align visible bottom to baseline225 in 256px cell.",
+      "poseDifferences": [
+        {
+          "row": 0,
+          "meanAbsoluteRgbaDeltaIdleWalkA_WalkAWalkB_IdleAttack": [
+            24.5,
+            25.381,
+            34.361
+          ]
+        },
+        {
+          "row": 1,
+          "meanAbsoluteRgbaDeltaIdleWalkA_WalkAWalkB_IdleAttack": [
+            24.157,
+            20.731,
+            26.964
+          ]
+        },
+        {
+          "row": 2,
+          "meanAbsoluteRgbaDeltaIdleWalkA_WalkAWalkB_IdleAttack": [
+            26.07,
+            17.61,
+            34.295
+          ]
+        },
+        {
+          "row": 3,
+          "meanAbsoluteRgbaDeltaIdleWalkA_WalkAWalkB_IdleAttack": [
+            29.996,
+            31.524,
+            38.36
+          ]
+        },
+        {
+          "row": 4,
+          "meanAbsoluteRgbaDeltaIdleWalkA_WalkAWalkB_IdleAttack": [
+            26.633,
+            19.253,
+            42.151
+          ]
+        },
+        {
+          "row": 5,
+          "meanAbsoluteRgbaDeltaIdleWalkA_WalkAWalkB_IdleAttack": [
+            19.136,
+            20.264,
+            35.144
+          ]
+        }
+      ]
+    },
+    {
+      "resource": "ph_exp_props_015",
+      "file": "mobile/src/main/res/drawable-nodpi/ph_exp_props_015.webp",
+      "sha256": "83f4b2e70a46f098b92f93bb57bb4dac619d0612858b5daf3bdfd8c5f71c4788",
+      "sizeBytes": 1334224,
+      "width": 1280,
+      "height": 1280,
+      "columns": 4,
+      "rows": 4,
+      "sourceImage": "exec-d3a46844-6b9d-48f1-b3e3-4bb41482d568.png",
+      "sourceSha256": "efad7dda947bbb0c1bb15b70433cf86b928576b5a908fc90bcedebfdcbd35c93",
+      "cellSize": [
+        320,
+        320
+      ],
+      "ids": [
+        "TREE",
+        "PINE",
+        "ROCK",
+        "BUSH",
+        "CAVE",
+        "ROOT_DEN",
+        "CRYPT",
+        "PORTAL",
+        "BOSS_GATE",
+        "CHEST",
+        "CRYSTAL",
+        "ORE",
+        "BRIDGE",
+        "CART",
+        "HEALING_SHRINE",
+        "MUSHROOMS"
+      ],
+      "encoding": "lossless WebP",
+      "alphaRange": [
+        0,
+        255
+      ],
+      "fullyTransparentPixels": 764608,
+      "visibleAlphaThreshold": 32,
+      "frameValidation": [
+        {
+          "row": 0,
+          "column": 0,
+          "visibleBounds": [
+            20,
+            23,
+            301,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            23,
+            19,
+            41
+          ]
+        },
+        {
+          "row": 0,
+          "column": 1,
+          "visibleBounds": [
+            51,
+            19,
+            269,
+            278
+          ],
+          "guttersLeftTopRightBottom": [
+            51,
+            19,
+            51,
+            42
+          ]
+        },
+        {
+          "row": 0,
+          "column": 2,
+          "visibleBounds": [
+            19,
+            89,
+            300,
+            278
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            89,
+            20,
+            42
+          ]
+        },
+        {
+          "row": 0,
+          "column": 3,
+          "visibleBounds": [
+            20,
+            63,
+            300,
+            278
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            63,
+            20,
+            42
+          ]
+        },
+        {
+          "row": 1,
+          "column": 0,
+          "visibleBounds": [
+            19,
+            80,
+            300,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            80,
+            20,
+            41
+          ]
+        },
+        {
+          "row": 1,
+          "column": 1,
+          "visibleBounds": [
+            19,
+            42,
+            301,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            42,
+            19,
+            41
+          ]
+        },
+        {
+          "row": 1,
+          "column": 2,
+          "visibleBounds": [
+            19,
+            37,
+            301,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            37,
+            19,
+            41
+          ]
+        },
+        {
+          "row": 1,
+          "column": 3,
+          "visibleBounds": [
+            19,
+            78,
+            301,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            78,
+            19,
+            41
+          ]
+        },
+        {
+          "row": 2,
+          "column": 0,
+          "visibleBounds": [
+            19,
+            63,
+            301,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            63,
+            19,
+            41
+          ]
+        },
+        {
+          "row": 2,
+          "column": 1,
+          "visibleBounds": [
+            20,
+            40,
+            299,
+            277
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            40,
+            21,
+            43
+          ]
+        },
+        {
+          "row": 2,
+          "column": 2,
+          "visibleBounds": [
+            20,
+            25,
+            299,
+            277
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            25,
+            21,
+            43
+          ]
+        },
+        {
+          "row": 2,
+          "column": 3,
+          "visibleBounds": [
+            20,
+            94,
+            300,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            94,
+            20,
+            41
+          ]
+        },
+        {
+          "row": 3,
+          "column": 0,
+          "visibleBounds": [
+            19,
+            105,
+            301,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            105,
+            19,
+            41
+          ]
+        },
+        {
+          "row": 3,
+          "column": 1,
+          "visibleBounds": [
+            20,
+            42,
+            300,
+            278
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            42,
+            20,
+            42
+          ]
+        },
+        {
+          "row": 3,
+          "column": 2,
+          "visibleBounds": [
+            19,
+            26,
+            300,
+            279
+          ],
+          "guttersLeftTopRightBottom": [
+            19,
+            26,
+            20,
+            41
+          ]
+        },
+        {
+          "row": 3,
+          "column": 3,
+          "visibleBounds": [
+            20,
+            34,
+            299,
+            278
+          ],
+          "guttersLeftTopRightBottom": [
+            20,
+            34,
+            21,
+            42
+          ]
+        }
+      ],
+      "footBaselinePixels": 282,
+      "footBaselineFraction": 0.88125,
+      "packing": "Regular source grid crops with 3px alpha edge allowance; each object uniformly fit within288x266px box, centered horizontally, bottom-aligned282px in320pxcell."
+    },
+    {
+      "resource": "ph_exp_ground_015",
+      "file": "mobile/src/main/res/drawable-nodpi/ph_exp_ground_015.webp",
+      "sha256": "0125375f16346fbb307edf88774f330bfaa3297d3173c794719ed1490f12adb7",
+      "sizeBytes": 1060586,
+      "width": 1024,
+      "height": 1024,
+      "columns": 2,
+      "rows": 2,
+      "sourceImage": "exec-2369b885-9cfb-4507-bd7e-0c99e2afe0f9.png",
+      "sourceSha256": "e936a8f0712f3f309625ee2668d1b99555a03da31759523ab9e1bd12fe6a205f",
+      "cellSize": [
+        512,
+        512
+      ],
+      "ids": [
+        "FOREST",
+        "SWAMP",
+        "STONE",
+        "FROST"
+      ],
+      "encoding": "lossless WebP"
+    }
+  ]
+}

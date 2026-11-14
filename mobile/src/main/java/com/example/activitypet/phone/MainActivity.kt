@@ -400,9 +400,26 @@ data class DayDetails(
 
 class MainActivity : ComponentActivity() {
     private val viewModel: PhoneViewModel by viewModels()
+    private var settlementArrival by mutableLongStateOf(0L)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val returnToSettlement = intent.getBooleanExtra(EXTRA_RETURN_TO_SETTLEMENT, false)
+        intent.removeExtra(EXTRA_RETURN_TO_SETTLEMENT)
+        setIntent(intent)
+        if (returnToSettlement) settlementArrival += 1L
+    }
+
+    companion object {
+        const val EXTRA_RETURN_TO_SETTLEMENT = "pawhero.return_to_settlement"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_RETURN_TO_SETTLEMENT, false)) {
+            intent.removeExtra(EXTRA_RETURN_TO_SETTLEMENT)
+            settlementArrival = 1L
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -426,14 +443,14 @@ class MainActivity : ComponentActivity() {
                     onError = Color(0xFF3F1D29)
                 )
             ) {
-                ActivityPetPhoneApp(viewModel)
+                ActivityPetPhoneApp(viewModel, settlementArrival)
             }
         }
     }
 }
 
 @Composable
-private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
+private fun ActivityPetPhoneApp(viewModel: PhoneViewModel, settlementArrivalToken: Long = 0L) {
     val isTestLabBuild = BuildConfig.APPLICATION_ID == "com.pawhero.testlab"
     var selectedTab by rememberSaveable { mutableStateOf(if (isTestLabBuild) PhoneTab.CONQUEST else PhoneTab.HOME) }
     val mainTabStateHolder = rememberSaveableStateHolder()
@@ -454,6 +471,16 @@ private fun ActivityPetPhoneApp(viewModel: PhoneViewModel) {
     }
     val lang = appState.language
     val t = remember(lang) { appStrings(lang) }
+
+    LaunchedEffect(settlementArrivalToken) {
+        if (settlementArrivalToken > 0L) {
+            selectedTab = PhoneTab.CONQUEST
+            isSurvivorRunActive = false
+            showSettings = false
+            showPawHealthDashboard = false
+            showProfileEditor = false
+        }
+    }
 
     LaunchedEffect(isTestLabBuild) {
         if (isTestLabBuild) viewModel.grantTestResources()
@@ -10413,19 +10440,20 @@ private fun TribeSettlementScreen(
     onStartRun: () -> Unit,
 ) {
     val capacity = tribeStorageCapacity(if (meta.storageBuilt) meta.storageLevel else 0)
-    // UI-side safety clamp: prevents old corrupted / inflated material values from being shown in the lobby.
+    // Expedition loot remains visible and spendable above legacy warehouse capacity.
+    val displayCapacity = if (meta.expeditionMaterialsProtected) com.example.activitypet.engine.MaterialRetentionRules.MAX_RETAINED else capacity
     val displayMeta = meta.copy(
-        wood = meta.wood.coerceIn(0, capacity),
-        slime = meta.slime.coerceIn(0, capacity),
-        stone = meta.stone.coerceIn(0, capacity),
-        ironScrap = meta.ironScrap.coerceIn(0, capacity),
-        runeDust = meta.runeDust.coerceIn(0, capacity),
-        spiritShard = meta.spiritShard.coerceIn(0, capacity),
-        toxicSpores = meta.toxicSpores.coerceIn(0, capacity),
-        graveBone = meta.graveBone.coerceIn(0, capacity),
-        wardenSeal = meta.wardenSeal.coerceIn(0, capacity),
-        swampHeart = meta.swampHeart.coerceIn(0, capacity),
-        lichSigil = meta.lichSigil.coerceIn(0, capacity),
+        wood = meta.wood.coerceIn(0, displayCapacity),
+        slime = meta.slime.coerceIn(0, displayCapacity),
+        stone = meta.stone.coerceIn(0, displayCapacity),
+        ironScrap = meta.ironScrap.coerceIn(0, displayCapacity),
+        runeDust = meta.runeDust.coerceIn(0, displayCapacity),
+        spiritShard = meta.spiritShard.coerceIn(0, displayCapacity),
+        toxicSpores = meta.toxicSpores.coerceIn(0, displayCapacity),
+        graveBone = meta.graveBone.coerceIn(0, displayCapacity),
+        wardenSeal = meta.wardenSeal.coerceIn(0, displayCapacity),
+        swampHeart = meta.swampHeart.coerceIn(0, displayCapacity),
+        lichSigil = meta.lichSigil.coerceIn(0, displayCapacity),
     )
     val nextStorageLevel = if (displayMeta.storageBuilt) displayMeta.storageLevel + 1 else 1
     val nextForgeLevel = if (displayMeta.forgeBuilt) displayMeta.forgeLevel + 1 else 1
@@ -14208,7 +14236,7 @@ private fun TribeResourcePanel(
 ) {
     val resources = storageInventoryResources(meta)
     val highestStack = resources.maxOfOrNull { it.amount } ?: 0
-    val totalStored = resources.sumOf { it.amount }
+    val totalStored = resources.sumOf { it.amount.toLong() }
     val nonEmptyStacks = resources.count { it.amount > 0 }
     val loadRatio = storageLoadRatio(meta, capacity)
     val loadAccent = when {
@@ -14231,7 +14259,7 @@ private fun TribeResourcePanel(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Storage Inventory", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
                     Text(
-                        if (meta.storageBuilt) "Warehouse Lv.${meta.storageLevel} • material cap is applied per stack" else "Camp cache • build Storage to protect more run loot",
+                        if (meta.expeditionMaterialsProtected) "Добыча путешествий защищена и сохраняется целиком" else if (meta.storageBuilt) "Warehouse Lv.${meta.storageLevel} • material cap is applied per stack" else "Camp cache • build Storage to protect more run loot",
                         color = ArcaneColors.TextMuted,
                         fontSize = 11.sp,
                         lineHeight = 14.sp
@@ -14255,7 +14283,7 @@ private fun TribeResourcePanel(
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Highest stack", color = Color.White.copy(alpha = 0.88f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("$highestStack / $capacity", color = loadAccent, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                    Text(if (meta.expeditionMaterialsProtected) "$highestStack · защищено" else "$highestStack / $capacity", color = loadAccent, fontSize = 12.sp, fontWeight = FontWeight.Black)
                 }
                 LinearProgressIndicator(
                     progress = { loadRatio },
