@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "world-01-new-interface",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "world-chrome-present",
+      "details": "{\"visible_controls\": [\"world_resources\", \"world_adventure\", \"world_title\", \"world_destinations\", \"world_zoom\", \"world_overview\"], \"fixture\": false}"
+    },
+    {
+      "step": "world-02-overview",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "world-03-destinations",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "world-04-zoom",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "world-camera-controls",
+      "details": "{\"overview\": [0.5843, 500.0, 700.0], \"zoomed\": [0.8543, 500.0, 700.0], \"hero_unchanged\": true, \"fixture\": false}"
+    }
+  ],
+  "scope": "Actual redesigned world resources/title/adventure/controls and destinations list; overview and zoom operate on the unchanged map, without moving the hero. No state fixtures, purchases or resource grants. Full movement/NPC/bridge/Forge regressions run in the fresh baseline."
+}

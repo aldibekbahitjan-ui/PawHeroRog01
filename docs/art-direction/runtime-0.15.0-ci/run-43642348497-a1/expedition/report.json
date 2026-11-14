@@ -1,0 +1,238 @@
+{
+  "success": true,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "expedition-01-public-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "expedition-02-locked-before-tap",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "expedition-02-locked-after-tap",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "locked-level-actual-row",
+      "details": "{\"before_touch\": {\"resource-id\": \"expedition_level_2\", \"enabled\": \"false\", \"content-desc\": \"\", \"bounds\": \"[47,1686][1033,1794]\", \"row_labels\": [\"Уровень 2 · закрыт\", \"Болотная матриархиня\", \"2. Туманные топи\", \"·\"]}, \"after_touch\": {\"resource-id\": \"expedition_level_2\", \"enabled\": \"false\", \"content-desc\": \"\", \"bounds\": \"[47,1686][1033,1794]\", \"row_labels\": [\"Уровень 2 · закрыт\", \"Болотная матриархиня\", \"2. Туманные топи\", \"·\"]}}"
+    },
+    {
+      "step": "locked-level-and-back",
+      "details": "Future level disabled and physically inert; actual Back returned to World with unchanged permanent economy/campaign"
+    },
+    {
+      "step": "expedition-03-start-paused",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-03-start-paused",
+      "details": "{\"ordinary_actions\": [], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1800.0\", \"heroY\": \"4330.0\", \"hp\": \"93.6\", \"clock\": \"2272\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "pause-freezes-runtime",
+      "details": "Actual clock, position, HP, waves, seals and discoveries remained frozen across fresh Android hierarchy captures"
+    },
+    {
+      "step": "ordinary-exploration-road",
+      "details": "{\"authored_road_bends_and_actual_entrance\": [[2940.0, 4050.0], [2821.3342, 3451.0127]], \"ordinary_touchscreen_only\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-1",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-1",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1867.4451\", \"heroY\": \"4313.406\", \"hp\": \"93.6\", \"clock\": \"3616\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-2",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-2",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1931.0361\", \"heroY\": \"4297.76\", \"hp\": \"93.6\", \"clock\": \"4927\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-3",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-3",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1996.5542\", \"heroY\": \"4281.6396\", \"hp\": \"93.6\", \"clock\": \"6479\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-4",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-4",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2058.2183\", \"heroY\": \"4266.468\", \"hp\": \"93.6\", \"clock\": \"7727\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-5",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-5",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2123.7363\", \"heroY\": \"4250.3477\", \"hp\": \"93.6\", \"clock\": \"9071\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-6",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-6",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2181.5464\", \"heroY\": \"4236.124\", \"hp\": \"93.6\", \"clock\": \"10335\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-7",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-7",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"true\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2233.5754\", \"heroY\": \"4223.3228\", \"hp\": \"93.6\", \"clock\": \"11375\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-8",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-8",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2304.8745\", \"heroY\": \"4205.7803\", \"hp\": \"93.6\", \"clock\": \"12575\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-9",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-9",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1443 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2372.3452\", \"heroY\": \"4189.2886\", \"hp\": \"93.6\", \"clock\": \"13823\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-10",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-10",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2428.2283\", \"heroY\": \"4175.539\", \"hp\": \"93.6\", \"clock\": \"15263\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-11",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-11",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"true\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2478.3303\", \"heroY\": \"4163.212\", \"hp\": \"93.6\", \"clock\": \"16463\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-12",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-12",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1443 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"true\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2530.3792\", \"heroY\": \"4150.4897\", \"hp\": \"93.6\", \"clock\": \"17855\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-13",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-13",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"true\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2590.1162\", \"heroY\": \"4135.792\", \"hp\": \"93.6\", \"clock\": \"18959\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-14",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-14",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1443 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2667.2256\", \"heroY\": \"4116.9443\", \"hp\": \"93.6\", \"clock\": \"20464\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-15",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-15",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2728.8896\", \"heroY\": \"4101.7725\", \"hp\": \"93.6\", \"clock\": \"21824\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-16",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-16",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1443 1175\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2779.0107\", \"heroY\": \"4089.5215\", \"hp\": \"93.6\", \"clock\": \"22960\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-17",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-17",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 751 1442 896\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2832.9668\", \"heroY\": \"4076.246\", \"hp\": \"93.6\", \"clock\": \"24224\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-18",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-18",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 163 990 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2831.3447\", \"heroY\": \"3988.9443\", \"hp\": \"93.6\", \"clock\": \"25792\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-19",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-19",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 163 990 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2829.835\", \"heroY\": \"3907.595\", \"hp\": \"93.6\", \"clock\": \"27536\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-20",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-20",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 163 990 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2828.2498\", \"heroY\": \"3822.2773\", \"hp\": \"93.6\", \"clock\": \"28880\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "expedition-04-walk-21",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-04-walk-21",
+      "details": "{\"ordinary_actions\": [\"input tap 972 171\", \"input swipe 174 1584 163 990 1200\"], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"1\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2826.8489\", \"heroY\": \"3746.8804\", \"hp\": \"93.6\", \"clock\": \"30336\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"1\", \"nearZoneX\": \"2921.3926\", \"nearZoneY\": \"2189.7227\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,true|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_visible_survey\": {\"displayed_count\": 1, \"displayed_total\": 6, \"displayed_known_ids\": [1]}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "ordinary-exploration-discovers-entry",
+      "details": "{\"displacement\": 1180.867109938866, \"elapsed_game_ms\": 28064.0, \"new_entrance_ids\": [\"1\"], \"before\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1800.0\", \"heroY\": \"4330.0\", \"hp\": \"93.6\", \"clock\": \"2272\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"after\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"1\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2826.8489\", \"heroY\": \"3746.8804\", \"hp\": \"93.6\", \"clock\": \"30336\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"1\", \"nearZoneX\": \"2921.3926\", \"nearZoneY\": \"2189.7227\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,true|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}}"
+    },
+    {
+      "step": "expedition-05-process-restart-notice",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    },
+    {
+      "step": "expedition-06-fresh-map-after-interruption",
+      "details": "Native screenshot recorded; animated screen, hierarchy inspected after pause/navigation"
+    },
+    {
+      "step": "expedition-06-fresh-map-after-interruption",
+      "details": "{\"ordinary_actions\": [], \"actual_state\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1800.0\", \"heroY\": \"4330.0\", \"hp\": \"93.6\", \"clock\": \"2560\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2877.558\", \"nearZoneY\": \"3521.3755\", \"entries\": \"0,689.5911,3466.451,false|1,2877.558,3521.3755,false|2,729.8864,2269.6294,false|3,2818.4531,2255.3752,false|4,881.1283,1242.7649,false|5,2825.9922,979.6776,false\"}, \"actual_visible_survey\": {\"displayed_count\": 0, \"displayed_total\": 6, \"displayed_known_ids\": []}, \"pause_before_capture\": true, \"state_written_by_test\": false}"
+    },
+    {
+      "step": "process-interruption-fresh-level",
+      "details": "{\"notice_observed\": true, \"mid_map_resume\": false, \"permanent_before_sha256\": \"611d5202f44a858dd796877c60e807466753c15a28c89915049b12dcfb4da246\", \"permanent_after_sha256\": \"611d5202f44a858dd796877c60e807466753c15a28c89915049b12dcfb4da246\", \"actual_initial\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1800.0\", \"heroY\": \"4330.0\", \"hp\": \"93.6\", \"clock\": \"2272\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2821.3342\", \"nearZoneY\": \"3451.0127\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,false|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_walked\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"1\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"2826.8489\", \"heroY\": \"3746.8804\", \"hp\": \"93.6\", \"clock\": \"30336\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"1\", \"nearZoneX\": \"2921.3926\", \"nearZoneY\": \"2189.7227\", \"entries\": \"0,778.8611,3426.5566,false|1,2821.3342,3451.0127,true|2,774.1388,2322.9229,false|3,2921.3926,2189.7227,false|4,944.51294,1296.2639,false|5,2828.1396,1125.8643,false\"}, \"actual_fresh\": {\"level\": \"1\", \"phase\": \"OVERWORLD\", \"paused\": \"true\", \"seals\": \"0\", \"quota\": \"3\", \"discovered\": \"0\", \"zones\": \"6\", \"pursued\": \"false\", \"bossDefeated\": \"false\", \"portalOpen\": \"false\", \"upgradeChoices\": \"0\", \"entryInRange\": \"false\", \"entryAllowed\": \"false\", \"entryAction\": \"\", \"heroX\": \"1800.0\", \"heroY\": \"4330.0\", \"hp\": \"93.6\", \"clock\": \"2560\", \"wave\": \"1\", \"room\": \"-1\", \"zone\": \"-1\", \"discoveredIds\": \"\", \"nearZoneX\": \"2877.558\", \"nearZoneY\": \"3521.3755\", \"entries\": \"0,689.5911,3466.451,false|1,2877.558,3521.3755,false|2,729.8864,2269.6294,false|3,2818.4531,2255.3752,false|4,881.1283,1242.7649,false|5,2825.9922,979.6776,false\"}}"
+    }
+  ],
+  "state_written_by_test": false,
+  "scope": "Actual public expedition lobby, disabled future level, ordinary exploration/discovery, alive pause and interrupted-process fresh-map restart. Collision/pursuit/earned-upgrade observations are reported only when naturally observed. No native full boss victory, complete ten-level playthrough, physical health/camera/Wear/AI/FPS or combat balance certification.",
+  "observations": {
+    "pursuit_blocked_entry": false,
+    "collision_observed": false,
+    "earned_ability_choice": false,
+    "manual_controls_visible": true
+  }
+}
