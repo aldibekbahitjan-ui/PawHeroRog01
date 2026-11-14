@@ -106,15 +106,18 @@ internal class ExpeditionSession(levelId: Int, val seed: Long, previousEcho: Exp
 
     /** Called only by an actual proximity interaction, never an elapsed timer. */
     fun activate(interaction: ExpeditionInteraction): ExpeditionPoint? {
-        if (!interaction.enabled) return null
+        // The UI may deliver a second click before it recomposes after the first transition.
+        // Recheck live phase/objectives so stale controls cannot reset waves or delete a boss.
+        if (!interaction.enabled || exitAnimation > 0f || objectives.returnedToSettlement) return null
         when (interaction.action) {
             ExpeditionAction.ENTER_ZONE -> {
+                if (phase != ExpeditionPhase.OVERWORLD || objectives.currentZoneId != null) return null
                 val next = ExpeditionRules.enterZone(objectives, interaction.zoneId ?: return null, pursued, layout)
-                if (next.currentZoneId == null) return null
+                if (next.currentZoneId != interaction.zoneId || next == objectives) return null
                 objectives = next; phase = ExpeditionPhase.ROOM; resetWave(); return roomArrival
             }
             ExpeditionAction.NEXT_ROOM -> {
-                if (!roomReady) return null
+                if (phase != ExpeditionPhase.ROOM || objectives.currentZoneId == null || !roomReady) return null
                 val entry = currentZone?.entry ?: layout.start
                 objectives = ExpeditionRules.finishRoom(objectives, layout)
                 resetWave()
@@ -122,13 +125,18 @@ internal class ExpeditionSession(levelId: Int, val seed: Long, previousEcho: Exp
                 return roomArrival
             }
             ExpeditionAction.LEAVE_ROOM -> {
-                if (canFight) return null
+                if (phase != ExpeditionPhase.ROOM || objectives.currentZoneId == null || canFight) return null
                 val entry = currentZone?.entry ?: layout.start
                 objectives = ExpeditionRules.leaveZone(objectives); phase = ExpeditionPhase.OVERWORLD; resetWave()
                 return ExpeditionPoint(entry.x, entry.y + 135f)
             }
-            ExpeditionAction.BOSS -> { if (!gateOpen || pursued) return null; phase = ExpeditionPhase.BOSS; return ExpeditionPoint(layout.bossCenter.x, layout.bossCenter.y + 180f) }
+            ExpeditionAction.BOSS -> {
+                if (phase != ExpeditionPhase.OVERWORLD || bossSpawned || objectives.bossDefeated || !gateOpen || pursued) return null
+                phase = ExpeditionPhase.BOSS
+                return ExpeditionPoint(layout.bossCenter.x, layout.bossCenter.y + 180f)
+            }
             ExpeditionAction.RETURN -> {
+                if (phase != ExpeditionPhase.OVERWORLD) return null
                 val next = ExpeditionRules.enterReturnPortal(objectives, pursued)
                 if (!next.returnedToSettlement) return null
                 objectives = next; exitAnimation = .01f
@@ -154,16 +162,32 @@ internal class ExpeditionSession(levelId: Int, val seed: Long, previousEcho: Exp
         waveRemaining -= count
         waveDelay = .8f
         val solids = solidObjects()
+        fun free(point: ExpeditionPoint): Boolean = SurvivorCollisionRules.firstBlocking(
+            point.x, point.y, 32f, solids, emptySet()) == null
+        val fallback by lazy {
+            buildList {
+                var y = center.y - room.height / 2f + 100f
+                while (y < center.y + room.height / 2f - 90f) {
+                    var x = center.x - room.width / 2f + 100f
+                    while (x < center.x + room.width / 2f - 90f) {
+                        val point = ExpeditionPoint(x, y)
+                        if (free(point)) add(point)
+                        x += 90f
+                    }
+                    y += 90f
+                }
+            }.also { check(it.isNotEmpty()) { "Expedition room needs a clear spawn floor" } }
+        }
         return List(count) { index ->
-            var chosen = ExpeditionPoint(center.x, center.y + (index - count / 2f) * 36f)
+            var chosen: ExpeditionPoint? = null
             for (attempt in 0 until 24) {
                 val angle = (index.toFloat() / count) * 6.283185f + random.nextFloat() * .7f + attempt * .37f
                 val candidate = ExpeditionPoint(center.x + cos(angle) * room.width * .30f, center.y + sin(angle) * room.height * .28f)
-                if (SurvivorCollisionRules.firstBlocking(candidate.x, candidate.y, 24f, solids, emptySet()) == null) {
+                if (free(candidate)) {
                     chosen = candidate; break
                 }
             }
-            chosen
+            chosen ?: fallback[index % fallback.size]
         }
     }
     fun metadata(point: ExpeditionPoint, hp: Float, paused: Boolean, elapsed: Float, wave: Int, upgrades: Int): String {

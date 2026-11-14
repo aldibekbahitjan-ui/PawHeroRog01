@@ -148,6 +148,23 @@ class ExpeditionRulesTest {
         assertEquals(listOf(1, 2, 3, 4), next.completedLevelIds)
     }
 
+    @Test fun deathAfterActualBossVictoryUnlocksNextMapButKeepsTheDeathMapSelected() {
+        val state = ExpeditionCampaignState(3, 3, listOf(1, 2))
+        val shadow = ExpeditionEcho(id = "after_boss", levelId = 3)
+        val result = ExpeditionResult("boss_then_death", 0, 3, ExpeditionOutcome.DEATH,
+            latestEcho = shadow, bossDefeated = true, highestWave = 5, ratLordDefeated = true)
+        val next = ExpeditionRules.applyResult(state, result)
+        assertEquals(4, next.unlockedLevelId)
+        assertEquals(3, next.selectedLevelId)
+        assertEquals(listOf(1, 2, 3), next.completedLevelIds)
+        assertEquals(shadow, next.latestEcho)
+        assertEquals(next, ExpeditionRules.applyResult(next, result))
+        val abandoned = ExpeditionRules.applyResult(state,
+            result.copy(runId = "boss_then_abandon", outcome = ExpeditionOutcome.ABANDON, latestEcho = null))
+        assertEquals(3, abandoned.unlockedLevelId)
+        assertEquals(listOf(1, 2), abandoned.completedLevelIds)
+    }
+
     @Test fun onlyMatchingEchoIsRetiredAndActualDeathCreatesANewOne() {
         val echo = ExpeditionEcho(id = "real", levelId = 1)
         val state = ExpeditionCampaignState(latestEcho = echo)
@@ -184,6 +201,8 @@ class ExpeditionRulesTest {
         val echo = ExpeditionEcho(id = "build", maxHp = 240f, damage = 43f, moveSpeed = 182f,
             attackInterval = .42f, critChance = .34f, regenPerSecond = 2f, cooldownFactor = .8f,
             defense = .3f, abilityLevels = mapOf("blade" to 4, "fireball" to 3), combatKit = "MAGE_CASTER")
+            .copy(skillStats = mapOf("fireballDamage" to 124.75f, "pulseDamage" to 0f,
+                "riftCooldown" to 2.75f, "shieldDuration" to 1.6f))
         val value = ExpeditionRules.echoCombat(echo)
         assertEquals(120f, value.maxHp, 0f)
         assertEquals(echo.damage, value.damage, 0f)
@@ -195,6 +214,7 @@ class ExpeditionRulesTest {
         assertEquals(echo.defense, value.defense, 0f)
         assertEquals(echo.abilityLevels, value.abilityLevels)
         assertEquals(echo.combatKit, value.combatKit)
+        assertEquals(echo.skillStats, value.skillStats)
     }
 
     @Test fun ordinaryDeathPointIsRetainedAndBossDeathMovesOutsideItsArena() {
@@ -313,6 +333,11 @@ class ExpeditionRulesTest {
         val echo = ExpeditionRules.normalizeEcho(ExpeditionEcho(id = "x", damage = Float.NaN, maxHp = Float.POSITIVE_INFINITY))
         assertTrue(echo.damage.isFinite() && echo.maxHp.isFinite())
         assertTrue(ExpeditionResult("safe", 0, 1, ExpeditionOutcome.DEATH, latestEcho = echo).valid())
+        val skills = ExpeditionRules.normalizeEcho(echo.copy(skillStats = mapOf(
+            "badKey!" to 5f, "NaN" to Float.NaN, "infinite" to Float.POSITIVE_INFINITY,
+            "negative" to -1f, "large" to Float.MAX_VALUE, "exact" to 1.625f)))
+        assertEquals(mapOf("negative" to 0f, "large" to 1_000_000f, "exact" to 1.625f), skills.skillStats)
+        assertFalse(ExpeditionResult("bad_wave", 0, 1, ExpeditionOutcome.VICTORY, highestWave = -1).valid())
     }
 
     private fun reachable(map: ExpeditionLayout): Set<Pair<Int, Int>> {

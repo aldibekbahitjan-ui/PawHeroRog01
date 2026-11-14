@@ -241,6 +241,21 @@ internal fun DrawScope.drawExpeditionScenery(
         val treeKind = if (ExpeditionMechanic.FROST in level.mechanics || Math.floorMod(obstacle.id.hashCode(), 3) == 0) "PINE" else "TREE"
         drawExpeditionPropArt(art, if (obstacle.kind == "TREE") treeKind else "ROCK", point, width)
     }
+    // Session uses a continuous rock boundary at y=610 until the guardian dies.
+    // The visible bases follow those exact collision anchors; the central arch
+    // remains a proximity interaction rather than an invisible wall in a road.
+    if (!returnPortalOpen) {
+        var x = 20f
+        while (x < layout.worldWidth) {
+            val foot = Offset(x, 610f) + origin
+            if (foot.x in -175f..(size.width + 175f) && foot.y in -60f..(size.height + 175f)) {
+                drawOval(Color(0xFF0B1420).copy(alpha = .4f),
+                    foot - Offset(60f, 34f), Size(120f, 68f))
+                drawExpeditionPropArt(art, "ROCK", foot, 175f)
+            }
+            x += 90f
+        }
+    }
     for (zone in layout.zones) {
         if (zone.id !in discovered) continue
         val foot = Offset(zone.entry.x, zone.entry.y + 28f) + origin
@@ -285,6 +300,7 @@ internal fun DrawScope.drawExpeditionScenery(
 /** Interiors retain the same world center as room collision and actor arrival coordinates. */
 internal fun DrawScope.drawExpeditionRoom(
     art: ExpeditionWorldArt, level: ExpeditionLevel, roomWidth: Float, roomHeight: Float, camera: Offset,
+    blockedArea: Float = roomWidth * roomHeight * .18f,
 ) {
     if (!camera.isFinite() || !roomWidth.isFinite() || !roomHeight.isFinite() || roomWidth <= 0f || roomHeight <= 0f) return
     val origin = Offset(size.width / 2f, size.height / 2f) - camera
@@ -304,6 +320,15 @@ internal fun DrawScope.drawExpeditionRoom(
             Offset(1800f, 2400f), style = Stroke(4f))
     }
     drawExpeditionPropArt(art, "CRYPT", Offset(1800f, bounds.top + 110f) + origin, 178f)
+    if (blockedArea > 0f) {
+        for (point in listOf(Offset(1800f - roomWidth * .27f, 2345f),
+            Offset(1800f + roomWidth * .27f, 2455f))) {
+            val foot = point + origin
+            drawOval(Color(0xFF0B1420).copy(alpha = .4f),
+                foot - Offset(50f, 36f), Size(100f, 72f))
+            drawExpeditionPropArt(art, "ROCK", foot, 146f)
+        }
+    }
     // Small ornamental sconces sit against the walls, outside the walkable floor.
     for (x in listOf(bounds.left + 28f, bounds.right - 28f)) {
         for (y in listOf(bounds.top + 125f, bounds.bottom - 125f)) {

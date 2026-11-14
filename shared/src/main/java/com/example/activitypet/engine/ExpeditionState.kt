@@ -38,6 +38,8 @@ data class ExpeditionEcho(
     val abilityLevels: Map<String, Int> = emptyMap(),
     val combatKit: String = "SPIRIT_DEFAULT",
     val createdAt: Long = 0L,
+    /** Resolved run skill values include equipment, enchantments and evolved skill multipliers. */
+    val skillStats: Map<String, Float> = emptyMap(),
 )
 
 @Serializable
@@ -53,6 +55,10 @@ data class ExpeditionResult(
     val elapsedSeconds: Int = 0,
     val latestEcho: ExpeditionEcho? = null,
     val defeatedEchoId: String? = null,
+    val highestWave: Int = 0,
+    val ratLordDefeated: Boolean = false,
+    val moonfangHunterDefeated: Boolean = false,
+    val bossDefeated: Boolean = false,
 ) {
     fun valid(): Boolean = ExpeditionRules.validResult(this)
 }
@@ -157,6 +163,7 @@ data class ExpeditionEchoCombat(
     val maxHp: Float, val damage: Float, val moveSpeed: Float, val attackInterval: Float,
     val critChance: Float, val regenPerSecond: Float, val cooldownFactor: Float, val defense: Float,
     val abilityLevels: Map<String, Int>, val combatKit: String,
+    val skillStats: Map<String, Float> = emptyMap(),
 )
 
 data class ExpeditionPursuitState(val pursuing: Boolean = false, val hiddenSeconds: Float = 0f)

@@ -12,9 +12,9 @@ class ExpeditionPersistenceTest {
     private fun campaign() = ExpeditionCampaignState(unlockedLevelId = 3, selectedLevelId = 3,
         completedLevelIds = listOf(1, 2), latestEcho = echo("old_echo"))
 
-    private fun echo(id: String = "new_echo") = ExpeditionEcho(id = id, levelId = 3,
-        zoneId = 1, x = 2100f, y = 2900f, heroLevel = 8, maxHp = 240f, damage = 31f,
-        abilityLevels = mapOf("blade" to 4, "fireball" to 2))
+    private fun echo(id: String = "new_echo") = ExpeditionRules.normalizeEcho(ExpeditionEcho(id = id, levelId = 3,
+        zoneId = 1, x = 1800f, y = 2400f, heroLevel = 8, maxHp = 240f, damage = 31f,
+        abilityLevels = mapOf("blade" to 4, "fireball" to 2)))
 
     private fun death() = ExpeditionResult("death_3", 7, 3, ExpeditionOutcome.DEATH,
         resources = List(11) { 8000 + it }, crystals = 12, kills = 17, elapsedSeconds = 1200,
@@ -34,6 +34,8 @@ class ExpeditionPersistenceTest {
         assertEquals(3, after.expedition.selectedLevelId)
         assertEquals(listOf(1, 2), after.expedition.completedLevelIds)
         assertEquals(echo(), after.expedition.latestEcho)
+        assertEquals(1800f, after.expedition.latestEcho!!.x)
+        assertEquals(2400f, after.expedition.latestEcho!!.y)
         assertEquals(listOf("death_3"), after.expedition.appliedResultIds)
         assertEquals(after, ExpeditionEconomy.apply(after, death()))
     }
@@ -94,6 +96,45 @@ class ExpeditionPersistenceTest {
         assertEquals(before.expedition.completedLevelIds, after.expedition.completedLevelIds)
         assertEquals(3, after.expedition.unlockedLevelId)
         assertEquals(listOf("abandon_3"), after.expedition.appliedResultIds)
+    }
+
+    @Test fun realKillsGrantGardenSeedsOnceEvenAfterDeathAndRespectExistingSeedCapacity() {
+        val before = PhoneAppState(expedition = campaign(), rpgMeta = RpgMetaState(totalKills = 1,
+            moonSeeds = 98, bloodSeeds = 99))
+        val result = death().copy(kills = 25)
+        val after = ExpeditionEconomy.apply(before, result)
+        assertEquals(26, after.rpgMeta.totalKills)
+        assertEquals(99, after.rpgMeta.moonSeeds)
+        assertEquals(99, after.rpgMeta.bloodSeeds)
+        assertEquals(1, after.rpgMeta.frostSeeds)
+        assertEquals(after, ExpeditionEconomy.apply(after, result))
+        assertEquals(before.rpgMeta, ExpeditionEconomy.apply(before,
+            result.copy(runId = "abandon_seeds", outcome = ExpeditionOutcome.ABANDON)).rpgMeta)
+        val noKills = ExpeditionEconomy.apply(before, result.copy(runId = "no_kills", kills = 0)).rpgMeta
+        assertEquals(before.rpgMeta.moonSeeds, noKills.moonSeeds)
+        assertEquals(before.rpgMeta.bloodSeeds, noKills.bloodSeeds)
+        assertEquals(before.rpgMeta.frostSeeds, noKills.frostSeeds)
+    }
+
+    @Test fun onlyExplicitCombatAchievementsUpdateBadgesAndHighestWaveNeverFalls() {
+        val before = PhoneAppState(expedition = campaign(), rpgMeta = RpgMetaState(highestWave = 4))
+        val untouched = ExpeditionEconomy.apply(before, death())
+        assertFalse(untouched.rpgMeta.ratLordDefeated)
+        assertFalse(untouched.rpgMeta.moonfangHunterDefeated)
+        assertEquals(4, untouched.rpgMeta.highestWave)
+        val actual = death().copy(runId = "actual_boss_kills", highestWave = 7,
+            ratLordDefeated = true, moonfangHunterDefeated = true, bossDefeated = true)
+        val awarded = ExpeditionEconomy.apply(before, actual)
+        assertEquals(7, awarded.rpgMeta.highestWave)
+        assertTrue(awarded.rpgMeta.ratLordDefeated)
+        assertTrue(awarded.rpgMeta.moonfangHunterDefeated)
+        assertEquals(4, awarded.expedition.unlockedLevelId)
+        assertEquals(3, awarded.expedition.selectedLevelId)
+        assertEquals(listOf(1, 2, 3), awarded.expedition.completedLevelIds)
+        assertEquals(echo(), awarded.expedition.latestEcho)
+        assertEquals(awarded, ExpeditionEconomy.apply(awarded, actual))
+        assertEquals(before.rpgMeta, ExpeditionEconomy.apply(before,
+            actual.copy(runId = "abandon_boss_flags", outcome = ExpeditionOutcome.ABANDON)).rpgMeta)
     }
 
     @Test fun protectedMaterialsSurviveRepeatedNormalizationAndRemainSpendableAtTheForge() {

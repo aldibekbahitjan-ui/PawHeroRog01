@@ -83,20 +83,24 @@ object ExpeditionRules {
             defense = finite(echo.defense, 0f).coerceIn(0f, .99f),
             abilityLevels = echo.abilityLevels.entries.take(48).filter { it.key.matches(Regex("[a-zA-Z0-9_]{1,48}")) }
                 .associate { it.key to it.value.coerceIn(0, 100) },
-            combatKit = echo.combatKit.take(64), createdAt = echo.createdAt.coerceAtLeast(0L))
+            combatKit = echo.combatKit.take(64), createdAt = echo.createdAt.coerceAtLeast(0L),
+            skillStats = echo.skillStats.entries.take(64).filter {
+                it.key.matches(Regex("[a-zA-Z0-9_]{1,48}")) && it.value.isFinite()
+            }.associate { it.key to it.value.coerceIn(0f, 1_000_000f) })
     }
 
     fun echoCombat(echo: ExpeditionEcho): ExpeditionEchoCombat {
         val safe = normalizeEcho(echo)
         return ExpeditionEchoCombat(safe.maxHp * .5f, safe.damage, safe.moveSpeed, safe.attackInterval,
             safe.critChance, safe.regenPerSecond, safe.cooldownFactor, safe.defense,
-            safe.abilityLevels, safe.combatKit)
+            safe.abilityLevels, safe.combatKit, safe.skillStats)
     }
 
     fun validResult(result: ExpeditionResult): Boolean = validRunId(result.runId) && result.generation >= 0 &&
         result.levelId in 1..levels.size && result.resources.size == RESOURCE_COUNT &&
         result.resources.all { it in 0..1_000_000 } && result.crystals in 0..1_000_000 &&
         result.kills in 0..1_000_000 && result.elapsedSeconds in 0..604800 &&
+        result.highestWave in 0..1_000_000 &&
         (result.defeatedEchoId == null || result.defeatedEchoId.length in 1..128) &&
         (result.latestEcho == null || normalizeEcho(result.latestEcho) == result.latestEcho &&
             result.latestEcho.id.isNotBlank() && result.latestEcho.levelId == result.levelId) &&
@@ -106,9 +110,11 @@ object ExpeditionRules {
     fun applyResult(campaign: ExpeditionCampaignState, result: ExpeditionResult): ExpeditionCampaignState {
         val safe = normalizeCampaign(campaign)
         if (!result.valid() || result.levelId > safe.unlockedLevelId || result.runId in safe.appliedResultIds) return safe
-        val completed = if (result.outcome == ExpeditionOutcome.VICTORY)
+        val clearedBoss = result.outcome == ExpeditionOutcome.VICTORY ||
+            result.outcome == ExpeditionOutcome.DEATH && result.bossDefeated
+        val completed = if (clearedBoss)
             (safe.completedLevelIds + result.levelId).distinct().sorted() else safe.completedLevelIds
-        val unlocked = if (result.outcome == ExpeditionOutcome.VICTORY)
+        val unlocked = if (clearedBoss)
             maxOf(safe.unlockedLevelId, (result.levelId + 1).coerceAtMost(levels.size)) else safe.unlockedLevelId
         var echo = safe.latestEcho?.takeUnless { it.levelId == result.levelId && it.id == result.defeatedEchoId }
         if (result.outcome == ExpeditionOutcome.DEATH) echo = result.latestEcho
