@@ -5244,7 +5244,6 @@ private fun SpiritRunView(
         SideEffect { objectsSemanticTag = actualObjectsTag }
 
         val expeditionStateTag = expedition?.metadata(ExpeditionPoint(player.x, player.y), hp, paused, elapsed, wave, levelUpChoices.size)
-        if (expeditionStateTag != null) Box(Modifier.size(1.dp).testTag(expeditionStateTag))
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -5686,6 +5685,7 @@ private fun SpiritRunView(
 
         InGameHudOverlay(
             theme = theme,
+            expeditionStateTag = expeditionStateTag,
             spiritName = "${kit.emoji} ${kit.title}",
             petBondName = stats.bondName,
             petBondScore = stats.bondScore,
@@ -6230,6 +6230,7 @@ private fun InGameHudOverlay(
     paused: Boolean,
     practiceMode: Boolean,
     expeditionSummary: String? = null,
+    expeditionStateTag: String? = null,
     expeditionDetail: String? = null,
     expeditionSession: ExpeditionSession? = null,
     expeditionAltar: ExpeditionPoint? = null,
@@ -6242,7 +6243,11 @@ private fun InGameHudOverlay(
     joystickVector: Vec2,
     onJoystickChange: (Vec2) -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+    val expeditionAccessibility = if (expeditionStateTag == null) Modifier else
+        Modifier.testTag(expeditionStateTag).semantics {
+            contentDescription = "Путешествие. ${expeditionSummary.orEmpty()}. ${if (paused) "Пауза" else "В пути"}. ${expeditionDetail.orEmpty()}"
+        }
+    Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp).then(expeditionAccessibility)) {
         Column(Modifier.align(Alignment.TopCenter).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             StoryGameSurface(
                 shape = RoundedCornerShape(22.dp),

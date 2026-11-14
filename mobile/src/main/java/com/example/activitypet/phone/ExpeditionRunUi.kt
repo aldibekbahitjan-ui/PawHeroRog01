@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,7 +50,8 @@ internal fun ExpeditionSurveyMap(session: ExpeditionSession, hero: ExpeditionPoi
         textAlign = Paint.Align.CENTER; color = android.graphics.Color.rgb(243, 231, 206)
         isFakeBoldText = true; setShadowLayer(2f, 0f, 1f, android.graphics.Color.BLACK)
     } }
-    Row(Modifier.fillMaxWidth().heightIn(max = 140.dp).testTag("expedition_survey_map"),
+    Row(Modifier.fillMaxWidth().heightIn(max = 140.dp).testTag("expedition_survey_map")
+        .semantics { contentDescription = "Карта исследования. Найдено входов: ${known.size} из 6." },
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.width(105.dp).height(140.dp).background(Color(0xFF101B26))) {
             fun point(p: ExpeditionPoint) = Offset(p.x / session.layout.worldWidth * size.width,

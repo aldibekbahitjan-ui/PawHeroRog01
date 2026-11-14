@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from expedition_smoke import (assert_fresh_map, assert_frozen, assert_locked_level,
-                               durable_snapshot, eastern_exploration_route, expedition_state, movement_evidence,
+                               durable_snapshot, eastern_exploration_route, expedition_entry_ready, expedition_state, movement_evidence,
                                pursuit_admission_observation, survey_map_observation)
 from portal_collision_smoke import capture_device_frame_and_pause
 
@@ -28,6 +28,16 @@ def tree(state):
 
 
 class ExpeditionObservationTests(unittest.TestCase):
+    def test_restart_can_observe_the_actual_interruption_dialog_without_the_underlying_window(self):
+        dialog = ET.fromstring('<hierarchy><node><node text="Карта прервана"/>'
+                               '<node resource-id="expedition_interrupted_ack" enabled="true"/></node></hierarchy>')
+        self.assertFalse(expedition_entry_ready(dialog))
+        self.assertTrue(expedition_entry_ready(dialog, allow_interrupted=True))
+        lobby = ET.fromstring('<hierarchy><node resource-id="expedition_lobby"/></hierarchy>')
+        self.assertTrue(expedition_entry_ready(lobby))
+        unrelated = ET.fromstring('<hierarchy><node text="Карта прервана"/><node resource-id="android:id/button1"/></hierarchy>')
+        self.assertFalse(expedition_entry_ready(unrelated, allow_interrupted=True))
+
     def test_actual_paused_initial_state(self):
         actual = expedition_state(tree(runtime()))
         assert_fresh_map(actual)
@@ -116,6 +126,27 @@ class ExpeditionObservationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as missing:
             assert_locked_level(None, state, state)
         self.assertIn('"resource-id": null', str(missing.exception))
+
+    def test_actual_compose_locked_row_can_label_a_child_but_cannot_borrow_an_outside_label(self):
+        # Captured from CI3 on Android29; the tagged selectable is disabled,
+        # while Compose puts its accessible label on a non-clickable child.
+        path = Path(__file__).parent / "fixtures/expedition-locked-row-ci3.xml"
+        row = ET.parse(path).getroot()
+        state = durable_snapshot({"expedition": {}, "rpgMeta": {"wood": 3}})
+        self.assertEqual(row.get("content-desc"), "")
+        assert_locked_level(row, state, copy.deepcopy(state))
+        enabled_row = copy.deepcopy(row)
+        enabled_row.set("enabled", "true")
+        with self.assertRaises(RuntimeError):
+            assert_locked_level(enabled_row, state, state)
+        for child in row.iter("node"):
+            if "закрыт" in child.get("content-desc", ""):
+                child.set("content-desc", "")
+        outside = ET.Element("hierarchy")
+        outside.append(row)
+        ET.SubElement(outside, "node", {"content-desc": "Уровень 2 · закрыт"})
+        with self.assertRaises(RuntimeError):
+            assert_locked_level(row, state, state)
 
     def test_durable_snapshot_preserves_material_and_echo_changes(self):
         state = {"expedition": {}, "rpgMeta": {"wood": 3, "workshopRunPreparations": ["receipt"]}}

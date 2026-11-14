@@ -141,14 +141,20 @@ def durable_snapshot(state: dict) -> dict:
 
 
 def level_node_details(node: ET.Element | None) -> dict:
-    return {key: node.get(key) if node is not None else None
-            for key in ("resource-id", "enabled", "content-desc", "bounds")}
+    details = {key: node.get(key) if node is not None else None
+               for key in ("resource-id", "enabled", "content-desc", "bounds")}
+    # Compose can expose the disabled selectable wrapper separately from its
+    # label. Keep the control's enabled state; read labels only inside that row.
+    details["row_labels"] = [] if node is None else [
+        label for child in node.iter("node")
+        for label in (child.get("text", ""), child.get("content-desc", "")) if label]
+    return details
 
 
 def assert_locked_level(node: ET.Element | None, before: dict, after: dict):
     details = level_node_details(node)
     diagnostic = json.dumps(details, ensure_ascii=False, sort_keys=True)
-    label = (details["content-desc"] or "").casefold()
+    label = " ".join(details["row_labels"]).casefold()
     if (details["resource-id"] != "expedition_level_2" or details["enabled"] != "false"
             or not any(word in label for word in ("закрыт", "locked"))):
         raise RuntimeError("The future level must be explicitly locked and disabled; actual_node=" + diagnostic)
@@ -169,20 +175,32 @@ def movement_evidence(before: dict[str, str], after: dict[str, str]) -> dict:
             "new_entrance_ids": sorted(new - old), "before": before, "after": after}
 
 
+def expedition_entry_ready(root: ET.Element, *, allow_interrupted: bool = False) -> bool:
+    # A Dialog can be the sole active Android window, hiding its underlying page.
+    ids = {node.get("resource-id") for node in root.iter("node")}
+    return "expedition_lobby" in ids or allow_interrupted and "expedition_interrupted_ack" in ids
+
+
 class ExpeditionSmoke(PortalCollisionSmoke):
     def __init__(self, output: Path):
         super().__init__(output)
         self.combat_may_be_live = False
 
-    def open_lobby(self):
+    def open_lobby(self, *, allow_interrupted: bool = False):
         self.home()
         self.nav(("мир", "world"))
         self.portal_selector(actual_portal=False)
         self.tap_id("portal_mode_survivor")
         self.wait_foreground(PORTAL)
-        root = self.wait_id("expedition_lobby")
-        self.combat_may_be_live = False
-        return root
+        deadline = time.monotonic() + 25
+        while True:
+            root = self.tree()
+            if expedition_entry_ready(root, allow_interrupted=allow_interrupted):
+                self.combat_may_be_live = False
+                return root
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Actual expedition lobby or expected interruption notice did not appear")
+            time.sleep(.35)
 
     def sample_expedition(self, name: str, *, actions: list[str] | None = None):
         # Back precedes screencap on the device. No hierarchy/PNG transfer runs
@@ -224,11 +242,21 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         # delay and any accessibility inspection before the first pause.
         start = self.find_id("expedition_start", top=True)
         x, y = touch_center(start, self.width, self.height)
-        # Persistence runs asynchronously before entering the map. A short
-        # ordinary wait lets that complete, then Back pauses the real Activity.
+        # Wait for the actual public game view: journal reservation and atlas
+        # loading are asynchronous. Fresh arrival has no nearby pursuers, so a
+        # hierarchy read here cannot accidentally dismiss the still-open lobby.
         self.combat_may_be_live = True
         adb("shell", "input", "tap", str(x), str(y))
-        time.sleep(1.4)
+        deadline = time.monotonic() + 45
+        while True:
+            root = self.tree()
+            if any(node.get("resource-id", "").startswith("expedition_state:") for node in root.iter("node")):
+                if finite(read_tag(root, "expedition_state:").get("hp", "0")) <= 0:
+                    raise RuntimeError("The actual fresh expedition hero died before the first pause")
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("The public expedition did not enter its real map after preparation")
+            time.sleep(.25)
         return self.sample_expedition(name)
 
     def verify_entry_and_locks(self):
@@ -307,7 +335,7 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         before = durable_snapshot(saved_state())
         adb("shell", "am", "force-stop", PACKAGE)
         self.combat_may_be_live = False
-        root = self.open_lobby()
+        root = self.open_lobby(allow_interrupted=True)
         ack = self.exact_id("expedition_interrupted_ack", root)
         if ack is None:
             root = self.wait_id("expedition_interrupted_ack")

@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,6 +41,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** One selected map is one attempt. Only settlement state and a terminal result are durable. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun ExpeditionPortalScreen(
     repository: PhoneRepository,
@@ -197,6 +200,7 @@ internal fun ExpeditionPortalScreen(
         if (stored.isFailure || legacy.isFailure || interrupted != null || oldInterrupted != null || pending != null || oldPending != null || message != null) {
             val retry = preparationRetry != null && preparationRetry == interrupted
             AlertDialog(
+                modifier = Modifier.semantics { testTagsAsResourceId = true },
                 onDismissRequest = { if (canStart) message = null },
                 title = { Text(if (ru) when {
                     stored.isFailure || legacy.isFailure -> "Не удалось прочитать результат"
