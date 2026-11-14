@@ -1,0 +1,17 @@
+{
+  "success": false,
+  "package": "com.pawhero.rog",
+  "steps": [
+    {
+      "step": "expedition-01-public-lobby",
+      "details": "Native screenshot recorded with fresh accessibility tree"
+    }
+  ],
+  "state_written_by_test": false,
+  "scope": "Actual public expedition lobby, disabled future level, ordinary exploration/discovery, alive pause and interrupted-process fresh-map restart. Collision/pursuit/earned-upgrade observations are reported only when naturally observed. No native full boss victory, complete ten-level playthrough, physical health/camera/Wear/AI/FPS or combat balance certification.",
+  "error": "The future level must be explicitly locked and disabled",
+  "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 296, in main\n    smoke.verify_entry_and_locks()\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 197, in verify_entry_and_locks\n    assert_locked_level(locked, initial, durable_snapshot(saved_state()))\n    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/PawHeroRog22/PawHeroRog22/tools/expedition_smoke.py\", line 119, in assert_locked_level\n    raise RuntimeError(\"The future level must be explicitly locked and disabled\")\nRuntimeError: The future level must be explicitly locked and disabled\n",
+  "observations": {
+    "earned_ability_choice": false
+  }
+}
