@@ -230,6 +230,10 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         if self.exact_id("expedition_survey_map", root) is None:
             raise RuntimeError("The actual paused survey map is not visible")
         survey = survey_map_observation(root, state)
+        # Input Back is asynchronous. Capture the settled, verified paused view
+        # too, so its PNG and XML describe the same visible pause/survey screen.
+        ET.ElementTree(root).write(self.output / (name + ".xml"), encoding="utf-8", xml_declaration=True)
+        self.capture(name, hierarchy=False)
         self.activity(PORTAL)
         self.assert_no_crash()
         self.step(name, json.dumps({"ordinary_actions": actions or [], "actual_state": state,
@@ -238,8 +242,8 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         return root, state
 
     def initial_start(self, name: str):
-        # Start itself is batched with Back; avoid the generic tap's live settle
-        # delay and any accessibility inspection before the first pause.
+        # Start through the public control, wait for the real game view, then
+        # Back before any screenshot compression.
         start = self.find_id("expedition_start", top=True)
         x, y = touch_center(start, self.width, self.height)
         # Wait for the actual public game view: journal reservation and atlas
@@ -251,8 +255,8 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         while True:
             root = self.tree()
             if any(node.get("resource-id", "").startswith("expedition_state:") for node in root.iter("node")):
-                if finite(read_tag(root, "expedition_state:").get("hp", "0")) <= 0:
-                    raise RuntimeError("The actual fresh expedition hero died before the first pause")
+                # Live metadata intentionally omits HP/coordinates. The strict
+                # alive check runs on complete paused metadata in sample_expedition.
                 break
             if time.monotonic() >= deadline:
                 raise RuntimeError("The public expedition did not enter its real map after preparation")

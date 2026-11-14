@@ -44,7 +44,7 @@ class ExpeditionObservationTests(unittest.TestCase):
         assert_frozen(actual, dict(actual))
 
     def test_live_dead_nonfinite_and_inconsistent_metadata_rejected(self):
-        for change in (dict(paused="false"), dict(hp="0"), dict(heroX="NaN"), dict(clock="Infinity"),
+        for change in (dict(paused="false"), dict(hp="0"), dict(hp=""), dict(heroX="NaN"), dict(clock="Infinity"),
                        dict(seals="7"), dict(discovered="7"), dict(quota="0"), dict(level="11"),
                        dict(discovered="2", discoveredIds="1,1"), dict(discovered="1", discoveredIds="")):
             with self.subTest(change=change), self.assertRaises(RuntimeError):
