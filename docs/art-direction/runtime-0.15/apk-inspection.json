@@ -1,0 +1,12 @@
+{
+  "success": true,
+  "signature_verified": true,
+  "CRC_verified": true,
+  "package": "com.pawhero.rog",
+  "version_code": 150,
+  "version_name": "0.15.0-expeditions",
+  "source_commit": "001aab825f079887f6154d9f71267b35a0a705bf",
+  "phone_apk_sha256": "0c7093c4c1b846889a346f088651b8ab1137bc49815ccc8f89e4335ea753f495",
+  "size": 396588461,
+  "local_path": "/workspace/work/releases/PawHero-0.15.0-expeditions.apk"
+}

@@ -1,0 +1,15 @@
+{
+  "success": true,
+  "baseline_reused": false,
+  "phone_apk_sha256": "0c7093c4c1b846889a346f088651b8ab1137bc49815ccc8f89e4335ea753f495",
+  "apk_build_run": "43642348497",
+  "verification_run": "43642348497",
+  "diagnostic_only": false,
+  "delivery_eligible": true,
+  "scope": "Real public expedition entry, lock/discovery/movement/pause and interrupted-map restart plus retained Home/village/Rog/coach/journal/World flows. Pure JUnit covers complete seals/waves/repeats/unlocks/death/echo rules. Native full boss victory and all ten levels are not claimed.",
+  "onboarding_success": true,
+  "full_baseline_success": true,
+  "fresh_storybook_success": true,
+  "fresh_world_chrome_success": true,
+  "fresh_expedition_success": true
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "name": "PawHero-0.15.0-expeditions.apk",
+    "size": 396588461,
+    "sha256": "0c7093c4c1b846889a346f088651b8ab1137bc49815ccc8f89e4335ea753f495",
+    "asset_id": 748886136,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-Wear-0.15.0.apk",
+    "size": 32718834,
+    "sha256": "53a6dfcd6a0c000d1f60270b55ccc6013683368989a7053a26350bb9f601be5f",
+    "asset_id": 748886426,
+    "status": "uploaded"
+  },
+  {
+    "name": "PawHero-AndroidStudio-0.15.0-expeditions.zip",
+    "size": 393997240,
+    "sha256": "906d33c3e1e7942a4bcb257f512baa7f10e0786c7574fbf5cee6399703996e6a",
+    "asset_id": 748886503,
+    "status": "uploaded"
+  },
+  {
+    "name": "SHA256SUMS.txt",
+    "size": 298,
+    "sha256": "fb6a12417a534e07193afbee76c1ea53829855a698963e7e4f441a0cc1a2328e",
+    "asset_id": 748886938,
+    "status": "uploaded"
+  }
+]
