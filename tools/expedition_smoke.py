@@ -140,12 +140,20 @@ def durable_snapshot(state: dict) -> dict:
     return {"campaign": normalized, "rpgMeta": permanent}
 
 
-def assert_locked_level(node: ET.Element, before: dict, after: dict):
-    label = node.get("content-desc", "").casefold()
-    if node.get("enabled", "true") != "false" or not any(word in label for word in ("закрыт", "locked")):
-        raise RuntimeError("The future level must be explicitly locked and disabled")
+def level_node_details(node: ET.Element | None) -> dict:
+    return {key: node.get(key) if node is not None else None
+            for key in ("resource-id", "enabled", "content-desc", "bounds")}
+
+
+def assert_locked_level(node: ET.Element | None, before: dict, after: dict):
+    details = level_node_details(node)
+    diagnostic = json.dumps(details, ensure_ascii=False, sort_keys=True)
+    label = (details["content-desc"] or "").casefold()
+    if (details["resource-id"] != "expedition_level_2" or details["enabled"] != "false"
+            or not any(word in label for word in ("закрыт", "locked"))):
+        raise RuntimeError("The future level must be explicitly locked and disabled; actual_node=" + diagnostic)
     if before != after or before["campaign"]["selectedLevelId"] != 1:
-        raise RuntimeError("Tapping a locked level changed actual selection or permanent rewards")
+        raise RuntimeError("Tapping a locked level changed actual selection or permanent rewards; actual_node=" + diagnostic)
 
 
 def movement_evidence(before: dict[str, str], after: dict[str, str]) -> dict:
@@ -162,13 +170,19 @@ def movement_evidence(before: dict[str, str], after: dict[str, str]) -> dict:
 
 
 class ExpeditionSmoke(PortalCollisionSmoke):
+    def __init__(self, output: Path):
+        super().__init__(output)
+        self.combat_may_be_live = False
+
     def open_lobby(self):
         self.home()
         self.nav(("мир", "world"))
         self.portal_selector(actual_portal=False)
         self.tap_id("portal_mode_survivor")
         self.wait_foreground(PORTAL)
-        return self.wait_id("expedition_lobby")
+        root = self.wait_id("expedition_lobby")
+        self.combat_may_be_live = False
+        return root
 
     def sample_expedition(self, name: str, *, actions: list[str] | None = None):
         # Back precedes screencap on the device. No hierarchy/PNG transfer runs
@@ -212,6 +226,7 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         x, y = touch_center(start, self.width, self.height)
         # Persistence runs asynchronously before entering the map. A short
         # ordinary wait lets that complete, then Back pauses the real Activity.
+        self.combat_may_be_live = True
         adb("shell", "input", "tap", str(x), str(y))
         time.sleep(1.4)
         return self.sample_expedition(name)
@@ -223,10 +238,18 @@ class ExpeditionSmoke(PortalCollisionSmoke):
         if initial["campaign"] != dict(unlockedLevelId=1, selectedLevelId=1, completedLevelIds=[], latestEcho=None):
             raise RuntimeError("Fresh ordinary onboarding did not create the initial campaign")
         self.capture("expedition-01-public-lobby")
-        locked = self.find_id("expedition_level_2", enabled=False)
-        self.click(locked, settle=.3)  # physical disabled-row tap, never invoke its handler
+        self.find_id("expedition_level_2", enabled=False)
+        self.capture("expedition-02-locked-before-tap")
+        before_tree = ET.parse(self.output / "expedition-02-locked-before-tap.xml").getroot()
+        locked = self.exact_id("expedition_level_2", before_tree, enabled=False)
         assert_locked_level(locked, initial, durable_snapshot(saved_state()))
-        self.capture("expedition-02-locked-next-level")
+        self.click(locked, settle=.3)  # physical disabled-row tap, never invoke its handler
+        self.capture("expedition-02-locked-after-tap")
+        after_tree = ET.parse(self.output / "expedition-02-locked-after-tap.xml").getroot()
+        after_locked = self.exact_id("expedition_level_2", after_tree, enabled=False)
+        assert_locked_level(after_locked, initial, durable_snapshot(saved_state()))
+        self.step("locked-level-actual-row", json.dumps({"before_touch": level_node_details(locked),
+                  "after_touch": level_node_details(after_locked)}, ensure_ascii=False))
         self.tap_id("expedition_back", top=True)
         self.wait_foreground("com.example.activitypet.phone.MainActivity")
         self.wait_village()
@@ -283,6 +306,7 @@ class ExpeditionSmoke(PortalCollisionSmoke):
     def verify_interrupted_restart(self, initial: dict, walked: dict):
         before = durable_snapshot(saved_state())
         adb("shell", "am", "force-stop", PACKAGE)
+        self.combat_may_be_live = False
         root = self.open_lobby()
         ack = self.exact_id("expedition_interrupted_ack", root)
         if ack is None:
@@ -310,6 +334,7 @@ class ExpeditionSmoke(PortalCollisionSmoke):
                   "permanent_after_sha256": snapshot_digest(durable_snapshot(saved_state())),
                   "actual_initial": initial, "actual_walked": walked, "actual_fresh": fresh}))
         adb("shell", "am", "force-stop", PACKAGE)
+        self.combat_may_be_live = False
 
 
 def main() -> int:
@@ -335,8 +360,13 @@ def main() -> int:
         print(result["traceback"], flush=True)
         if smoke is not None:
             try:
-                # The failure may be live: Back before compression as always.
-                capture_device_frame_and_pause(args.output, "failure", [])
+                if smoke.combat_may_be_live:
+                    # An actual arena may be live: pause before compression.
+                    capture_device_frame_and_pause(args.output, "failure", [])
+                else:
+                    # Lobby diagnostics must preserve the actual failed row.
+                    # Back here would close the Activity and hide the evidence.
+                    smoke.capture("failure")
             except Exception:
                 pass
     finally:

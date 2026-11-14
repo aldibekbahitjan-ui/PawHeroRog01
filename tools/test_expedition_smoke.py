@@ -100,15 +100,22 @@ class ExpeditionObservationTests(unittest.TestCase):
 
     def test_locked_row_requires_disabled_control_and_unchanged_saved_selection(self):
         state = durable_snapshot({"expedition": {}, "rpgMeta": {"wood": 3}})
-        node = ET.Element("node", {"enabled": "false", "content-desc": "Уровень 2 · закрыт"})
+        node = ET.Element("node", {"resource-id": "expedition_level_2", "enabled": "false",
+                                  "content-desc": "Уровень 2 · закрыт", "bounds": "[16,500][400,620]"})
         assert_locked_level(node, state, copy.deepcopy(state))
         changed = copy.deepcopy(state)
         changed["campaign"]["selectedLevelId"] = 2
         with self.assertRaises(RuntimeError):
             assert_locked_level(node, state, changed)
         node.set("enabled", "true")
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(RuntimeError) as failed:
             assert_locked_level(node, state, state)
+        for actual in ('"resource-id": "expedition_level_2"', '"enabled": "true"',
+                       '"content-desc": "Уровень 2 · закрыт"', '"bounds": "[16,500][400,620]"'):
+            self.assertIn(actual, str(failed.exception))
+        with self.assertRaises(RuntimeError) as missing:
+            assert_locked_level(None, state, state)
+        self.assertIn('"resource-id": null', str(missing.exception))
 
     def test_durable_snapshot_preserves_material_and_echo_changes(self):
         state = {"expedition": {}, "rpgMeta": {"wood": 3, "workshopRunPreparations": ["receipt"]}}

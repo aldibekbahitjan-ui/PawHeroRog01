@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -316,6 +317,7 @@ private fun ExpeditionLevelLobby(campaign: ExpeditionCampaignState, meta: RpgMet
                 .semantics {
                     contentDescription = if (ru) "Уровень ${level.id} · ${if (unlocked) "открыт" else "закрыт"}" else "Level ${level.id} · ${if (unlocked) "unlocked" else "locked"}"
                     stateDescription = "level=${level.id};selected=$selected;unlocked=$unlocked"
+                    if (!unlocked || !canStart) disabled()
                 }.selectable(selected, enabled = unlocked && canStart, role = Role.RadioButton, onClick = { onSelect(level.id) }),
                 shape = RoundedCornerShape(20.dp), color = StoryPalette.Ink.copy(alpha = if (unlocked) 1f else .6f),
                 border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) StoryPalette.Gold else StoryPalette.Gold.copy(alpha = .2f))) {
