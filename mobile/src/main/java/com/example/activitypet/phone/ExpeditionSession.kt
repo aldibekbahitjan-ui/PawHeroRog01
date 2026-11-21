@@ -16,7 +16,14 @@ internal data class ExpeditionInteraction(val action: ExpeditionAction, val titl
 internal class ExpeditionSession(levelId: Int, val seed: Long, previousEcho: ExpeditionEcho?) {
     val definition = ExpeditionRules.level(levelId)
     val layout = ExpeditionRules.layout(definition.id, seed)
-    val echo = previousEcho?.takeIf { it.levelId == definition.id }?.let(ExpeditionRules::normalizeEcho)
+    val echo = previousEcho?.takeIf { it.levelId == definition.id }?.let(ExpeditionRules::normalizeEcho)?.let { shadow ->
+        val arena = layout.bossArena
+        // A save from before the ruins were rebuilt may have an outdoor shadow behind the new walls.
+        if (shadow.zoneId == null && !shadow.bossDeath &&
+            shadow.x in (arena.left - 65f)..(arena.right + 65f) &&
+            shadow.y in (arena.top - 65f)..(arena.bottom + 65f)
+        ) shadow.copy(x = layout.bossEntrance.x, y = layout.bossEntrance.y) else shadow
+    }
     var objectives by mutableStateOf(ExpeditionRules.newRun(definition.id, seed, echo))
     var phase by mutableStateOf(ExpeditionPhase.OVERWORLD)
     var pursued by mutableStateOf(false)
@@ -67,12 +74,8 @@ internal class ExpeditionSession(levelId: Int, val seed: Long, previousEcho: Exp
             }
         } else buildList {
             addAll(layout.occluders)
-            if (!objectives.bossDefeated) {
-                var x = 20f
-                while (x < layout.worldWidth) {
-                    add(ExpeditionObstacle("boss-boundary-$x", x, 610f, 60f, 42f, "BOSS_GATE")); x += 90f
-                }
-            }
+            addAll(layout.bossArena.walls)
+            if (!objectives.bossDefeated) addAll(layout.bossArena.gate)
         }
         return blocks.map { block -> SurvivorSolidObject(block.kind, SurvivorObjectGeometry(
             block.x - block.radiusX, block.y - block.radiusY, block.radiusX * 2, block.radiusY * 2,
@@ -89,11 +92,12 @@ internal class ExpeditionSession(levelId: Int, val seed: Long, previousEcho: Exp
             if (!canFight && point.distanceTo(roomArrival) < 140f) return ExpeditionInteraction(ExpeditionAction.LEAVE_ROOM, "Вернуться на карту", true)
             return null
         }
+        if (phase == ExpeditionPhase.BOSS) return null
         if (objectives.returnPortalOpen && point.distanceTo(layout.returnPortal) < 200f)
             return ExpeditionInteraction(ExpeditionAction.RETURN, if (pursued) "Сначала оторвись от врагов" else "Войти в портал · в убежище", !pursued)
         if (!objectives.bossDefeated && point.distanceTo(layout.bossEntrance) < 220f) {
             val title = when { pursued -> "Сначала оторвись от врагов"; !objectives.echoDefeated -> "Победи прежнего себя"; !gateOpen -> "Нужно печатей: ${objectives.seals}/${definition.sealQuota}"; else -> "Войти на арену босса" }
-            return ExpeditionInteraction(ExpeditionAction.BOSS, title, gateOpen && !pursued && phase != ExpeditionPhase.BOSS)
+            return ExpeditionInteraction(ExpeditionAction.BOSS, title, gateOpen && !pursued)
         }
         val zone = layout.zones.filter { zone -> objectives.zones.any { it.id == zone.id && it.discovered } }
             .minByOrNull { it.entry.distanceTo(point) } ?: return null
@@ -133,7 +137,7 @@ internal class ExpeditionSession(levelId: Int, val seed: Long, previousEcho: Exp
             ExpeditionAction.BOSS -> {
                 if (phase != ExpeditionPhase.OVERWORLD || bossSpawned || objectives.bossDefeated || !gateOpen || pursued) return null
                 phase = ExpeditionPhase.BOSS
-                return ExpeditionPoint(layout.bossCenter.x, layout.bossCenter.y + 180f)
+                return layout.bossArena.arrival
             }
             ExpeditionAction.RETURN -> {
                 if (phase != ExpeditionPhase.OVERWORLD) return null

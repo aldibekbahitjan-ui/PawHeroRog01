@@ -29,6 +29,9 @@ object ExpeditionLayouts {
     fun create(level: ExpeditionLevel, seed: Long): ExpeditionLayout {
         val start = ExpeditionPoint(1800f, 4330f)
         val bossEntrance = ExpeditionRules.bossEntrance(level.id)
+        val arena = bossArena()
+        val bossCenter = ExpeditionPoint(1800f, 555f)
+        val returnPortal = ExpeditionPoint(1800f, 1330f)
         val bridges = listOf(ExpeditionPoint(1620f, 3110f), ExpeditionPoint(2520f, 2110f))
         val river = listOf(
             ExpeditionPoint(3600f, 1580f), ExpeditionPoint(3180f, 1780f), ExpeditionPoint(2860f, 1930f),
@@ -41,17 +44,18 @@ object ExpeditionLayouts {
                 ExpeditionPoint(2460f, 2600f), bridges[1], ExpeditionPoint(1800f, 2200f),
                 ExpeditionPoint(1120f, 2760f), bridges[0], ExpeditionPoint(2150f, 3500f), start),
             listOf(bridges[0], ExpeditionPoint(760f, 3300f), ExpeditionPoint(720f, 2260f),
-                ExpeditionPoint(1080f, 1260f), ExpeditionPoint(1800f, 840f), ExpeditionPoint(2850f, 1050f),
+                ExpeditionPoint(1080f, 1260f), returnPortal, ExpeditionPoint(2850f, 1050f),
                 ExpeditionPoint(3000f, 1480f), bridges[1], ExpeditionPoint(1800f, 2200f),
                 ExpeditionPoint(1120f, 2760f), bridges[0]),
-            listOf(ExpeditionPoint(1800f, 840f), bossEntrance, ExpeditionPoint(1800f, 340f)),
+            listOf(returnPortal, bossEntrance, ExpeditionPoint(1800f, arena.bottom)),
         )
         val landscapeRandom = Random(level.id * 7349)
         val obstacles = mutableListOf<ExpeditionObstacle>()
         fun reserved(point: ExpeditionPoint, radius: Float): Boolean =
             pockets.any { it.distanceTo(point) < 350f + radius } ||
                 start.distanceTo(point) < 310f + radius ||
-                bossEntrance.distanceTo(point) < 420f + radius || point.y < 900f ||
+                bossEntrance.distanceTo(point) < 420f + radius ||
+                (point.y < arena.bottom + radius && point.x in arena.left - radius..arena.right + radius) ||
                 paths.any { path -> distanceToPath(point, path) < 130f + radius } ||
                 bridges.any { it.distanceTo(point) < 170f + radius }
 
@@ -107,6 +111,8 @@ object ExpeditionLayouts {
 
         fun clear(point: ExpeditionPoint): Boolean = point.x in 180f..3420f && point.y in 950f..4480f &&
             obstacles.none { it.contains(point, 44f) } && zones.none { it.entry.distanceTo(point) < 155f } &&
+            (point.y > arena.bottom + 100f || point.x !in arena.left - 100f..arena.right + 100f) &&
+            point.distanceTo(returnPortal) > 145f &&
             point.distanceTo(start) > 180f
         val resources = mutableListOf<ExpeditionPoint>()
         repeat(1400) {
@@ -128,8 +134,34 @@ object ExpeditionLayouts {
             if (secrets.size < 4 && secrets.all { it.distanceTo(point) > 250f }) secrets += point
         }
         return ExpeditionLayout(level.id, ExpeditionRules.WORLD_WIDTH, ExpeditionRules.WORLD_HEIGHT,
-            start, bossEntrance, ExpeditionPoint(1800f, 340f), ExpeditionPoint(1800f, 940f), paths,
-            obstacles, zones, resources, secrets, river, bridges)
+            start, bossEntrance, bossCenter, returnPortal, paths,
+            obstacles, zones, resources, secrets, arena, river, bridges)
+    }
+
+    private fun bossArena(): ExpeditionBossArena {
+        val left = 1160f
+        val right = 2440f
+        val top = 260f
+        val bottom = 1010f
+        val walls = buildList {
+            for (index in 0..16) {
+                val x = left + index * 80f
+                add(ExpeditionObstacle("arena_north_$index", x, top, 56f, 38f, "ARENA_WALL"))
+                if (index !in 7..9) {
+                    add(ExpeditionObstacle("arena_south_$index", x, bottom, 56f, 38f, "ARENA_WALL"))
+                }
+            }
+            for (index in 1..9) {
+                val y = top + index * (bottom - top) / 10f
+                add(ExpeditionObstacle("arena_west_$index", left, y, 38f, 52f, "ARENA_WALL"))
+                add(ExpeditionObstacle("arena_east_$index", right, y, 38f, 52f, "ARENA_WALL"))
+            }
+        }
+        val gate = (7..9).map { index ->
+            ExpeditionObstacle("arena_gate_$index", left + index * 80f, bottom, 56f, 38f, "BOSS_GATE")
+        }
+        return ExpeditionBossArena(left, top, right, bottom, ExpeditionPoint(1800f, 840f),
+            walls.sortedBy { it.y }, gate)
     }
 
     private fun zoneKind(level: ExpeditionLevel, zone: Int): ExpeditionZoneKind {

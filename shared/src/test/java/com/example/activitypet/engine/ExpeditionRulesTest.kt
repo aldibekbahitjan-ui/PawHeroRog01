@@ -309,6 +309,21 @@ class ExpeditionRulesTest {
         }
     }
 
+    @Test fun priorVersionBossDeathJournalKeepsRewardsAndMovesEchoOutsideTheNewGate() {
+        val echo = ExpeditionRules.normalizeEcho(ExpeditionEcho(id = "old_boss", bossDeath = true))
+        val legacyEcho = echo.copy(y = 700f)
+        val result = ExpeditionResult("legacy_run", 0, 1, ExpeditionOutcome.DEATH,
+            latestEcho = legacyEcho, crystals = 17)
+        val pending = ExpeditionStoredResult(activeRunId = "legacy_run", pending = result)
+        val decoded = ExpeditionResultCodec.decode(ExpeditionResultCodec.encode(pending))
+        val campaign = ExpeditionRules.applyResult(ExpeditionCampaignState(), requireNotNull(decoded.pending))
+        val map = ExpeditionRules.layout(1, 11)
+        assertEquals(echo, campaign.latestEcho)
+        assertEquals(17, decoded.pending?.crystals)
+        assertTrue(echo.y > map.bossArena.bottom)
+        assertEquals(map.bossEntrance, ExpeditionPoint(echo.x, echo.y))
+    }
+
     @Test fun everyEntranceAndGatheringSiteHasAClearReachableFootprint() {
         for (id in 1..10) {
             val reached = reachable(ExpeditionRules.layout(id, 11))

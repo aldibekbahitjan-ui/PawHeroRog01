@@ -20,13 +20,13 @@ import urllib.request
 from pathlib import Path
 
 REPOSITORY = "aldibekbahitjan-ui/PawHeroRog22"
-TAG = "v0.15.0-expeditions"
+TAG = "v0.15.1-whisperwood"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 UPLOAD_HOST = "uploads.github.com"
 EXPECTED_FILES = (
-    "PawHero-0.15.0-expeditions.apk",
-    "PawHero-Wear-0.15.0.apk",
-    "PawHero-AndroidStudio-0.15.0-expeditions.zip",
+    "PawHero-0.15.1-whisperwood.apk",
+    "PawHero-Wear-0.15.1.apk",
+    "PawHero-AndroidStudio-0.15.1-whisperwood.zip",
     "SHA256SUMS.txt",
 )
 CHUNK_SIZE = 1024 * 1024
@@ -229,7 +229,7 @@ class DraftUploader:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path("release-assets"))
-    parser.add_argument("--release-id", type=int, required=True, help="Existing private draft release ID for v0.15.0-expeditions")
+    parser.add_argument("--release-id", type=int, required=True, help="Existing private draft release ID for v0.15.1-whisperwood")
     args = parser.parse_args()
     if args.release_id <= 0:
         parser.error("--release-id must be positive")

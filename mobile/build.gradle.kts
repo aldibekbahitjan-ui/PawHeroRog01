@@ -26,8 +26,9 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 150
-        versionName = "0.15.0-expeditions"
+        versionCode = 151
+        versionName = "0.15.1-whisperwood"
+        testInstrumentationRunner = "com.example.activitypet.phone.ExpeditionArenaInstrumentation"
         
         // Kept empty for source compatibility. Provider credentials belong on the server.
         buildConfigField("String", "GEMINI_API_KEY", "\"\"")

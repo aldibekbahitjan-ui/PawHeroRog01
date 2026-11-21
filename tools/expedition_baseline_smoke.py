@@ -12,8 +12,8 @@ import traceback
 from pathlib import Path
 from android_smoke import JOURNEY_ACTIONS, PACKAGE, ROG, Smoke, adb
 
-VERSION_CODE = 150
-VERSION_NAME = "0.15.0-expeditions"
+VERSION_CODE = 151
+VERSION_NAME = "0.15.1-whisperwood"
 
 
 def onboarding(smoke: Smoke, apk: Path):

@@ -1,0 +1,38 @@
+{
+  "forest_tree": {
+    "width": 480,
+    "height": 480,
+    "ground_anchor": [
+      0.48293,
+      0.78105
+    ],
+    "orthographic_scale": 4.47675
+  },
+  "forest_tree_alt": {
+    "width": 480,
+    "height": 480,
+    "ground_anchor": [
+      0.53645,
+      0.8043
+    ],
+    "orthographic_scale": 4.12725
+  },
+  "forest_rocks": {
+    "width": 480,
+    "height": 480,
+    "ground_anchor": [
+      0.47903,
+      0.59268
+    ],
+    "orthographic_scale": 1.9183
+  },
+  "forest_bridge": {
+    "width": 480,
+    "height": 480,
+    "ground_anchor": [
+      0.50606,
+      0.56253
+    ],
+    "orthographic_scale": 4.44213
+  }
+}

@@ -136,19 +136,30 @@ class ExpeditionSessionTest {
         for (id in 0..2) clearZone(session, id)
         assertFalse(session.gateOpen)
         val gate = session.layout.bossEntrance
+        val arena = session.layout.bossArena
         assertFalse(session.interaction(gate)!!.enabled)
-        val movement = SurvivorCollisionRules.move(gate.x, gate.y, gate.x, 340f,
+        val movement = SurvivorCollisionRules.move(gate.x, gate.y, arena.arrival.x, arena.arrival.y,
             session.layout.worldWidth, session.layout.worldHeight, session.solidObjects(), emptySet())
         assertEquals("BOSS_GATE", movement.blockedKind)
-        assertTrue(movement.y > 610f)
+        assertTrue(movement.y > arena.bottom)
         session.defeatEcho()
         assertTrue(session.gateOpen)
         val destination = session.activate(session.interaction(gate)!!)!!
         assertEquals(ExpeditionPhase.BOSS, session.phase)
-        assertTrue(destination.y < 568f)
+        assertEquals(arena.arrival, destination)
+        assertTrue(arena.containsActor(destination.x, destination.y))
+        assertNull(session.interaction(gate))
         assertNull(SurvivorCollisionRules.firstBlocking(destination.x, destination.y, 14f,
             session.solidObjects(), emptySet()))
+        val retreat = SurvivorCollisionRules.move(destination.x, destination.y, gate.x, gate.y,
+            session.layout.worldWidth, session.layout.worldHeight, session.solidObjects())
+        assertEquals("BOSS_GATE", retreat.blockedKind)
+        assertTrue(retreat.y < arena.bottom)
         session.defeatBoss()
+        val clearedGate = SurvivorCollisionRules.move(destination.x, destination.y, gate.x, gate.y,
+            session.layout.worldWidth, session.layout.worldHeight, session.solidObjects())
+        assertNull(clearedGate.blockedKind)
+        assertEquals(gate.y, clearedGate.y, .05f)
         assertTrue(session.objectives.returnPortalOpen)
         assertFalse(session.objectives.returnedToSettlement)
         session.pursued = true

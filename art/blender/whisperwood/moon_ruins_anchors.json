@@ -1,0 +1,62 @@
+{
+  "gate_closed.png": {
+    "width": 512,
+    "height": 512,
+    "anchor": [
+      0.5,
+      0.73274
+    ],
+    "cameraElevationDeg": 55,
+    "orthographicSpan": 6.43803,
+    "source": "moon_gate.blend",
+    "frame": 1
+  },
+  "gate_open.png": {
+    "width": 512,
+    "height": 512,
+    "anchor": [
+      0.5,
+      0.73274
+    ],
+    "cameraElevationDeg": 55,
+    "orthographicSpan": 6.43803,
+    "source": "moon_gate.blend",
+    "frame": 31
+  },
+  "column.png": {
+    "width": 512,
+    "height": 512,
+    "anchor": [
+      0.45697,
+      0.67165
+    ],
+    "cameraElevationDeg": 55,
+    "orthographicSpan": 1.99234,
+    "source": "broken_column.blend",
+    "frame": 1
+  },
+  "wall.png": {
+    "width": 512,
+    "height": 512,
+    "anchor": [
+      0.47871,
+      0.52467
+    ],
+    "cameraElevationDeg": 55,
+    "orthographicSpan": 3.68163,
+    "source": "ruin_wall.blend",
+    "frame": 1
+  },
+  "seal.png": {
+    "width": 512,
+    "height": 512,
+    "anchor": [
+      0.5,
+      0.50618
+    ],
+    "cameraElevationDeg": 55,
+    "orthographicSpan": 9.7458,
+    "source": "lunar_seal.blend",
+    "frame": 1
+  }
+}

@@ -20,12 +20,13 @@ def read_report(path: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apk", type=Path, required=True)
+    parser.add_argument("--arena-test-apk", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--feature-diagnostic-only", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if any((args.output / name).exists() for name in ("combined-report.json", "diagnostic-report.json",
-            *(suite + "/report.json" for suite in (*FLAGS, "onboarding")))):
+            *(suite + "/report.json" for suite in (*FLAGS, "onboarding", "arena")))):
         raise RuntimeError("Native evidence must use fresh output; previous reports cannot be reused")
     if subprocess.check_output(["adb", "shell", "getprop", "ro.kernel.qemu"]).strip() != b"1":
         raise RuntimeError("Only the isolated emulator may be cleared")
@@ -46,6 +47,12 @@ def main() -> int:
             ("storybook", [sys.executable, "tools/storybook_smoke.py", "--output", str(args.output / "storybook")]),
             ("world", [sys.executable, "tools/world_ui_smoke.py", "--output", str(args.output / "world")]),
         ))
+    flags = dict(FLAGS)
+    if args.arena_test_apk is not None:
+        flags["arena"] = "fresh_boss_arena_success"
+        commands.append(("arena", [sys.executable, "tools/expedition_arena_smoke.py", "--apk", str(args.apk),
+                                   "--test-apk", str(args.arena_test_apk), "--output", str(args.output / "arena")]))
+        combined["scope"] += " Separate arena instrumentation begins at a deterministic gate checkpoint and checks the actual combat camera, controls and an attack warning."
     errors = []
     try:
         for suite, command in commands:
@@ -56,9 +63,11 @@ def main() -> int:
         combined["success"] = not errors
     finally:
         combined["onboarding_success"] = read_report(args.output / "onboarding/report.json").get("success") is True
-        for suite, flag in FLAGS.items():
+        for suite, flag in flags.items():
             combined[flag] = read_report(args.output / suite / "report.json").get("success") is True
-        required = ("onboarding_success", "fresh_expedition_success") if args.feature_diagnostic_only else ("onboarding_success", *FLAGS.values())
+        required = ["onboarding_success", "fresh_expedition_success"] if args.feature_diagnostic_only else ["onboarding_success", *FLAGS.values()]
+        if args.arena_test_apk is not None:
+            required.append("fresh_boss_arena_success")
         combined["success"] = combined["success"] and all(combined.get(flag) is True for flag in required)
         combined["delivery_eligible"] = combined["success"] and not args.feature_diagnostic_only
         if errors:

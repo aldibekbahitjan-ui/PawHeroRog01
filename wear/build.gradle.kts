@@ -12,8 +12,8 @@ android {
         applicationId = "com.pawhero.rog"
         minSdk = 30
         targetSdk = 35
-        versionCode = 150
-        versionName = "0.15.0-expeditions"
+        versionCode = 151
+        versionName = "0.15.1-whisperwood"
     }
 
     buildFeatures {

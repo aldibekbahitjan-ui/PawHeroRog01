@@ -7,16 +7,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
@@ -24,22 +29,26 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.example.activitypet.engine.ExpeditionLayout
 import com.example.activitypet.engine.ExpeditionLevel
+import com.example.activitypet.engine.ExpeditionLayouts
 import com.example.activitypet.engine.ExpeditionMechanic
 import com.example.activitypet.engine.ExpeditionPoint
 import com.example.activitypet.engine.ExpeditionZoneKind
 import kotlin.math.ceil
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 /** Production atlas contract: docs/art-direction/assets-0.15.json. All art has independent alpha. */
 internal data class ExpeditionWorldArt(
     val enemies: ImageBitmap,
     val props: ImageBitmap,
     val ground: ImageBitmap,
+    val forest: WhisperingForestArt,
 ) {
     // The last layout is immutable. Paths are compiled once rather than allocated every frame.
     private var cachedLayout: ExpeditionLayout? = null
@@ -48,12 +57,43 @@ internal data class ExpeditionWorldArt(
     internal fun geometry(layout: ExpeditionLayout): ExpeditionArtGeometry {
         if (cachedLayout === layout) return checkNotNull(cachedGeometry)
         return ExpeditionArtGeometry(
-            layout.paths.map(::expeditionPath), expeditionPath(layout.river),
+            layout.paths.map(::expeditionPath),
+            layout.paths.map { texturedTrail(it, 85f) },
+            expeditionPath(layout.river),
+            riverDetails(layout),
+            forestUndergrowth(layout),
         ).also { cachedLayout = layout; cachedGeometry = it }
     }
 }
 
-internal data class ExpeditionArtGeometry(val paths: List<Path>, val river: Path)
+internal data class ExpeditionArtGeometry(
+    val paths: List<Path>,
+    val trails: List<Path>,
+    val river: Path,
+    val banks: List<RiverDetail>,
+    val undergrowth: List<ForestDetail>,
+)
+
+internal data class RiverDetail(val bank: Offset, val ripple: Offset, val tangent: Offset, val width: Float)
+internal data class ForestDetail(val point: Offset, val kind: String, val width: Float)
+
+internal class WhisperingForestArt(resources: Resources) {
+    private fun bitmap(id: Int) = ImageBitmap.imageResource(resources, id)
+    private fun tile(id: Int): Brush = ShaderBrush(ImageShader(bitmap(id), TileMode.Repeated, TileMode.Repeated))
+
+    val meadow = tile(R.drawable.ph_ww_floor)
+    val path = tile(R.drawable.ph_ww_path)
+    val shrine = tile(R.drawable.ph_ww_arena)
+    val tree = bitmap(R.drawable.ph_ww_tree)
+    val treeAlt = bitmap(R.drawable.ph_ww_tree_alt)
+    val rocks = bitmap(R.drawable.ph_ww_rocks)
+    val bridge = bitmap(R.drawable.ph_ww_bridge)
+    val gateClosed = bitmap(R.drawable.ph_ww_gate_closed)
+    val gateOpen = bitmap(R.drawable.ph_ww_gate_open)
+    val wall = bitmap(R.drawable.ph_ww_wall)
+    val column = bitmap(R.drawable.ph_ww_column)
+    val seal = bitmap(R.drawable.ph_ww_seal)
+}
 
 private object ExpeditionWorldArtCache {
     private var art: ExpeditionWorldArt? = null
@@ -61,6 +101,7 @@ private object ExpeditionWorldArtCache {
         ImageBitmap.imageResource(resources, R.drawable.ph_exp_enemies_015),
         ImageBitmap.imageResource(resources, R.drawable.ph_exp_props_015),
         ImageBitmap.imageResource(resources, R.drawable.ph_exp_ground_015),
+        WhisperingForestArt(resources),
     ).also { art = it }
 }
 
@@ -84,6 +125,78 @@ private fun expeditionPath(points: List<ExpeditionPoint>): Path = Path().apply {
     if (points.isNotEmpty()) {
         moveTo(points.first().x, points.first().y)
         for (index in 1 until points.size) lineTo(points[index].x, points[index].y)
+    }
+}
+
+private fun texturedTrail(points: List<ExpeditionPoint>, radius: Float): Path {
+    val left = mutableListOf<Offset>()
+    val right = mutableListOf<Offset>()
+    var distance = 0f
+    for ((a, b) in points.zipWithNext()) {
+        val direction = Offset(b.x - a.x, b.y - a.y)
+        val length = direction.getDistance()
+        if (length < 1f) continue
+        val normal = Offset(-direction.y, direction.x) / length
+        val samples = ceil(length / 27f).toInt()
+        for (step in 0..samples) {
+            val t = step / samples.toFloat()
+            val center = Offset(a.x, a.y) + direction * t
+            val along = distance + length * t
+            left += center + normal * (radius + sin(along / 71f) * 16f + cos(along / 21f) * 8f)
+            right += center - normal * (radius + cos(along / 59f) * 19f + sin(along / 25f) * 7f)
+        }
+        distance += length
+    }
+    return Path().apply {
+        val first = left.firstOrNull() ?: return@apply
+        moveTo(first.x, first.y)
+        for (point in left.drop(1)) lineTo(point.x, point.y)
+        for (point in right.asReversed()) lineTo(point.x, point.y)
+        close()
+    }
+}
+
+private fun riverDetails(layout: ExpeditionLayout): List<RiverDetail> {
+    val random = Random(layout.levelId * 281)
+    return buildList {
+        for ((a, b) in layout.river.zipWithNext()) {
+            val delta = Offset(b.x - a.x, b.y - a.y)
+            val length = delta.getDistance()
+            if (length < 1f) continue
+            val tangent = delta / length
+            val normal = Offset(-tangent.y, tangent.x)
+            for (index in 1..(length / 64f).toInt()) {
+                val point = Offset(a.x, a.y) + tangent * (index * 46f + random.nextFloat() * 18f)
+                val world = ExpeditionPoint(point.x, point.y)
+                if (layout.bridges.any { it.distanceTo(world) < 210f }) continue
+                val side = if (index % 2 == 0) -1f else 1f
+                add(RiverDetail(
+                    bank = point + normal * (65f + random.nextFloat() * 24f) * side,
+                    ripple = point + normal * (random.nextFloat() * 60f - 30f),
+                    tangent = tangent,
+                    width = 22f + random.nextFloat() * 32f,
+                ))
+            }
+        }
+    }
+}
+
+private fun forestUndergrowth(layout: ExpeditionLayout): List<ForestDetail> {
+    val random = Random(814)
+    return buildList {
+        // Keep the open center of each encounter clear. Decorate near existing cover instead.
+        for (obstacle in layout.occluders.filter { it.kind == "TREE" || it.kind == "ROCK" }) {
+            repeat(2) {
+                val angle = random.nextFloat() * 6.283185f
+                val radius = 67f + random.nextFloat() * 57f
+                val point = Offset(obstacle.x + cos(angle) * radius, obstacle.y + sin(angle) * radius * .65f)
+                val location = ExpeditionPoint(point.x, point.y)
+                if (point.x !in 10f..layout.worldWidth - 10f || point.y !in 10f..layout.worldHeight - 10f ||
+                    layout.paths.any { ExpeditionLayouts.distanceToPath(location, it) < 117f } ||
+                    ExpeditionLayouts.distanceToPath(location, layout.river) < 100f) return@repeat
+                add(ForestDetail(point, if (it == 0) "BUSH" else "MUSHROOMS", if (it == 0) 77f else 43f))
+            }
+        }
     }
 }
 
@@ -122,6 +235,17 @@ internal fun DrawScope.drawExpeditionPropArt(
 
 private fun Offset.isFinite(): Boolean = x.isFinite() && y.isFinite()
 private fun safeAlpha(alpha: Float): Float = if (alpha.isFinite()) alpha.coerceIn(0f, 1f) else 1f
+
+private fun DrawScope.drawForestSprite(
+    image: ImageBitmap, anchor: Offset, width: Float, anchorY: Float, anchorX: Float = .5f,
+) {
+    val height = width * image.height / image.width
+    val left = anchor.x - width * anchorX
+    val top = anchor.y - height * anchorY
+    val rect = Rect(left, top, left + width, top + height)
+    if (!rect.overlaps(Rect(-12f, -12f, size.width + 12f, size.height + 12f))) return
+    drawExpeditionCell(image, 0, 0, 1, 1, rect)
+}
 
 private fun DrawScope.drawExpeditionCell(
     atlas: ImageBitmap, column: Int, row: Int, columns: Int, rows: Int,
@@ -173,35 +297,89 @@ internal fun DrawScope.drawExpeditionGround(
 ) {
     if (!camera.isFinite()) return
     drawRect(Color(0xFF111725))
-    drawExpeditionTiles(art, expeditionGroundCell(level), camera,
-        Rect(0f, 0f, layout.worldWidth, layout.worldHeight))
-    drawRect(Color(0xFF14152B).copy(alpha = .33f))
+    val forest = level.id == 1
     val origin = Offset(size.width / 2f, size.height / 2f) - camera
+    if (!forest) {
+        drawExpeditionTiles(art, expeditionGroundCell(level), camera,
+            Rect(0f, 0f, layout.worldWidth, layout.worldHeight))
+        drawRect(Color(0xFF14152B).copy(alpha = .33f))
+    }
     val geometry = art.geometry(layout)
     withTransform({ translate(origin.x, origin.y) }) {
-        for (path in geometry.paths) {
-            drawPath(path, Color(0xFF282A3B), style = Stroke(196f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path, ExpeditionStone.copy(alpha = .6f),
-                style = Stroke(170f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path, Color(0xFF8A7A91).copy(alpha = .16f),
-                style = Stroke(133f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (origin.y > 0f) {
+            // The pulled-back camera can see past the forest canopy to the north.
+            val edgeStart = -(origin.y + 16f)
+            val edgeSize = Size(layout.worldWidth, -edgeStart + 1f)
+            val edgeTop = Offset(0f, edgeStart)
+            if (forest) drawRect(art.forest.meadow, edgeTop, edgeSize)
+            drawRect(
+                Brush.verticalGradient(listOf(Color(0xFF101223), Color(0xFF201D36).copy(alpha = .34f)),
+                    startY = edgeStart, endY = 0f),
+                edgeTop, edgeSize,
+            )
+        }
+        if (forest) {
+            val terrainSize = Size(layout.worldWidth, layout.worldHeight)
+            drawRect(art.forest.meadow, size = terrainSize)
+            drawRect(Color(0xFF20213C).copy(alpha = .21f), size = terrainSize)
+            for (path in geometry.trails) {
+                drawPath(path, Color(0xFF323528).copy(alpha = .6f), style = Stroke(16f, join = StrokeJoin.Round))
+                drawPath(path, art.forest.path)
+                drawPath(path, Color(0xFF3D3450).copy(alpha = .15f))
+            }
+        } else {
+            for (path in geometry.paths) {
+                drawPath(path, Color(0xFF282A3B), style = Stroke(196f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, ExpeditionStone.copy(alpha = .6f),
+                    style = Stroke(170f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, Color(0xFF8A7A91).copy(alpha = .16f),
+                    style = Stroke(133f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
         }
         if (layout.river.isNotEmpty()) {
-            drawPath(geometry.river, Color(0xFF172A31), style = Stroke(153f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(geometry.river, Color(0xFF28494E), style = Stroke(127f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(geometry.river, Color(0xFF294B6A), style = Stroke(99f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(geometry.river, Color(0xFF6D9BAB).copy(alpha = .25f),
-                style = Stroke(16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(geometry.river, Color(0xFF303D3B), style = Stroke(161f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(geometry.river, Color(0xFF52736D), style = Stroke(132f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(geometry.river, Color(0xFF254D59), style = Stroke(113f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(geometry.river, Color(0xFF2A566C), style = Stroke(61f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            for (bank in geometry.banks) {
+                drawOval(Color(0xFF6F776C), bank.bank - Offset(bank.width / 2f, 8f), Size(bank.width, 16f))
+                drawOval(Color(0xFF485952), bank.bank - Offset(bank.width * .43f, 3f), Size(bank.width * .86f, 12f))
+                drawLine(Color(0xFF94CDD4).copy(alpha = .24f),
+                    bank.ripple - bank.tangent * bank.width * .47f, bank.ripple + bank.tangent * bank.width * .47f,
+                    2.4f, StrokeCap.Round)
+            }
         }
-        val boss = layout.bossCenter
-        drawOval(Color(0xFF22243A), Offset(boss.x - 440f, boss.y - 290f), Size(880f, 580f))
-        drawOval(ExpeditionStone.copy(alpha = .45f), Offset(boss.x - 416f, boss.y - 270f), Size(832f, 540f),
-            style = Stroke(12f))
-        drawCircle(ExpeditionGold.copy(alpha = .13f), 162f, Offset(boss.x, boss.y), style = Stroke(7f))
-        drawCircle(ExpeditionGold.copy(alpha = .12f), 184f, Offset(boss.x, boss.y), style = Stroke(2f))
+        val arena = layout.bossArena
+        val corner = Offset(arena.left, arena.top)
+        val footprint = Size(arena.width, arena.height)
+        drawRect(art.forest.shrine, topLeft = corner, size = footprint)
+        // The floor stays subdued so warning shapes and projectiles are distinguishable.
+        drawRect(Color(0xFF201A32).copy(alpha = .29f), corner, footprint)
+        drawRect(Color(0xFF9991A2).copy(alpha = .34f), corner + Offset(45f, 45f),
+            Size(arena.width - 90f, arena.height - 90f), style = Stroke(4f))
     }
+    val center = layout.bossArena.center
+    drawForestSprite(art.forest.seal, Offset(center.x, center.y) + origin, 490f, .50618f)
     for (bridge in layout.bridges) {
-        drawExpeditionPropArt(art, "BRIDGE", Offset(bridge.x, bridge.y + 72f) + origin, 330f)
+        if (forest) {
+            val at = layout.river.indexOf(bridge)
+            val previous = layout.river.getOrNull(at - 1) ?: bridge
+            val next = layout.river.getOrNull(at + 1) ?: bridge
+            val angle = atan2(next.y - previous.y, next.x - previous.x) * 57.29578f
+            val crossing = ((angle + 180f) % 180f) - 90f
+            val pivot = Offset(bridge.x, bridge.y) + origin
+            rotate(crossing, pivot) {
+                drawForestSprite(art.forest.bridge, pivot, 345f, .56253f, .50606f)
+            }
+        } else {
+            drawExpeditionPropArt(art, "BRIDGE", Offset(bridge.x, bridge.y + 72f) + origin, 330f)
+        }
+    }
+    if (forest) {
+        for (detail in geometry.undergrowth) {
+            drawExpeditionPropArt(art, detail.kind, detail.point + origin, detail.width, .84f)
+        }
+        return
     }
     // Low, walkable vegetation uses only ground detail; solid scenery is exclusively layout.occluders.
     val startX = floor((camera.x - size.width / 2f) / 280f).toInt().coerceAtLeast(0)
@@ -224,7 +402,7 @@ internal fun DrawScope.drawExpeditionGround(
 internal fun DrawScope.drawExpeditionScenery(
     art: ExpeditionWorldArt, level: ExpeditionLevel, layout: ExpeditionLayout, camera: Offset,
     discovered: Set<Int>, cleared: Set<Int>, bossGateOpen: Boolean, returnPortalOpen: Boolean,
-    elapsed: Float,
+    elapsed: Float, inBossFight: Boolean = false,
 ) {
     if (!camera.isFinite()) return
     val origin = Offset(size.width / 2f, size.height / 2f) - camera
@@ -238,22 +416,33 @@ internal fun DrawScope.drawExpeditionScenery(
         drawOval(Color(0xFF0B1420).copy(alpha = .35f),
             point - Offset(obstacle.radiusX * 1.18f, obstacle.radiusY * .8f),
             Size(obstacle.radiusX * 2.36f, obstacle.radiusY * 1.6f))
-        val treeKind = if (ExpeditionMechanic.FROST in level.mechanics || Math.floorMod(obstacle.id.hashCode(), 3) == 0) "PINE" else "TREE"
-        drawExpeditionPropArt(art, if (obstacle.kind == "TREE") treeKind else "ROCK", point, width)
-    }
-    // Session uses a continuous rock boundary at y=610 until the guardian dies.
-    // The visible bases follow those exact collision anchors; the central arch
-    // remains a proximity interaction rather than an invisible wall in a road.
-    if (!returnPortalOpen) {
-        var x = 20f
-        while (x < layout.worldWidth) {
-            val foot = Offset(x, 610f) + origin
-            if (foot.x in -175f..(size.width + 175f) && foot.y in -60f..(size.height + 175f)) {
-                drawOval(Color(0xFF0B1420).copy(alpha = .4f),
-                    foot - Offset(60f, 34f), Size(120f, 68f))
-                drawExpeditionPropArt(art, "ROCK", foot, 175f)
+        val variant = Math.floorMod(obstacle.id.hashCode(), 3)
+        if (level.id == 1) {
+            when {
+                obstacle.kind != "TREE" ->
+                    drawForestSprite(art.forest.rocks, point, width * 1.34f, .59268f, .47903f)
+                variant == 0 ->
+                    drawForestSprite(art.forest.treeAlt, point, width * 1.27f, .80430f, .53645f)
+                else -> drawForestSprite(art.forest.tree, point, width * (1.25f + variant * .07f), .78105f, .48293f)
             }
-            x += 90f
+        } else {
+            val treeKind = if (ExpeditionMechanic.FROST in level.mechanics || variant == 0) "PINE" else "TREE"
+            drawExpeditionPropArt(art, if (obstacle.kind == "TREE") treeKind else "ROCK", point, width)
+        }
+    }
+    val arena = layout.bossArena
+    for (block in arena.walls) {
+        val foot = Offset(block.x, block.y) + origin
+        val corner = (block.x == arena.left || block.x == arena.right) &&
+            (block.y == arena.top || block.y == arena.bottom)
+        drawOval(Color(0xFF191525).copy(alpha = .45f), foot - Offset(block.radiusX, block.radiusY),
+            Size(block.radiusX * 2f, block.radiusY * 2f))
+        if (corner || block.y == arena.top && block.id.endsWith("_4") ||
+            block.y == arena.top && block.id.endsWith("_12")) {
+            drawForestSprite(art.forest.column, foot, 124f, .67165f, .45697f)
+        } else {
+            drawForestSprite(art.forest.wall, foot, if (block.radiusX < block.radiusY) 110f else 126f,
+                .52467f, .47871f)
         }
     }
     for (zone in layout.zones) {
@@ -275,11 +464,12 @@ internal fun DrawScope.drawExpeditionScenery(
             drawCircle(ExpeditionCyan.copy(alpha = .22f), 15f, foot + Offset(0f, -105f), style = Stroke(2f))
         }
     }
-    val gate = Offset(layout.bossEntrance.x, layout.bossEntrance.y + 35f) + origin
-    if (bossGateOpen) {
+    val gate = Offset(layout.bossEntrance.x, arena.bottom) + origin
+    val openGate = !inBossFight && (bossGateOpen || returnPortalOpen)
+    if (openGate) {
         drawCircle(ExpeditionGold.copy(alpha = .1f), 105f, gate - Offset(0f, 55f))
-        drawExpeditionPropArt(art, "PORTAL", gate, 286f)
-    } else drawExpeditionPropArt(art, "BOSS_GATE", gate, 296f)
+    }
+    drawForestSprite(if (openGate) art.forest.gateOpen else art.forest.gateClosed, gate, 385f, .73274f)
     if (returnPortalOpen) {
         val portal = Offset(layout.returnPortal.x, layout.returnPortal.y + 32f) + origin
         drawCircle(ExpeditionCyan.copy(alpha = .07f + .025f * sin(seconds * 2f)), 125f, portal - Offset(0f, 65f))

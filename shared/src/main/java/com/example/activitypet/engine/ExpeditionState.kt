@@ -118,6 +118,21 @@ data class ExpeditionLevel(
     val enemyDamageMultiplier: Float,
 )
 
+/** Floor and perimeter anchors shared by rendering and the live battle. */
+data class ExpeditionBossArena(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val arrival: ExpeditionPoint,
+    val walls: List<ExpeditionObstacle>,
+    val gate: List<ExpeditionObstacle>,
+) {
+    val center get() = ExpeditionPoint((left + right) / 2f, (top + bottom) / 2f)
+    val width get() = right - left
+    val height get() = bottom - top
+}
+
 data class ExpeditionLayout(
     val levelId: Int,
     val worldWidth: Float,
@@ -131,6 +146,7 @@ data class ExpeditionLayout(
     val zones: List<ExpeditionZone>,
     val resources: List<ExpeditionPoint>,
     val secrets: List<ExpeditionPoint>,
+    val bossArena: ExpeditionBossArena,
     /** The renderer and water footprints use the same stream and crossings. */
     val river: List<ExpeditionPoint> = emptyList(),
     val bridges: List<ExpeditionPoint> = emptyList(),

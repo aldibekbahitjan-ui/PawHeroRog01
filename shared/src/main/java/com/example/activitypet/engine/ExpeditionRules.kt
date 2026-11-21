@@ -102,7 +102,7 @@ object ExpeditionRules {
         result.kills in 0..1_000_000 && result.elapsedSeconds in 0..604800 &&
         result.highestWave in 0..1_000_000 &&
         (result.defeatedEchoId == null || result.defeatedEchoId.length in 1..128) &&
-        (result.latestEcho == null || normalizeEcho(result.latestEcho) == result.latestEcho &&
+        (result.latestEcho == null || validSavedEcho(result.latestEcho) &&
             result.latestEcho.id.isNotBlank() && result.latestEcho.levelId == result.levelId) &&
         (result.outcome != ExpeditionOutcome.DEATH || result.latestEcho != null)
 
@@ -117,7 +117,7 @@ object ExpeditionRules {
         val unlocked = if (clearedBoss)
             maxOf(safe.unlockedLevelId, (result.levelId + 1).coerceAtMost(levels.size)) else safe.unlockedLevelId
         var echo = safe.latestEcho?.takeUnless { it.levelId == result.levelId && it.id == result.defeatedEchoId }
-        if (result.outcome == ExpeditionOutcome.DEATH) echo = result.latestEcho
+        if (result.outcome == ExpeditionOutcome.DEATH) echo = result.latestEcho?.let(::normalizeEcho)
         return normalizeCampaign(safe.copy(unlockedLevelId = unlocked,
             selectedLevelId = if (result.outcome == ExpeditionOutcome.VICTORY) (result.levelId + 1).coerceAtMost(levels.size) else result.levelId,
             completedLevelIds = completed, latestEcho = echo,
@@ -125,7 +125,14 @@ object ExpeditionRules {
     }
 
     fun layout(levelId: Int, seed: Long): ExpeditionLayout = ExpeditionLayouts.create(level(levelId), seed)
-    fun bossEntrance(levelId: Int): ExpeditionPoint = ExpeditionPoint(1800f, 700f)
+    fun bossEntrance(levelId: Int): ExpeditionPoint = ExpeditionPoint(1800f, 1120f)
+
+    private fun validSavedEcho(echo: ExpeditionEcho): Boolean {
+        val normalized = normalizeEcho(echo)
+        // 0.15.0 may already have journaled a boss death at the former entrance.
+        return normalized == echo ||
+            echo.bossDeath && echo.y == 700f && normalized == echo.copy(y = normalized.y)
+    }
 
     fun newRun(levelId: Int, seed: Long, echo: ExpeditionEcho? = null): ExpeditionRunState {
         val selected = level(levelId)
