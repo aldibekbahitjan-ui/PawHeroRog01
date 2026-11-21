@@ -77,7 +77,7 @@ internal data class ExpeditionArtGeometry(
 internal data class RiverDetail(val bank: Offset, val ripple: Offset, val tangent: Offset, val width: Float)
 internal data class ForestDetail(val point: Offset, val kind: String, val width: Float)
 
-internal class WhisperingForestArt(resources: Resources) {
+internal class WhisperingForestArt(private val resources: Resources) {
     private fun bitmap(id: Int) = ImageBitmap.imageResource(resources, id)
     private fun tile(id: Int): Brush = ShaderBrush(ImageShader(bitmap(id), TileMode.Repeated, TileMode.Repeated))
 
